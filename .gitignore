@@ -78,3 +78,7 @@ frontend/android/.kotlin/
 !AGENTS.md
 !README.md
 !docs/*.md
+
+# Graphify local knowledge graph
+graphify-out/
+.graphify*
