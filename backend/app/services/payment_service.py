@@ -127,6 +127,11 @@ class PaymentService:
         order.status = OrderStatus.WAITING_FOR_OTP
         order.updated_at = datetime.now(timezone.utc)
         db.commit()
+        try:
+            from app.services.email_service import email_service
+            email_service.notify_order_status(db, order, OrderStatus.WAITING_FOR_OTP)
+        except Exception as e:
+            logger.warning("[EMAIL] Failed to send WAITING_FOR_OTP notification: %s", e)
         return {"success": True, "orderId": order.id, "status": order.status.value}
 
     @classmethod

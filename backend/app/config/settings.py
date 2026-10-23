@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""
     SMTP_FROM_EMAIL: str = ""
     SMTP_FROM_NAME: str = "Achuppori Cloud Print"
+    ENABLE_EMAIL_STATUS_NOTIFICATIONS: bool = True
 
 
     # Razorpay Secrets (Loaded strictly from environment variables)

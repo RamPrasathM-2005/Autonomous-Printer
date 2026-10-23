@@ -280,6 +280,7 @@ class ApiService {
     final user = CustomerAuthService().currentUser;
     final rNum = rollNumber ?? user?.rollNumber;
     final dept = department ?? user?.department;
+    final userEmail = user?.email;
 
     final payload = {
       'documentId': documentId,
@@ -288,6 +289,7 @@ class ApiService {
       if (items != null && items.isNotEmpty) 'items': items,
       if (rNum != null && rNum.isNotEmpty) 'rollNumber': rNum,
       if (dept != null && dept.isNotEmpty) 'department': dept,
+      if (userEmail != null && userEmail.isNotEmpty) 'email': userEmail,
     };
     final canonical = jsonEncode(payload);
     final saved = readSessionValue('pending-order:$_baseUrl');

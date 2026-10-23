@@ -374,6 +374,11 @@ def get_order_otp(
         order.status = OrderStatus.WAITING_FOR_OTP
         order.updated_at = now
         db.commit()
+        try:
+            from app.services.email_service import email_service
+            email_service.notify_order_status(db, order, OrderStatus.WAITING_FOR_OTP)
+        except Exception:
+            pass
 
     plaintext, expires_at, printer_otps = otp_service.get_otp_for_order(db, order.id)
     cur_settings = dict(order.print_settings or {})
@@ -490,3 +495,15 @@ def cancel_order_endpoint(
         session_token=session_token,
         reason=reason
     )
+
+@router.post("/{order_id}/resend-email")
+def resend_order_email_endpoint(
+    order_id: str,
+    db: Session = Depends(get_db)
+):
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if not order:
+        raise AppException(404, "NOT_FOUND", "Order not found.")
+    from app.services.email_service import email_service
+    sent = email_service.notify_order_status(db, order, order.status)
+    return {"status": "SUCCESS", "orderId": order.id, "sent": sent}

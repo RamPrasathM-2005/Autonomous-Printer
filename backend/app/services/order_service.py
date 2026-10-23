@@ -157,6 +157,14 @@ class OrderService:
             single_settings = item.settings.model_dump(by_alias=True)
             if session_token:
                 single_settings["session_token"] = session_token
+            notification_email = req.email.strip().lower() if getattr(req, "email", None) else None
+            if not notification_email and user_id:
+                from app.db.models.user import User
+                usr = db.get(User, user_id)
+                if usr and usr.email:
+                    notification_email = usr.email
+            if notification_email:
+                single_settings["notification_email"] = notification_email
 
             order = Order(
                 id=order_id,
@@ -338,6 +346,14 @@ class OrderService:
         combined_settings["items"] = items_summary
         if session_token:
             combined_settings["session_token"] = session_token
+        notification_email = req.email.strip().lower() if getattr(req, "email", None) else None
+        if not notification_email and user_id:
+            from app.db.models.user import User
+            usr = db.get(User, user_id)
+            if usr and usr.email:
+                notification_email = usr.email
+        if notification_email:
+            combined_settings["notification_email"] = notification_email
 
         order = Order(
             id=order_id,
@@ -483,6 +499,12 @@ class OrderService:
 
         db.commit()
         db.refresh(order)
+
+        try:
+            from app.services.email_service import email_service
+            email_service.notify_order_status(db, order, OrderStatus.CANCELLED)
+        except Exception:
+            pass
 
         return {
             "status": "SUCCESS",

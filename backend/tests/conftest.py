@@ -68,6 +68,7 @@ def gateway(monkeypatch):
 def isolate_email_delivery(monkeypatch):
     from app.services.email_service import email_service
     monkeypatch.setattr(email_service, "send_otp", lambda *args, **kwargs: True)
+    monkeypatch.setattr(email_service, "send_order_status_notification", lambda *args, **kwargs: True)
     yield
 
 

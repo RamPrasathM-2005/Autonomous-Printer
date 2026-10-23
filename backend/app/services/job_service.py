@@ -32,6 +32,11 @@ class JobService:
         order.status = OrderStatus.PRINTING
         order.updated_at = datetime.now(timezone.utc)
         db.commit()
+        try:
+            from app.services.email_service import email_service
+            email_service.notify_order_status(db, order, OrderStatus.PRINTING)
+        except Exception:
+            pass
         return True
 
     @staticmethod
@@ -158,6 +163,16 @@ class JobService:
 
         db.commit()
         db.refresh(job)
+
+        try:
+            from app.services.email_service import email_service
+            extra_info = {}
+            if target_status == PrintJobStatus.FAILED:
+                extra_info["error_message"] = update.message or job.error_message
+            email_service.notify_order_status(db, order, order.status, extra_info=extra_info)
+        except Exception:
+            pass
+
         return job
 
 job_service = JobService()

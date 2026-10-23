@@ -129,6 +129,14 @@ class RefundService:
 
             db.commit()
             db.refresh(refund)
+            try:
+                from app.services.email_service import email_service
+                email_service.notify_order_status(
+                    db, order, OrderStatus.REFUNDED,
+                    extra_info={"refund_status": "COMPLETED", "error_message": reason}
+                )
+            except Exception:
+                pass
 
         return refund
 

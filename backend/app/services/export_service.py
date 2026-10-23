@@ -329,6 +329,7 @@ class ExportService:
         elements = []
 
         # Header Banner
+        gen_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
         elements.append(Paragraph("ACHUPPORI AUTONOMOUS CLOUD PRINT", title_style))
         elements.append(Paragraph("Official Administrative Printing & Utilization Report", subtitle_style))
         date_filter_str = "All Time"

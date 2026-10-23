@@ -59,6 +59,7 @@ class OrderCreateRequest(BaseModel):
     printServerId: str = Field(..., alias="printServerId")
     rollNumber: Optional[str] = Field(default=None, alias="rollNumber")
     department: Optional[str] = Field(default=None, alias="department")
+    email: Optional[str] = Field(default=None, alias="email")
     settings: Optional[PrintSettingsSchema] = None
     items: Optional[List[OrderItemConfig]] = Field(default=None, max_length=10)
 
