@@ -72,6 +72,8 @@ class ReportService:
         if start_date:
             try:
                 parsed_start = datetime.fromisoformat(start_date.replace("Z", "+00:00"))
+                if parsed_start.tzinfo is not None:
+                    parsed_start = parsed_start.astimezone(timezone.utc).replace(tzinfo=None)
                 query = query.filter(PrintJob.created_at >= parsed_start)
             except Exception:
                 pass
@@ -79,6 +81,8 @@ class ReportService:
         if end_date:
             try:
                 parsed_end = datetime.fromisoformat(end_date.replace("Z", "+00:00"))
+                if parsed_end.tzinfo is not None:
+                    parsed_end = parsed_end.astimezone(timezone.utc).replace(tzinfo=None)
                 query = query.filter(PrintJob.created_at <= parsed_end)
             except Exception:
                 pass
@@ -376,6 +380,8 @@ class ReportService:
         if start_date:
             try:
                 parsed_start = datetime.fromisoformat(start_date.replace("Z", "+00:00"))
+                if parsed_start.tzinfo is not None:
+                    parsed_start = parsed_start.astimezone(timezone.utc).replace(tzinfo=None)
                 query = query.filter(PrintJob.created_at >= parsed_start)
             except Exception:
                 pass
@@ -383,6 +389,8 @@ class ReportService:
         if end_date:
             try:
                 parsed_end = datetime.fromisoformat(end_date.replace("Z", "+00:00"))
+                if parsed_end.tzinfo is not None:
+                    parsed_end = parsed_end.astimezone(timezone.utc).replace(tzinfo=None)
                 query = query.filter(PrintJob.created_at <= parsed_end)
             except Exception:
                 pass

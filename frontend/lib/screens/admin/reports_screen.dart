@@ -25,7 +25,9 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
   int? _selectedDepartmentId;
   int? _selectedUserId;
   String? _selectedPrinterId;
-  String _datePreset = 'all'; // 'all', 'today', '7d', '30d', 'month'
+  String _datePreset = 'all'; // 'all', 'today', '7d', '30d', 'month', 'custom'
+  DateTime? _customStartDate;
+  DateTime? _customEndDate;
   String? _selectedStatus; // null for all, 'COMPLETED', 'FAILED', 'CANCELLED'
   bool? _isColor; // null for all, true for color, false for bw
 
@@ -88,6 +90,62 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
     }
   }
 
+  String? _getStartDate() {
+    if (_datePreset == 'custom') {
+      if (_customStartDate == null) return null;
+      final s = _customStartDate!;
+      return DateTime(s.year, s.month, s.day, 0, 0, 0).toIso8601String();
+    }
+    return _getStartDateForPreset();
+  }
+
+  String? _getEndDate() {
+    if (_datePreset == 'custom') {
+      if (_customEndDate == null) return null;
+      final e = _customEndDate!;
+      return DateTime(e.year, e.month, e.day, 23, 59, 59).toIso8601String();
+    }
+    if (_datePreset == 'today') {
+      final now = DateTime.now();
+      return DateTime(now.year, now.month, now.day, 23, 59, 59).toIso8601String();
+    }
+    return null;
+  }
+
+  String _getPeriodDescription() {
+    switch (_datePreset) {
+      case 'today':
+        return 'Today';
+      case '7d':
+        return 'Last 7 Days';
+      case '30d':
+        return 'Last 30 Days';
+      case 'month':
+        return 'This Month';
+      case 'custom':
+        if (_customStartDate != null && _customEndDate != null) {
+          return '${DateFormat('dd MMM yyyy').format(_customStartDate!)} - ${DateFormat('dd MMM yyyy').format(_customEndDate!)}';
+        } else if (_customStartDate != null) {
+          return 'From ${DateFormat('dd MMM yyyy').format(_customStartDate!)}';
+        } else if (_customEndDate != null) {
+          return 'Until ${DateFormat('dd MMM yyyy').format(_customEndDate!)}';
+        }
+        return 'Custom Date Range';
+      case 'all':
+      default:
+        return 'All Time';
+    }
+  }
+
+  String _getSelectedDeptName() {
+    if (_selectedDepartmentId == null) return 'All Departments';
+    final dept = _departments.firstWhere(
+      (d) => d['id'] == _selectedDepartmentId,
+      orElse: () => {},
+    );
+    return dept['name'] ?? 'Department #$_selectedDepartmentId';
+  }
+
   Future<void> _loadReport() async {
     setState(() {
       _isLoading = true;
@@ -99,7 +157,8 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
         departmentId: _selectedDepartmentId,
         userId: _selectedUserId,
         printerId: _selectedPrinterId,
-        startDate: _getStartDateForPreset(),
+        startDate: _getStartDate(),
+        endDate: _getEndDate(),
         status: _selectedStatus,
         isColor: _isColor,
       );
@@ -132,7 +191,8 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
         printerId: _selectedPrinterId,
         status: _selectedStatus,
         isColor: _isColor,
-        startDate: _getStartDateForPreset(),
+        startDate: _getStartDate(),
+        endDate: _getEndDate(),
         search: _jobSearchQuery,
         page: page,
         pageSize: _jobsPageSize,
@@ -192,7 +252,28 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                   'Select your preferred document format. The generated file will include all active department and job filters.',
                   style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
                 ),
-                const SizedBox(height: 20),
+                Container(
+                  margin: const EdgeInsets.only(top: 12, bottom: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppTheme.border),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.tune_rounded, size: 16, color: AppTheme.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Scope: ${_getSelectedDeptName()}  •  Period: ${_getPeriodDescription()}',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
                 if (isExporting) ...[
                   Center(
                     child: Padding(
@@ -218,7 +299,8 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                       try {
                         final bytes = await AdminApiService.exportReportExcel(
                           departmentId: _selectedDepartmentId,
-                          startDate: _getStartDateForPreset(),
+                          startDate: _getStartDate(),
+                          endDate: _getEndDate(),
                           userId: _selectedUserId,
                           printerId: _selectedPrinterId,
                           status: _selectedStatus,
@@ -295,7 +377,8 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                       try {
                         final bytes = await AdminApiService.exportReportPdf(
                           departmentId: _selectedDepartmentId,
-                          startDate: _getStartDateForPreset(),
+                          startDate: _getStartDate(),
+                          endDate: _getEndDate(),
                           userId: _selectedUserId,
                           printerId: _selectedPrinterId,
                           status: _selectedStatus,
@@ -375,6 +458,294 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
     );
   }
 
+  Future<void> _showCustomDateRangePicker() async {
+    DateTime tempStart = _customStartDate ?? DateTime.now().subtract(const Duration(days: 7));
+    DateTime tempEnd = _customEndDate ?? DateTime.now();
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+          contentPadding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppTheme.primarySurface,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.calendar_month_rounded, color: AppTheme.primary, size: 20),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Select Custom Date Range', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    SizedBox(height: 2),
+                    Text(
+                      'Specify From (start) and To (end) dates for filtering & report extraction',
+                      style: TextStyle(fontSize: 12, color: AppTheme.textSecondary, fontWeight: FontWeight.normal),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 480,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    // FROM DATE BOX
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: tempStart,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime.now().add(const Duration(days: 365)),
+                            helpText: 'Select From Date (Start)',
+                          );
+                          if (picked != null) {
+                            setDialogState(() {
+                              tempStart = picked;
+                              if (tempStart.isAfter(tempEnd)) {
+                                tempEnd = tempStart;
+                              }
+                            });
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: AppTheme.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppTheme.border),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Row(
+                                children: [
+                                  Icon(Icons.event_outlined, size: 14, color: AppTheme.primary),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'FROM (START)',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.textMuted,
+                                      letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                DateFormat('dd MMM yyyy').format(tempStart),
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 10),
+                      child: Icon(Icons.arrow_forward_rounded, size: 20, color: AppTheme.textMuted),
+                    ),
+
+                    // TO DATE BOX
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: tempEnd.isBefore(tempStart) ? tempStart : tempEnd,
+                            firstDate: tempStart,
+                            lastDate: DateTime.now().add(const Duration(days: 365)),
+                            helpText: 'Select To Date (End)',
+                          );
+                          if (picked != null) {
+                            setDialogState(() {
+                              tempEnd = picked;
+                            });
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: AppTheme.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppTheme.border),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Row(
+                                children: [
+                                  Icon(Icons.event_available_outlined, size: 14, color: AppTheme.success),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'TO (END)',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.textMuted,
+                                      letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                DateFormat('dd MMM yyyy').format(tempEnd),
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 16),
+
+                // Quick range shortcuts
+                const Text(
+                  'Quick Range Presets',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textSecondary),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _buildPresetChip('Today', () {
+                      final now = DateTime.now();
+                      setDialogState(() {
+                        tempStart = DateTime(now.year, now.month, now.day);
+                        tempEnd = now;
+                      });
+                    }),
+                    _buildPresetChip('Last 7 Days', () {
+                      final now = DateTime.now();
+                      setDialogState(() {
+                        tempStart = now.subtract(const Duration(days: 7));
+                        tempEnd = now;
+                      });
+                    }),
+                    _buildPresetChip('Last 30 Days', () {
+                      final now = DateTime.now();
+                      setDialogState(() {
+                        tempStart = now.subtract(const Duration(days: 30));
+                        tempEnd = now;
+                      });
+                    }),
+                    _buildPresetChip('This Month', () {
+                      final now = DateTime.now();
+                      setDialogState(() {
+                        tempStart = DateTime(now.year, now.month, 1);
+                        tempEnd = now;
+                      });
+                    }),
+                    _buildPresetChip('Calendar Range...', () async {
+                      final range = await showDateRangePicker(
+                        context: ctx,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime.now().add(const Duration(days: 365)),
+                        initialDateRange: DateTimeRange(start: tempStart, end: tempEnd),
+                        helpText: 'Select Date Range on Calendar',
+                      );
+                      if (range != null) {
+                        setDialogState(() {
+                          tempStart = range.start;
+                          tempEnd = range.end;
+                        });
+                      }
+                    }),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                if (_customStartDate == null && _datePreset == 'custom') {
+                  setState(() => _datePreset = 'all');
+                }
+              },
+              child: const Text('Cancel'),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              ),
+              icon: const Icon(Icons.check_rounded, size: 16),
+              label: const Text('Apply Filter', style: TextStyle(fontWeight: FontWeight.bold)),
+              onPressed: () {
+                if (tempStart.isAfter(tempEnd)) {
+                  final swap = tempStart;
+                  tempStart = tempEnd;
+                  tempEnd = swap;
+                }
+                Navigator.of(ctx).pop();
+                setState(() {
+                  _customStartDate = tempStart;
+                  _customEndDate = tempEnd;
+                  _datePreset = 'custom';
+                });
+                _onFilterChanged();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPresetChip(String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppTheme.surfaceSubtle,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: AppTheme.border),
+        ),
+        child: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.textPrimary)),
+      ),
+    );
+  }
+
   Widget _buildFilterToolbar() {
     return Card(
       elevation: 0,
@@ -450,16 +821,55 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                     DropdownMenuItem(value: '7d', child: Text('Period: Last 7 Days', style: TextStyle(fontSize: 13))),
                     DropdownMenuItem(value: '30d', child: Text('Period: Last 30 Days', style: TextStyle(fontSize: 13))),
                     DropdownMenuItem(value: 'month', child: Text('Period: This Month', style: TextStyle(fontSize: 13))),
+                    DropdownMenuItem(value: 'custom', child: Text('Period: Custom Date Range', style: TextStyle(fontSize: 13))),
                   ],
                   onChanged: (val) {
                     if (val != null) {
-                      setState(() => _datePreset = val);
-                      _onFilterChanged();
+                      if (val == 'custom') {
+                        _showCustomDateRangePicker();
+                      } else {
+                        setState(() {
+                          _datePreset = val;
+                          _customStartDate = null;
+                          _customEndDate = null;
+                        });
+                        _onFilterChanged();
+                      }
                     }
                   },
                 ),
               ),
             ),
+
+            // Custom Date Range Specification Button
+            if (_datePreset == 'custom')
+              InkWell(
+                onTap: _showCustomDateRangePicker,
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primary.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppTheme.primary.withOpacity(0.4)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.date_range_rounded, size: 16, color: AppTheme.primary),
+                      const SizedBox(width: 8),
+                      Text(
+                        _customStartDate != null && _customEndDate != null
+                            ? 'From: ${DateFormat('dd MMM yyyy').format(_customStartDate!)}  To: ${DateFormat('dd MMM yyyy').format(_customEndDate!)}'
+                            : 'Specify From & To Dates...',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.primary),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.edit_calendar_outlined, size: 15, color: AppTheme.primary),
+                    ],
+                  ),
+                ),
+              ),
 
             // Status Filter
             Container(
@@ -515,6 +925,8 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                 _selectedUserId != null ||
                 _selectedPrinterId != null ||
                 _datePreset != 'all' ||
+                _customStartDate != null ||
+                _customEndDate != null ||
                 _selectedStatus != null ||
                 _isColor != null ||
                 _jobSearchQuery.isNotEmpty)
@@ -527,6 +939,8 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                     _selectedUserId = null;
                     _selectedPrinterId = null;
                     _datePreset = 'all';
+                    _customStartDate = null;
+                    _customEndDate = null;
                     _selectedStatus = null;
                     _isColor = null;
                     _jobSearchQuery = '';
@@ -551,11 +965,27 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
         ),
 
         // Active Drill-down Chips
-        if (_selectedUserId != null || _selectedPrinterId != null) ...[
+        if (_selectedUserId != null || _selectedPrinterId != null || (_datePreset == 'custom' && _customStartDate != null && _customEndDate != null)) ...[
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             children: [
+              if (_datePreset == 'custom' && _customStartDate != null && _customEndDate != null)
+                InputChip(
+                  label: Text(
+                    'Period: ${DateFormat('dd MMM yyyy').format(_customStartDate!)} – ${DateFormat('dd MMM yyyy').format(_customEndDate!)}',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  avatar: const Icon(Icons.date_range_rounded, size: 16, color: AppTheme.primary),
+                  onDeleted: () {
+                    setState(() {
+                      _datePreset = 'all';
+                      _customStartDate = null;
+                      _customEndDate = null;
+                    });
+                    _onFilterChanged();
+                  },
+                ),
               if (_selectedUserId != null)
                 InputChip(
                   label: Text('User Filter: ID #$_selectedUserId', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
@@ -1264,9 +1694,19 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                           Text(_errorMessage!, textAlign: TextAlign.center, style: const TextStyle(color: AppTheme.textSecondary)),
                           const SizedBox(height: 24),
                           FilledButton.icon(
-                            onPressed: _loadReport,
-                            icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('Retry'),
+                            onPressed: () {
+                              if (_errorMessage?.contains('sign in') == true || _errorMessage?.contains('token') == true) {
+                                Navigator.of(context).pushReplacementNamed('/admin/login');
+                              } else {
+                                _loadReport();
+                              }
+                            },
+                            icon: Icon((_errorMessage?.contains('sign in') == true || _errorMessage?.contains('token') == true)
+                                ? Icons.login_rounded
+                                : Icons.refresh_rounded),
+                            label: Text((_errorMessage?.contains('sign in') == true || _errorMessage?.contains('token') == true)
+                                ? 'Sign In as Admin'
+                                : 'Retry'),
                           ),
                         ],
                       ),

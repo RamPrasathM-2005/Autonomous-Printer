@@ -236,10 +236,10 @@ class AdminService:
                 model=p.model,
                 location=p.location or (server.location if server else None),
                 description=p.description,
-                supports_color=p.supports_color,
-                supports_duplex=p.supports_duplex,
-                is_enabled=p.is_enabled if p.is_enabled is not None else True,
-                is_active=p.is_active,
+                supports_color=bool(p.supports_color) if p.supports_color is not None else True,
+                supports_duplex=bool(p.supports_duplex) if p.supports_duplex is not None else True,
+                is_enabled=bool(p.is_enabled) if p.is_enabled is not None else True,
+                is_active=bool(p.is_active) if p.is_active is not None else False,
                 printer_state=printer_state(p, server),
                 paper_state=server.paper_state if server else "UNKNOWN",
                 last_heartbeat=server.last_heartbeat.strftime("%Y-%m-%d %H:%M:%S") if (server and server.last_heartbeat) else None,
@@ -248,7 +248,7 @@ class AdminService:
                 last_tested_at=p.last_tested_at.strftime("%Y-%m-%d %H:%M:%S") if p.last_tested_at else None,
                 test_status=p.test_status or "PENDING",
                 test_message=p.test_message,
-                has_mismatch=p.has_mismatch,
+                has_mismatch=bool(p.has_mismatch) if p.has_mismatch is not None else False,
                 mismatch_details=p.mismatch_details,
             ))
 

@@ -31,6 +31,12 @@ def sync_schema(target_engine):
                 # can safely be added to existing SQLite and MySQL installations.
                 statement = f"ALTER TABLE {quote(table_name)} ADD COLUMN {quote(column.name)} {column_type} NULL"
                 connection.execute(text(statement))
+        if inspector.has_table("printers"):
+            connection.execute(text("UPDATE printers SET has_mismatch = 0 WHERE has_mismatch IS NULL"))
+            connection.execute(text("UPDATE printers SET is_enabled = 1 WHERE is_enabled IS NULL"))
+            connection.execute(text("UPDATE printers SET is_active = 0 WHERE is_active IS NULL"))
+            connection.execute(text("UPDATE printers SET supports_color = 1 WHERE supports_color IS NULL"))
+            connection.execute(text("UPDATE printers SET supports_duplex = 1 WHERE supports_duplex IS NULL"))
 
 
 def migrate():

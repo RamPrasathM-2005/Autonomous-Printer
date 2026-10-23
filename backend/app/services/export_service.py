@@ -54,6 +54,8 @@ class ExportService:
             printer_id=printer_id,
             job_status=job_status,
             is_color=is_color,
+            start_date=start_date,
+            end_date=end_date,
             page=1,
             page_size=2000,
         )
@@ -86,7 +88,15 @@ class ExportService:
         ws1.cell(row=1, column=1).font = title_font
         ws1.append([f"Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}"])
         ws1.cell(row=2, column=1).font = Font(name="Calibri", size=10, italic=True, color="64748B")
-        ws1.append([f"Scope: {s.department_name} ({s.department_code or 'ALL'})"])
+        date_filter_str = "All Time"
+        if start_date and end_date:
+            date_filter_str = f"{start_date[:10]} to {end_date[:10]}"
+        elif start_date:
+            date_filter_str = f"From {start_date[:10]}"
+        elif end_date:
+            date_filter_str = f"Until {end_date[:10]}"
+
+        ws1.append([f"Scope: {s.department_name} ({s.department_code or 'ALL'}) | Period: {date_filter_str}"])
         ws1.append([])
 
         ws1.append(["Key Performance Metric", "Value"])
@@ -321,8 +331,15 @@ class ExportService:
         # Header Banner
         elements.append(Paragraph("ACHUPPORI AUTONOMOUS CLOUD PRINT", title_style))
         elements.append(Paragraph("Official Administrative Printing & Utilization Report", subtitle_style))
-        gen_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-        elements.append(Paragraph(f"Generated: {gen_time} &bull; Scope: {s.department_name} ({s.department_code or 'ALL'})", subtitle_style))
+        date_filter_str = "All Time"
+        if start_date and end_date:
+            date_filter_str = f"{start_date[:10]} to {end_date[:10]}"
+        elif start_date:
+            date_filter_str = f"From {start_date[:10]}"
+        elif end_date:
+            date_filter_str = f"Until {end_date[:10]}"
+
+        elements.append(Paragraph(f"Generated: {gen_time} &bull; Scope: {s.department_name} ({s.department_code or 'ALL'}) &bull; Period: {date_filter_str}", subtitle_style))
         elements.append(Spacer(1, 10))
         elements.append(HRFlowable(width="100%", thickness=1.5, color=colors.HexColor("#1A56DB"), spaceBefore=0, spaceAfter=14))
 

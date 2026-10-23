@@ -70,7 +70,7 @@ class AdminPrinterItem(BaseModel):
     last_tested_at: Optional[str] = None
     test_status: str = "PENDING"
     test_message: Optional[str] = None
-    has_mismatch: bool = False
+    has_mismatch: Optional[bool] = False
     mismatch_details: Optional[str] = None
 
 class AdminPrinterCreate(BaseModel):
