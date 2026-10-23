@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import List, Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,8 @@ from app.schemas.report import (
     DepartmentReportResponse,
     PaginatedPrintJobsResponse,
     PrintJobDetailResponse,
+    PrinterReportItem,
+    PrinterSpecificReportResponse,
 )
 from app.services.report_service import report_service
 
@@ -65,6 +67,81 @@ def get_single_department_report_shortcut(
         end_date=end_date,
         user_id=user_id,
         printer_id=printer_id,
+        job_status=status,
+        is_color=is_color,
+    )
+
+@router.get("/printers", response_model=List[PrinterReportItem])
+def get_printer_level_reports(
+    department_id: Optional[int] = Query(None, description="Department ID to filter by, or omit for all"),
+    start_date: Optional[str] = Query(None, description="ISO start date filter"),
+    end_date: Optional[str] = Query(None, description="ISO end date filter"),
+    status: Optional[str] = Query(None, description="Job status filter (e.g. COMPLETED, FAILED)"),
+    is_color: Optional[bool] = Query(None, description="Color or B&W filter"),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Retrieve printer-level reports for each registered printer.
+    Aggregates total jobs, pages, success rates, reliability, workload share, and revenue.
+    Accessible only to authenticated administrators.
+    """
+    return report_service.generate_printer_level_reports(
+        db=db,
+        department_id=department_id,
+        start_date=start_date,
+        end_date=end_date,
+        job_status=status,
+        is_color=is_color,
+    )
+
+@router.get("/printers/{printer_id}", response_model=PrinterSpecificReportResponse)
+def get_printer_specific_report(
+    printer_id: str,
+    department_id: Optional[int] = Query(None, description="Department ID filter"),
+    start_date: Optional[str] = Query(None, description="ISO start date filter"),
+    end_date: Optional[str] = Query(None, description="ISO end date filter"),
+    status: Optional[str] = Query(None, description="Job status filter"),
+    is_color: Optional[bool] = Query(None, description="Color or B&W filter"),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Retrieve comprehensive printer-specific report including summary KPI metrics,
+    user-level statistics on this printer, and recent job logs.
+    Accessible only to authenticated administrators.
+    """
+    return report_service.generate_printer_specific_report(
+        db=db,
+        printer_id=printer_id,
+        department_id=department_id,
+        start_date=start_date,
+        end_date=end_date,
+        job_status=status,
+        is_color=is_color,
+    )
+
+@router.get("/printer", response_model=PrinterSpecificReportResponse)
+def get_printer_report_query(
+    printer_id: str = Query(..., description="Target printer ID"),
+    department_id: Optional[int] = Query(None, description="Department ID filter"),
+    start_date: Optional[str] = Query(None, description="ISO start date filter"),
+    end_date: Optional[str] = Query(None, description="ISO end date filter"),
+    status: Optional[str] = Query(None, description="Job status filter"),
+    is_color: Optional[bool] = Query(None, description="Color or B&W filter"),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Query parameter alias for printer-specific report.
+    Accessible only to authenticated administrators.
+    """
+    return report_service.generate_printer_specific_report(
+        db=db,
+        printer_id=printer_id,
+        department_id=department_id,
+        start_date=start_date,
+        end_date=end_date,
         job_status=status,
         is_color=is_color,
     )

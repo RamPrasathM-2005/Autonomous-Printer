@@ -47,6 +47,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('ReportsScreen accepts initialPrinterId without crash', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: const ReportsScreen(initialPrinterId: 'printer_lab_01'),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Department Reports'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('JobDetailDialog renders job specifications and error diagnostics', (tester) async {
     tester.view.physicalSize = const Size(1024, 768);
     tester.view.devicePixelRatio = 1.0;

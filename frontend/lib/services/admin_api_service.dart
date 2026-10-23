@@ -253,6 +253,102 @@ class AdminApiService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  static Future<List<Map<String, dynamic>>> getPrintersReport({
+    int? departmentId,
+    String? startDate,
+    String? endDate,
+    String? status,
+    bool? isColor,
+  }) async {
+    final origin = ApiConfig.backendUrl;
+    final token = await AdminAuthService.getValidAccessToken();
+
+    if (token == null) {
+      throw Exception('Admin authentication token missing. Please sign in.');
+    }
+
+    final params = <String, String>{};
+    if (departmentId != null) params['department_id'] = departmentId.toString();
+    if (startDate != null) params['start_date'] = startDate;
+    if (endDate != null) params['end_date'] = endDate;
+    if (status != null && status.isNotEmpty) params['status'] = status;
+    if (isColor != null) params['is_color'] = isColor.toString();
+
+    final uri = Uri.parse('$origin/api/reports/printers').replace(queryParameters: params.isNotEmpty ? params : null);
+
+    final response = await http
+        .get(
+          uri,
+          headers: (await AdminAuthService.getAuthenticatedHeaders()),
+        )
+        .timeout(const Duration(seconds: 15));
+
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      await AdminAuthService.logout();
+      throw Exception('Session expired or unauthorized. Please sign in again.');
+    }
+
+    if (response.statusCode >= 400) {
+      try {
+        final err = jsonDecode(response.body);
+        throw Exception(err['message'] ?? 'Failed to load printers report.');
+      } catch (_) {
+        throw Exception('Failed to load printers report (HTTP ${response.statusCode}).');
+      }
+    }
+
+    final list = jsonDecode(response.body) as List? ?? [];
+    return list.map((e) => e as Map<String, dynamic>).toList();
+  }
+
+  static Future<Map<String, dynamic>> getPrinterSpecificReport({
+    required String printerId,
+    int? departmentId,
+    String? startDate,
+    String? endDate,
+    String? status,
+    bool? isColor,
+  }) async {
+    final origin = ApiConfig.backendUrl;
+    final token = await AdminAuthService.getValidAccessToken();
+
+    if (token == null) {
+      throw Exception('Admin authentication token missing. Please sign in.');
+    }
+
+    final params = <String, String>{};
+    if (departmentId != null) params['department_id'] = departmentId.toString();
+    if (startDate != null) params['start_date'] = startDate;
+    if (endDate != null) params['end_date'] = endDate;
+    if (status != null && status.isNotEmpty) params['status'] = status;
+    if (isColor != null) params['is_color'] = isColor.toString();
+
+    final uri = Uri.parse('$origin/api/reports/printers/$printerId').replace(queryParameters: params.isNotEmpty ? params : null);
+
+    final response = await http
+        .get(
+          uri,
+          headers: (await AdminAuthService.getAuthenticatedHeaders()),
+        )
+        .timeout(const Duration(seconds: 15));
+
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      await AdminAuthService.logout();
+      throw Exception('Session expired or unauthorized. Please sign in again.');
+    }
+
+    if (response.statusCode >= 400) {
+      try {
+        final err = jsonDecode(response.body);
+        throw Exception(err['message'] ?? 'Failed to load printer report.');
+      } catch (_) {
+        throw Exception('Failed to load printer report (HTTP ${response.statusCode}).');
+      }
+    }
+
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   static Future<Map<String, dynamic>> getDetailedPrintJobs({
     int? departmentId,
     int? userId,

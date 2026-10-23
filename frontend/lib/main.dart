@@ -40,12 +40,19 @@ class PrintApp extends StatelessWidget {
         '/admin/reports': (context) {
           final args = ModalRoute.of(context)?.settings.arguments;
           int? deptId;
+          String? printerId;
           if (args is int) {
             deptId = args;
+          } else if (args is String) {
+            printerId = args;
           } else if (args is Map<String, dynamic>) {
             deptId = args['department_id'] as int?;
+            printerId = args['printer_id'] as String?;
           }
-          return _adminPage(ReportsScreen(initialDepartmentId: deptId));
+          return _adminPage(ReportsScreen(
+            initialDepartmentId: deptId,
+            initialPrinterId: printerId,
+          ));
         },
       },
     );

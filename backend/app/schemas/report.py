@@ -38,6 +38,44 @@ class PrinterUtilizationStat(BaseModel):
     total_pages: int
     utilization_percentage: float
     success_rate: float
+    successful_jobs: Optional[int] = 0
+    failed_jobs: Optional[int] = 0
+    cancelled_jobs: Optional[int] = 0
+    color_pages: Optional[int] = 0
+    bw_pages: Optional[int] = 0
+    total_amount: Optional[float] = 0.0
+    status: Optional[str] = "ONLINE"
+    is_active: Optional[bool] = True
+    department_name: Optional[str] = None
+    location: Optional[str] = None
+
+class PrinterReportItem(BaseModel):
+    printer_id: str
+    printer_name: str
+    cups_printer_name: str
+    is_active: bool = True
+    status: str = "OFFLINE"
+    ip_address: Optional[str] = None
+    location: Optional[str] = None
+    department_id: Optional[int] = None
+    department_name: Optional[str] = None
+    server_id: Optional[str] = None
+    server_name: Optional[str] = None
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    total_jobs: int = 0
+    successful_jobs: int = 0
+    failed_jobs: int = 0
+    cancelled_jobs: int = 0
+    total_pages: int = 0
+    color_pages: int = 0
+    bw_pages: int = 0
+    color_jobs: int = 0
+    bw_jobs: int = 0
+    avg_pages_per_job: float = 0.0
+    success_rate: float = 100.0
+    utilization_percentage: float = 0.0
+    total_amount: float = 0.0
 
 class DepartmentReportResponse(BaseModel):
     summary: DepartmentSummaryReport
@@ -82,4 +120,10 @@ class PaginatedPrintJobsResponse(BaseModel):
     page_size: int
     total_pages: int
     jobs: List[PrintJobDetailResponse]
+
+class PrinterSpecificReportResponse(BaseModel):
+    printer: PrinterReportItem
+    summary: PrinterReportItem
+    user_stats: List[UserReportStat]
+    recent_jobs: List[PrintJobDetailResponse]
 

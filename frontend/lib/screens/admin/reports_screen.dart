@@ -9,8 +9,9 @@ import 'job_detail_dialog.dart';
 
 class ReportsScreen extends StatefulWidget {
   final int? initialDepartmentId;
+  final String? initialPrinterId;
 
-  const ReportsScreen({super.key, this.initialDepartmentId});
+  const ReportsScreen({super.key, this.initialDepartmentId, this.initialPrinterId});
 
   @override
   State<ReportsScreen> createState() => _ReportsScreenState();
@@ -22,6 +23,7 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
   String? _errorMessage;
 
   List<Map<String, dynamic>> _departments = [];
+  List<dynamic> _printers = [];
   int? _selectedDepartmentId;
   int? _selectedUserId;
   String? _selectedPrinterId;
@@ -48,6 +50,7 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
     _selectedDepartmentId = widget.initialDepartmentId;
+    _selectedPrinterId = widget.initialPrinterId;
     _initData();
   }
 
@@ -61,9 +64,11 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
   Future<void> _initData() async {
     try {
       final depts = await AdminApiService.getDepartments();
+      final printers = await AdminApiService.getPrinters();
       if (mounted) {
         setState(() {
           _departments = depts;
+          _printers = printers;
         });
       }
     } catch (_) {}
@@ -144,6 +149,25 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
       orElse: () => {},
     );
     return dept['name'] ?? 'Department #$_selectedDepartmentId';
+  }
+
+  Map<String, dynamic>? _getSelectedPrinter() {
+    if (_selectedPrinterId == null) return null;
+    try {
+      final item = _printers.firstWhere(
+        (p) => p['id'] == _selectedPrinterId,
+      );
+      return item as Map<String, dynamic>?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _getSelectedPrinterName() {
+    if (_selectedPrinterId == null) return 'All Printers';
+    final p = _getSelectedPrinter();
+    if (p == null || p.isEmpty) return 'Printer $_selectedPrinterId';
+    return p['display_name'] ?? p['id'];
   }
 
   Future<void> _loadReport() async {
@@ -804,6 +828,64 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
               ),
             ),
 
+            // Printer Selector
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: AppTheme.surfaceSubtle,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppTheme.border),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String?>(
+                  value: _selectedPrinterId,
+                  hint: const Text('Printer: All Printers', style: TextStyle(fontSize: 13)),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Printer: All Printers', style: TextStyle(fontSize: 13)),
+                    ),
+                    if (_selectedPrinterId != null &&
+                        !_printers.any((p) => p['id'] == _selectedPrinterId))
+                      DropdownMenuItem<String?>(
+                        value: _selectedPrinterId,
+                        child: Text(
+                          'Printer: $_selectedPrinterId',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    ..._printers.map((p) {
+                      final name = p['display_name'] ?? p['id'] ?? 'Printer';
+                      final queue = p['cups_printer_name'] ?? '';
+                      final isReady = p['status'] == 'ONLINE' || p['printer_status'] == 'READY';
+                      return DropdownMenuItem<String?>(
+                        value: p['id'] as String?,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.circle,
+                              size: 7,
+                              color: isReady ? AppTheme.success : AppTheme.textMuted,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              queue.isNotEmpty ? 'Printer: $name ($queue)' : 'Printer: $name',
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                  onChanged: (val) {
+                    setState(() => _selectedPrinterId = val);
+                    _onFilterChanged();
+                  },
+                ),
+              ),
+            ),
+
             // Date Range Preset
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -997,7 +1079,7 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                 ),
               if (_selectedPrinterId != null)
                 InputChip(
-                  label: Text('Printer: $_selectedPrinterId', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  label: Text('Printer: ${_getSelectedPrinterName()}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                   avatar: const Icon(Icons.print, size: 16),
                   onDeleted: () {
                     setState(() => _selectedPrinterId = null);
@@ -1012,6 +1094,103 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
   ),
 );
 }
+
+  Widget _buildPrinterSpecificContextBanner() {
+    final p = _getSelectedPrinter();
+    final name = p != null ? (p['display_name'] ?? _selectedPrinterId) : _selectedPrinterId;
+    final queue = p != null ? (p['cups_printer_name'] ?? 'CUPS Queue') : 'CUPS Queue';
+    final location = p != null ? (p['location'] ?? 'Station') : 'Station';
+    final isOnline = p != null && (p['status'] == 'ONLINE' || p['printer_status'] == 'READY');
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      decoration: BoxDecoration(
+        color: AppTheme.primarySurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.primary.withOpacity(0.35)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppTheme.primary.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.print_rounded, color: AppTheme.primary, size: 24),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'Printer Specific Report: $name',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: isOnline ? AppTheme.successSurface : AppTheme.dangerSurface,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.circle, size: 7, color: isOnline ? AppTheme.success : AppTheme.danger),
+                          const SizedBox(width: 4),
+                          Text(
+                            isOnline ? 'Online / Ready' : 'Offline',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: isOnline ? AppTheme.success : AppTheme.danger,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Queue: $queue  •  Location: $location  •  Metrics and logs filtered specifically for this hardware station.',
+                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          FilledButton.tonalIcon(
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+            icon: const Icon(Icons.analytics_outlined, size: 16),
+            label: const Text('Detailed Report Modal'),
+            onPressed: () => _showPrinterReportDialog(_selectedPrinterId!),
+          ),
+          const SizedBox(width: 6),
+          IconButton(
+            icon: const Icon(Icons.close_rounded, size: 18),
+            tooltip: 'Clear Printer Filter',
+            onPressed: () {
+              setState(() => _selectedPrinterId = null);
+              _onFilterChanged();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
 
   Widget _buildSummaryKpiGrid(Map<String, dynamic> summary) {
     final jobs = '${summary['total_jobs'] ?? 0}';
@@ -1341,38 +1520,119 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
       child: DataTable(
         headingRowColor: WidgetStateProperty.all(AppTheme.surfaceSubtle),
         columns: const [
-          DataColumn(label: Text('Printer Name', style: TextStyle(fontWeight: FontWeight.w700))),
-          DataColumn(label: Text('Queue Identifier', style: TextStyle(fontWeight: FontWeight.w700))),
+          DataColumn(label: Text('Printer Hardware Station', style: TextStyle(fontWeight: FontWeight.w700))),
+          DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.w700))),
           DataColumn(label: Text('Jobs Handled', style: TextStyle(fontWeight: FontWeight.w700))),
           DataColumn(label: Text('Pages Dispatched', style: TextStyle(fontWeight: FontWeight.w700))),
+          DataColumn(label: Text('Tariff / Revenue', style: TextStyle(fontWeight: FontWeight.w700))),
           DataColumn(label: Text('Workload Share', style: TextStyle(fontWeight: FontWeight.w700))),
           DataColumn(label: Text('Reliability', style: TextStyle(fontWeight: FontWeight.w700))),
-          DataColumn(label: Text('Action', style: TextStyle(fontWeight: FontWeight.w700))),
+          DataColumn(label: Text('Report Actions', style: TextStyle(fontWeight: FontWeight.w700))),
         ],
         rows: printers.map((p) {
           final util = p['utilization_percentage']?.toString() ?? '0';
           final sRate = p['success_rate']?.toString() ?? '100';
+          final pid = p['printer_id']?.toString() ?? '';
+          final pName = p['printer_name'] ?? 'Printer';
+          final cupsName = p['cups_printer_name'] ?? '-';
+          final isOnline = p['status'] == 'ONLINE' || p['printer_status'] == 'READY';
+          final totalJobs = p['total_jobs'] ?? 0;
+          final succJobs = p['successful_jobs'] ?? totalJobs;
+          final failedJobs = p['failed_jobs'] ?? 0;
+          final totalPages = p['total_pages'] ?? 0;
+          final colorPages = p['color_pages'] ?? 0;
+          final bwPages = p['bw_pages'] ?? (totalPages - colorPages);
+          final amount = p['total_amount'] != null ? '₹${p['total_amount']}' : '₹0.0';
+
           return DataRow(
             cells: [
               DataCell(
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.print_outlined, size: 16, color: AppTheme.primary),
-                    const SizedBox(width: 8),
-                    Text(p['printer_name'] ?? 'Printer', style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primary.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Icon(Icons.print_outlined, size: 16, color: AppTheme.primary),
+                    ),
+                    const SizedBox(width: 10),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(pName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Queue: $cupsName',
+                          style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: AppTheme.textMuted),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
-              DataCell(Text(p['cups_printer_name'] ?? '-', style: const TextStyle(fontFamily: 'monospace', fontSize: 12))),
-              DataCell(Text('${p['total_jobs'] ?? 0}')),
-              DataCell(Text('${p['total_pages'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.w700))),
+              DataCell(
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: isOnline ? AppTheme.successSurface : AppTheme.dangerSurface,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.circle, size: 6, color: isOnline ? AppTheme.success : AppTheme.danger),
+                      const SizedBox(width: 4),
+                      Text(
+                        isOnline ? 'Online' : 'Offline',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: isOnline ? AppTheme.success : AppTheme.danger,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              DataCell(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text('$totalJobs jobs', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text(
+                      '$succJobs ok${failedJobs > 0 ? ', $failedJobs fail' : ''}',
+                      style: TextStyle(fontSize: 11, color: failedJobs > 0 ? AppTheme.danger : AppTheme.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              DataCell(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text('$totalPages pages', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text(
+                      'Color: $colorPages | BW: $bwPages',
+                      style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              DataCell(
+                Text(amount, style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFFD97706))),
+              ),
               DataCell(
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     SizedBox(
-                      width: 50,
+                      width: 45,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(3),
                         child: LinearProgressIndicator(
@@ -1383,7 +1643,7 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Text('$util%'),
                   ],
                 ),
@@ -1399,16 +1659,34 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                 ),
               ),
               DataCell(
-                IconButton(
-                  icon: const Icon(Icons.receipt_long_outlined, size: 18, color: AppTheme.primary),
-                  tooltip: 'View jobs on this printer',
-                  onPressed: () {
-                    setState(() {
-                      _selectedPrinterId = p['printer_id'];
-                      _tabController.animateTo(2);
-                    });
-                    _loadJobs(page: 1);
-                  },
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.assessment_outlined, size: 18, color: AppTheme.primary),
+                      tooltip: 'Printer Specific Report Modal',
+                      onPressed: () => _showPrinterReportDialog(pid),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.filter_alt_outlined, size: 18, color: Color(0xFF7C3AED)),
+                      tooltip: 'Filter Entire Dashboard to this Printer',
+                      onPressed: () {
+                        setState(() => _selectedPrinterId = pid);
+                        _onFilterChanged();
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.receipt_long_outlined, size: 18, color: AppTheme.textSecondary),
+                      tooltip: 'View jobs on this printer',
+                      onPressed: () {
+                        setState(() {
+                          _selectedPrinterId = pid;
+                          _tabController.animateTo(2);
+                        });
+                        _loadJobs(page: 1);
+                      },
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -1672,10 +1950,34 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
     );
   }
 
+  void _showPrinterReportDialog(String printerId) {
+    showDialog(
+      context: context,
+      builder: (ctx) => _PrinterSpecificReportModal(
+        printerId: printerId,
+        startDate: _getStartDate(),
+        endDate: _getEndDate(),
+        status: _selectedStatus,
+        isColor: _isColor,
+        onFilterToPrinter: (pid) {
+          setState(() => _selectedPrinterId = pid);
+          _onFilterChanged();
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final summary = _reportData != null ? (_reportData!['summary'] as Map<String, dynamic>?) : null;
-    final deptTitle = summary != null ? summary['department_name'] : 'Department Printing Reports';
+    final String reportHeaderTitle;
+    if (_selectedPrinterId != null) {
+      reportHeaderTitle = 'Printer Report: ${_getSelectedPrinterName()}';
+    } else if (summary != null && summary['department_name'] != null) {
+      reportHeaderTitle = 'Report: ${summary['department_name']}';
+    } else {
+      reportHeaderTitle = 'Department Printing Reports';
+    }
 
     return AdminShell(
       currentSection: AdminNavSection.reports,
@@ -1741,7 +2043,7 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Report: $deptTitle',
+                                reportHeaderTitle,
                                 style: const TextStyle(
                                   fontSize: 22,
                                   fontWeight: FontWeight.w800,
@@ -1771,6 +2073,12 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                       // Filter Toolbar
                       _buildFilterToolbar(),
                       const SizedBox(height: 20),
+
+                      // Dedicated Printer Specific Banner if a printer is selected
+                      if (_selectedPrinterId != null) ...[
+                        _buildPrinterSpecificContextBanner(),
+                        const SizedBox(height: 20),
+                      ],
 
                       // KPI Cards
                       if (summary != null) ...[
@@ -1804,7 +2112,7 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                                   ),
                                   Tab(
                                     text:
-                                        'Printer Utilization (${(_reportData!['printer_stats'] as List? ?? []).length})',
+                                        'Printer Reports (${(_reportData!['printer_stats'] as List? ?? []).length})',
                                   ),
                                   Tab(
                                     text: 'Detailed Print Jobs ($_jobsTotal)',
@@ -1833,3 +2141,465 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
     );
   }
 }
+
+class _PrinterSpecificReportModal extends StatefulWidget {
+  final String printerId;
+  final String? startDate;
+  final String? endDate;
+  final String? status;
+  final bool? isColor;
+  final ValueChanged<String> onFilterToPrinter;
+
+  const _PrinterSpecificReportModal({
+    required this.printerId,
+    this.startDate,
+    this.endDate,
+    this.status,
+    this.isColor,
+    required this.onFilterToPrinter,
+  });
+
+  @override
+  State<_PrinterSpecificReportModal> createState() => _PrinterSpecificReportModalState();
+}
+
+class _PrinterSpecificReportModalState extends State<_PrinterSpecificReportModal> with SingleTickerProviderStateMixin {
+  late TabController _modalTabCtrl;
+  bool _isLoading = true;
+  String? _errorMessage;
+  Map<String, dynamic>? _data;
+  bool _isExporting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _modalTabCtrl = TabController(length: 2, vsync: this);
+    _fetch();
+  }
+
+  @override
+  void dispose() {
+    _modalTabCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _fetch() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final res = await AdminApiService.getPrinterSpecificReport(
+        printerId: widget.printerId,
+        startDate: widget.startDate,
+        endDate: widget.endDate,
+        status: widget.status,
+        isColor: widget.isColor,
+      );
+      if (mounted) {
+        setState(() {
+          _data = res;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _exportPdf() async {
+    setState(() => _isExporting = true);
+    try {
+      final bytes = await AdminApiService.exportReportPdf(
+        printerId: widget.printerId,
+        startDate: widget.startDate,
+        endDate: widget.endDate,
+        status: widget.status,
+        isColor: widget.isColor,
+      );
+      final dateStr = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+      await downloadFile(bytes, 'Printer_${widget.printerId}_Report_$dateStr.pdf');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Printer PDF report exported successfully!'), backgroundColor: AppTheme.success),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export failed: $e'), backgroundColor: AppTheme.danger),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
+  }
+
+  Future<void> _exportExcel() async {
+    setState(() => _isExporting = true);
+    try {
+      final bytes = await AdminApiService.exportReportExcel(
+        printerId: widget.printerId,
+        startDate: widget.startDate,
+        endDate: widget.endDate,
+        status: widget.status,
+        isColor: widget.isColor,
+      );
+      final dateStr = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+      await downloadFile(bytes, 'Printer_${widget.printerId}_Report_$dateStr.xlsx');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Printer Excel report exported successfully!'), backgroundColor: AppTheme.success),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export failed: $e'), backgroundColor: AppTheme.danger),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final printer = _data?['printer'] as Map<String, dynamic>?;
+    final summary = _data?['summary'] as Map<String, dynamic>?;
+    final userStats = (_data?['user_stats'] as List? ?? []);
+    final recentJobs = (_data?['recent_jobs'] as List? ?? []);
+
+    final pName = printer?['printer_name'] ?? summary?['printer_name'] ?? 'Printer #${widget.printerId}';
+    final cupsName = printer?['cups_printer_name'] ?? summary?['cups_printer_name'] ?? '-';
+    final isOnline = (printer?['status'] == 'ONLINE' || printer?['status'] == 'READY');
+    final deptName = printer?['department_name'] ?? 'General Station';
+    final location = printer?['location'] ?? 'Station Location';
+
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 860, maxHeight: 720),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Header
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primarySurface,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.print_rounded, color: AppTheme.primary, size: 28),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              pName,
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(width: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: isOnline ? AppTheme.successSurface : AppTheme.dangerSurface,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.circle, size: 6, color: isOnline ? AppTheme.success : AppTheme.danger),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    isOnline ? 'Online / Active' : 'Offline',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: isOnline ? AppTheme.success : AppTheme.danger,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Queue: $cupsName • Dept: $deptName • Location: $location',
+                          style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+              const Divider(height: 24),
+
+              // Body
+              Expanded(
+                child: _isLoading
+                    ? const Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircularProgressIndicator(strokeWidth: 2),
+                            SizedBox(height: 16),
+                            Text('Loading printer specific report metrics...'),
+                          ],
+                        ),
+                      )
+                    : _errorMessage != null
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.error_outline_rounded, color: AppTheme.danger, size: 40),
+                                const SizedBox(height: 12),
+                                Text(_errorMessage!, style: const TextStyle(color: AppTheme.textSecondary)),
+                                const SizedBox(height: 16),
+                                FilledButton(onPressed: _fetch, child: const Text('Retry')),
+                              ],
+                            ),
+                          )
+                        : SingleChildScrollView(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // KPI Summary Row
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _buildMiniStatCard(
+                                        'Total Jobs',
+                                        '${summary?['total_jobs'] ?? 0}',
+                                        '${summary?['successful_jobs'] ?? 0} ok, ${summary?['failed_jobs'] ?? 0} fail',
+                                        Icons.receipt_long_rounded,
+                                        AppTheme.primary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: _buildMiniStatCard(
+                                        'Total Pages',
+                                        '${summary?['total_pages'] ?? 0}',
+                                        'Color: ${summary?['color_pages'] ?? 0} | BW: ${summary?['bw_pages'] ?? 0}',
+                                        Icons.file_copy_rounded,
+                                        const Color(0xFF0891B2),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: _buildMiniStatCard(
+                                        'Reliability',
+                                        '${summary?['success_rate'] ?? 100}%',
+                                        'Completion rate',
+                                        Icons.check_circle_rounded,
+                                        AppTheme.success,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: _buildMiniStatCard(
+                                        'Tariff / Value',
+                                        '₹${summary?['total_amount'] ?? 0}',
+                                        '${summary?['avg_pages_per_job'] ?? 0} avg pages/job',
+                                        Icons.currency_rupee_rounded,
+                                        const Color(0xFFD97706),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 18),
+
+                                // Tabs: User activity & Recent Jobs on this printer
+                                Container(
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.surfaceSubtle,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: TabBar(
+                                    controller: _modalTabCtrl,
+                                    labelColor: AppTheme.primary,
+                                    unselectedLabelColor: AppTheme.textSecondary,
+                                    indicatorColor: AppTheme.primary,
+                                    tabs: [
+                                      Tab(text: 'Users on this Printer (${userStats.length})'),
+                                      Tab(text: 'Recent Print Jobs (${recentJobs.length})'),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+
+                                SizedBox(
+                                  height: 280,
+                                  child: TabBarView(
+                                    controller: _modalTabCtrl,
+                                    children: [
+                                      // Tab 1: User Stats
+                                      userStats.isEmpty
+                                          ? const Center(child: Text('No users recorded on this printer.', style: TextStyle(color: AppTheme.textMuted)))
+                                          : SingleChildScrollView(
+                                              scrollDirection: Axis.horizontal,
+                                              child: DataTable(
+                                                headingRowHeight: 38,
+                                                dataRowMinHeight: 38,
+                                                dataRowMaxHeight: 44,
+                                                columns: const [
+                                                  DataColumn(label: Text('User / Student', style: TextStyle(fontWeight: FontWeight.w700))),
+                                                  DataColumn(label: Text('Roll No', style: TextStyle(fontWeight: FontWeight.w700))),
+                                                  DataColumn(label: Text('Jobs Handled', style: TextStyle(fontWeight: FontWeight.w700))),
+                                                  DataColumn(label: Text('Pages', style: TextStyle(fontWeight: FontWeight.w700))),
+                                                  DataColumn(label: Text('Reliability', style: TextStyle(fontWeight: FontWeight.w700))),
+                                                ],
+                                                rows: userStats.map((u) {
+                                                  return DataRow(
+                                                    cells: [
+                                                      DataCell(Text(u['user_name'] ?? 'User', style: const TextStyle(fontWeight: FontWeight.w600))),
+                                                      DataCell(Text(u['roll_number'] ?? '-')),
+                                                      DataCell(Text('${u['total_jobs'] ?? 0}')),
+                                                      DataCell(Text('${u['total_pages'] ?? 0}')),
+                                                      DataCell(Text('${u['success_rate'] ?? 100}%', style: const TextStyle(color: AppTheme.success, fontWeight: FontWeight.bold))),
+                                                    ],
+                                                  );
+                                                }).toList(),
+                                              ),
+                                            ),
+
+                                      // Tab 2: Recent Jobs
+                                      recentJobs.isEmpty
+                                          ? const Center(child: Text('No print jobs found for this printer.', style: TextStyle(color: AppTheme.textMuted)))
+                                          : SingleChildScrollView(
+                                              scrollDirection: Axis.horizontal,
+                                              child: DataTable(
+                                                headingRowHeight: 38,
+                                                dataRowMinHeight: 38,
+                                                dataRowMaxHeight: 44,
+                                                columns: const [
+                                                  DataColumn(label: Text('Job ID', style: TextStyle(fontWeight: FontWeight.w700))),
+                                                  DataColumn(label: Text('Document', style: TextStyle(fontWeight: FontWeight.w700))),
+                                                  DataColumn(label: Text('User', style: TextStyle(fontWeight: FontWeight.w700))),
+                                                  DataColumn(label: Text('Pages', style: TextStyle(fontWeight: FontWeight.w700))),
+                                                  DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.w700))),
+                                                  DataColumn(label: Text('Time', style: TextStyle(fontWeight: FontWeight.w700))),
+                                                ],
+                                                rows: recentJobs.map((j) {
+                                                  final status = j['status']?.toString() ?? 'QUEUED';
+                                                  return DataRow(
+                                                    cells: [
+                                                      DataCell(Text(j['id'] ?? '', style: const TextStyle(fontFamily: 'monospace', fontSize: 11))),
+                                                      DataCell(Text(j['document_name'] ?? 'Doc', style: const TextStyle(fontWeight: FontWeight.w600))),
+                                                      DataCell(Text(j['user_name'] ?? '-')),
+                                                      DataCell(Text('${j['pages'] ?? 1} (${j['is_color'] == true ? 'Color' : 'BW'})')),
+                                                      DataCell(Text(status, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: status == 'COMPLETED' ? AppTheme.success : AppTheme.danger))),
+                                                      DataCell(Text(j['created_at']?.toString().substring(0, 16) ?? '', style: const TextStyle(fontSize: 11))),
+                                                    ],
+                                                  );
+                                                }).toList(),
+                                              ),
+                                            ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+              ),
+
+              const Divider(height: 24),
+
+              // Action buttons
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+                        label: const Text('Export Printer PDF'),
+                        onPressed: _isExporting ? null : _exportPdf,
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.table_chart_outlined, size: 16),
+                        label: const Text('Export Printer Excel'),
+                        onPressed: _isExporting ? null : _exportExcel,
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF7C3AED),
+                        ),
+                        icon: const Icon(Icons.filter_alt_outlined, size: 16),
+                        label: const Text('Filter Dashboard to this Printer'),
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          widget.onFilterToPrinter(widget.printerId);
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Close'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMiniStatCard(String label, String value, String subtitle, IconData icon, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceSubtle,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
+              Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
+          const SizedBox(height: 2),
+          Text(subtitle, style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary), maxLines: 1, overflow: TextOverflow.ellipsis),
+        ],
+      ),
+    );
+  }
+}
+

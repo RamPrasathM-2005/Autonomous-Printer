@@ -25,6 +25,7 @@ from app.schemas.admin import (
     AdminDatabaseStatusResponse,
     UserImportSummary,
 )
+from app.schemas.report import PrinterSpecificReportResponse
 from app.services.admin_service import admin_service
 
 router = APIRouter(prefix="/api/admin", tags=["Admin Portal"])
@@ -98,6 +99,29 @@ def delete_admin_printer(
     """
     admin_service.delete_printer(printer_id, db)
     return {"message": f"Printer '{printer_id}' deleted successfully"}
+
+@router.get("/printers/{printer_id}/report", response_model=PrinterSpecificReportResponse)
+def get_admin_printer_report(
+    printer_id: str,
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    is_color: Optional[bool] = Query(None),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Returns printer-specific performance, workload and user breakdown report.
+    """
+    from app.services.report_service import report_service
+    return report_service.generate_printer_specific_report(
+        db=db,
+        printer_id=printer_id,
+        start_date=start_date,
+        end_date=end_date,
+        job_status=status,
+        is_color=is_color,
+    )
 
 # ----------------- PRINT AGENTS & DISCOVERY -----------------
 

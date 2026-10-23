@@ -776,6 +776,16 @@ class _PrintersScreenState extends State<PrintersScreen> with SingleTickerProvid
                       onPressed: () => _togglePrinterActive(pid),
                     ),
                     IconButton(
+                      icon: const Icon(Icons.assessment_outlined, size: 18, color: AppTheme.primary),
+                      tooltip: 'Printer Report',
+                      onPressed: () {
+                        Navigator.of(context).pushNamed(
+                          '/admin/reports',
+                          arguments: {'printer_id': pid},
+                        );
+                      },
+                    ),
+                    IconButton(
                       icon: const Icon(Icons.edit_outlined, size: 18),
                       tooltip: 'Edit Configuration',
                       onPressed: () => _showEditPrinterDialog(p),

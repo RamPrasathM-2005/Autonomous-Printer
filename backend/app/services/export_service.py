@@ -96,8 +96,15 @@ class ExportService:
         elif end_date:
             date_filter_str = f"Until {end_date[:10]}"
 
-        ws1.append([f"Scope: {s.department_name} ({s.department_code or 'ALL'}) | Period: {date_filter_str}"])
+        scope_str = f"Scope: {s.department_name} ({s.department_code or 'ALL'}) | Period: {date_filter_str}"
+        if printer_id:
+            p_obj = db.query(Printer).filter(Printer.id == printer_id).first()
+            if p_obj:
+                scope_str = f"Scope: Printer {p_obj.display_name} ({p_obj.cups_printer_name}) | Dept: {s.department_name} | Period: {date_filter_str}"
+
+        ws1.append([scope_str])
         ws1.append([])
+
 
         ws1.append(["Key Performance Metric", "Value"])
         ws1.cell(row=5, column=1).fill = primary_fill
@@ -340,7 +347,13 @@ class ExportService:
         elif end_date:
             date_filter_str = f"Until {end_date[:10]}"
 
-        elements.append(Paragraph(f"Generated: {gen_time} &bull; Scope: {s.department_name} ({s.department_code or 'ALL'}) &bull; Period: {date_filter_str}", subtitle_style))
+        scope_desc = f"Scope: {s.department_name} ({s.department_code or 'ALL'})"
+        if printer_id:
+            p_obj = db.query(Printer).filter(Printer.id == printer_id).first()
+            if p_obj:
+                scope_desc = f"Scope: Printer {p_obj.display_name} ({p_obj.cups_printer_name}) &bull; Dept: {s.department_name}"
+
+        elements.append(Paragraph(f"Generated: {gen_time} &bull; {scope_desc} &bull; Period: {date_filter_str}", subtitle_style))
         elements.append(Spacer(1, 10))
         elements.append(HRFlowable(width="100%", thickness=1.5, color=colors.HexColor("#1A56DB"), spaceBefore=0, spaceAfter=14))
 
