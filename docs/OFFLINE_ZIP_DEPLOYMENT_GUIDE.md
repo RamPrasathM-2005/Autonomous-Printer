@@ -1,5 +1,7 @@
 # Offline ZIP Deployment Guide (No Git Required)
 
+> Historical native deployment guide. For the current college Apache server, use [DOCKER_APACHE_DEPLOYMENT.md](DOCKER_APACHE_DEPLOYMENT.md) and `scripts/package_deployment.py`, which excludes local secrets/data. Do not use the whole-folder ZIP commands below for the Docker release.
+
 **Author:** Hermionee  
 **Target Environment:** Institutional / College Ubuntu Server (Restricted Internet, No Git Access)  
 **Target User on Server:** `achuppori`  

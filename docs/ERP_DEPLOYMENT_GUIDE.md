@@ -1,5 +1,7 @@
 # Deploy Achuppori at https://erp.nec.edu.in/achuppori/
 
+> For the current Docker installation, use [DOCKER_APACHE_DEPLOYMENT.md](DOCKER_APACHE_DEPLOYMENT.md). This document describes the alternative native/systemd setup. The frontend runtime-config path fix described below is now implemented in source; do not apply it a second time.
+
 This runbook is based on the current source. The college server, its web-server configuration, TLS, MySQL version, SMTP, payment account, and physical printer have not been inspected or tested here. Run Ubuntu commands in the remote Ubuntu terminal opened through AnyDesk, except where marked laptop or Pi. Do not share AnyDesk credentials, database passwords, or `.env` contents in chat.
 
 ## 1. Understand what runs where

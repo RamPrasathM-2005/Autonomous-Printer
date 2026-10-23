@@ -68,3 +68,10 @@ flutter test
 The HTTP smoke uses isolated temporary SQLite, a pre-captured payment fixture and explicit CUPS simulation. Physical printing, touchscreen interaction, SMTP, live refunds and MySQL require deployment testing. [AUDIT.md](docs/AUDIT.md) records corrections and limits.
 
 For the security audit, fixes and automatic/manual LAN simulation commands, see [SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md). Run `python scripts/verify_station_flow.py --lan` with the project virtual environment for an isolated test through this PC's LAN address.
+
+## College server deployment
+
+For the prepared Docker + Apache + existing MySQL deployment, follow
+[the Docker deployment runbook](docs/DOCKER_APACHE_DEPLOYMENT.md).
+Create a clean, compiled release with `python scripts/package_deployment.py --release RELEASE_NAME`.
+Production settings are stored on Ubuntu at `/etc/achuppori/backend.env`; local development `.env` files are not packaged.

@@ -73,16 +73,15 @@ class ApiConfig {
 
     String? runtimeEnvUrl;
     if (kIsWeb) {
-      // In web mode, dynamically query /env.json so changing BACKEND_URL in .env
-      // takes effect immediately on page refresh without needing code changes or rebuilds.
+      // Keep runtime configuration within this application's deployment path.
       try {
-        final uri = Uri.parse('/env.json');
+        final uri = runtimeConfigUri(defaultBackendUrl);
         final response = await http.get(uri).timeout(const Duration(milliseconds: 1500));
         if (response.statusCode == 200) {
           final data = jsonDecode(response.body);
           if (data is Map && data.containsKey('BACKEND_URL')) {
             final configured = data['BACKEND_URL']?.toString().trim() ?? '';
-            final parsed = configured.isEmpty ? Uri.base.origin : normalizeBackendUrl(configured);
+            final parsed = configured.isEmpty ? defaultBackendUrl : normalizeBackendUrl(configured);
             if (parsed.isNotEmpty) {
               runtimeEnvUrl = parsed;
             }
@@ -138,6 +137,9 @@ class ApiConfig {
   }
 
   static bool get isTunneled => backendUrl.contains('trycloudflare.com');
+
+  static Uri runtimeConfigUri(String backendUrl) =>
+      Uri.parse('${normalizeBackendUrl(backendUrl)}/env.json');
 
   static Future<void> updateBackendUrl(String url) async {
     backendUrl = normalizeBackendUrl(url);

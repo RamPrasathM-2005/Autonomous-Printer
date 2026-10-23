@@ -1,0 +1,98 @@
+"""Build Flutter and create a clean, checksummed Ubuntu release (no local secrets)."""
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+EXCLUDED = {'.git', '__pycache__', '.venv', 'venv', 'storage', 'logs', 'state', '.pytest_cache'}
+
+
+def safe_file(path):
+    return (not path.is_symlink() and not EXCLUDED.intersection(path.parts)
+            and ('.env' not in path.name or path.name.endswith('.env.example'))
+            and path.suffix not in {'.pyc', '.db', '.sqlite', '.sqlite3', '.log'})
+
+
+def copy_tree(source, target):
+    for path in source.rglob('*'):
+        if path.is_file() and safe_file(path):
+            destination = target / path.relative_to(source)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if path.suffix in {'.sh', '.py', '.yaml', '.conf', '.example'}:
+                destination.write_text(path.read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
+            else:
+                shutil.copyfile(path, destination)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--url', default='https://nec.edu.in/achuppori')
+    parser.add_argument('--release', default=datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S'))
+    args = parser.parse_args()
+    url = args.url.rstrip('/')
+    parsed = urlsplit(url)
+    if (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password
+            or parsed.query or parsed.fragment or parsed.path != '/achuppori'):
+        parser.error('Use an HTTPS URL ending in /achuppori, without credentials/query/fragment.')
+    if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}', args.release):
+        parser.error('Invalid release name.')
+    flutter = shutil.which('flutter')
+    if not flutter:
+        parser.error('Flutter is required on the packaging machine only.')
+    out = ROOT / 'release-artifacts'
+    out.mkdir(exist_ok=True)
+    archive = out / f'achuppori-{args.release}.zip'
+    if archive.exists():
+        parser.error('Archive already exists; choose a new release name.')
+    for command in ([flutter, 'pub', 'get', '--enforce-lockfile'],
+                    [flutter, 'build', 'web', '--release', '--base-href', '/achuppori/',
+                     f'--dart-define=BACKEND_URL={url}', '--no-web-resources-cdn']):
+        subprocess.run(command, cwd=ROOT / 'frontend', check=True)
+    web = ROOT / 'frontend/build/web'
+    if '<base href="/achuppori/">' not in (web / 'index.html').read_text(encoding='utf-8'):
+        raise RuntimeError('Unexpected frontend base path.')
+    # Explicitly allowlist release components; never archive the repository wholesale.
+    with tempfile.TemporaryDirectory(prefix='achuppori-release-') as tmp:
+        stage = Path(tmp)
+        copy_tree(ROOT / 'backend/app', stage / 'backend/app')
+        (stage / 'backend').mkdir(exist_ok=True)
+        for name in ('Dockerfile', '.dockerignore', 'requirements.txt', 'deployment_check.py'):
+            shutil.copyfile(ROOT / 'backend' / name, stage / 'backend' / name)
+        copy_tree(ROOT / 'deploy/docker', stage / 'deploy/docker')
+        copy_tree(ROOT / 'deploy/apache', stage / 'deploy/apache')
+        for folder in ('app', 'deploy', 'scripts'):
+            copy_tree(ROOT / 'print-agent' / folder, stage / 'print-agent' / folder)
+        shutil.copyfile(ROOT / 'print-agent/requirements.txt', stage / 'print-agent/requirements.txt')
+        shutil.copyfile(ROOT / 'deploy/docker/agent.env.example', stage / 'print-agent/.env.example')
+        copy_tree(web, stage / 'web')
+        (stage / 'web/env.json').write_text(json.dumps({'BACKEND_URL': url}) + '\n', encoding='utf-8')
+        for template in ('deploy/docker/backend.env.example', 'deploy/docker/agent.env.example',
+                         'print-agent/.env.example'):
+            path = stage / template
+            path.write_text(path.read_text(encoding='utf-8').replace('https://nec.edu.in',
+                            f'https://{parsed.netloc}'), encoding='utf-8', newline='\n')
+        shutil.copyfile(ROOT / 'docs/DOCKER_APACHE_DEPLOYMENT.md', stage / 'DEPLOYMENT.md')
+        (stage / 'release.env').write_text(f'ACHUPPORI_IMAGE=achuppori-backend:{args.release}\n', encoding='utf-8')
+        (stage / 'release.json').write_text(json.dumps({'release': args.release, 'public_url': url}, indent=2), encoding='utf-8')
+        files = sorted(path for path in stage.rglob('*') if path.is_file())
+        manifest = ''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(stage).as_posix()}\n' for p in files)
+        (stage / 'SHA256SUMS').write_text(manifest, encoding='utf-8', newline='\n')
+        with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as z:
+            for path in sorted(stage.rglob('*')):
+                if path.is_file():
+                    z.write(path, path.relative_to(stage).as_posix())
+    checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
+    archive.with_suffix('.zip.sha256').write_text(f'{checksum}  {archive.name}\n', encoding='ascii')
+    print(f'Release: {archive}\nSHA256: {checksum}')
+
+
+if __name__ == '__main__':
+    main()
