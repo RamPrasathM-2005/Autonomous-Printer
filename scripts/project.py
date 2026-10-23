@@ -168,7 +168,7 @@ def serve(hot=False, force=False, with_agent=True, server=False):
         raise RuntimeError(f"{name} is unhealthy. See .runtime/{name}.out.log.")
 
     try:
-        start("backend", ROOT / "backend", ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000", "--no-proxy-headers"], "http://127.0.0.1:8000/health")
+        start("backend", ROOT / "backend", ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000", "--reload", "--no-proxy-headers"], "http://127.0.0.1:8000/health")
         start("reconciliation", ROOT / "backend", ["-m", "app.worker"])
         if with_agent:
             start("agent", ROOT / "print-agent", ["-m", "app.main"], f"http://127.0.0.1:{agent_port}/health")
