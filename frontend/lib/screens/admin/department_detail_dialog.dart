@@ -1,23 +1,27 @@
 import 'package:flutter/material.dart';
 import '../../config/theme.dart';
 import '../../services/admin_api_service.dart';
+import 'job_detail_dialog.dart';
 
 class DepartmentDetailDialog extends StatefulWidget {
   final int departmentId;
   final String departmentName;
+  final int initialTabIndex;
 
   const DepartmentDetailDialog({
     super.key,
     required this.departmentId,
     required this.departmentName,
+    this.initialTabIndex = 0,
   });
 
-  static Future<void> show(BuildContext context, int departmentId, String departmentName) {
+  static Future<void> show(BuildContext context, int departmentId, String departmentName, {int initialTabIndex = 0}) {
     return showDialog(
       context: context,
       builder: (ctx) => DepartmentDetailDialog(
         departmentId: departmentId,
         departmentName: departmentName,
+        initialTabIndex: initialTabIndex,
       ),
     );
   }
@@ -35,7 +39,7 @@ class _DepartmentDetailDialogState extends State<DepartmentDetailDialog> with Si
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 3, vsync: this, initialIndex: widget.initialTabIndex);
     _loadDetail();
   }
 
@@ -211,18 +215,53 @@ class _DepartmentDetailDialogState extends State<DepartmentDetailDialog> with Si
           DataColumn(label: Text('Pages', style: TextStyle(fontWeight: FontWeight.w700))),
           DataColumn(label: Text('Type', style: TextStyle(fontWeight: FontWeight.w700))),
           DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.w700))),
-          DataColumn(label: Text('Date', style: TextStyle(fontWeight: FontWeight.w700))),
+          DataColumn(label: Text('Created At', style: TextStyle(fontWeight: FontWeight.w700))),
+          DataColumn(label: Text('Finished / Cancelled', style: TextStyle(fontWeight: FontWeight.w700))),
+          DataColumn(label: Text('Action', style: TextStyle(fontWeight: FontWeight.w700))),
         ],
         rows: jobs.map((j) {
           final isColor = j['is_color'] == true;
+          final status = j['status'] ?? 'QUEUED';
+          final isFinished = status == 'COMPLETED' || status == 'CANCELLED' || status == 'FAILED' || status == 'FINAL_FAILED';
+          final finishedText = j['completed_at'] ?? (isFinished ? '-' : 'In Progress');
+
           return DataRow(cells: [
             DataCell(Text(j['id'] ?? '', style: const TextStyle(fontFamily: 'monospace', fontSize: 12))),
             DataCell(Text(j['document_name'] ?? 'Document', style: const TextStyle(fontWeight: FontWeight.w500))),
             DataCell(Text(j['user_name'] ?? 'User')),
             DataCell(Text('${j['pages']} (${j['copies']}x)')),
             DataCell(Text(isColor ? 'Color' : 'B&W', style: TextStyle(color: isColor ? const Color(0xFF7E22CE) : AppTheme.textSecondary, fontWeight: FontWeight.w600))),
-            DataCell(_buildStatusChip(j['status'] ?? 'QUEUED')),
+            DataCell(_buildStatusChip(status)),
             DataCell(Text(j['created_at'] ?? '', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary))),
+            DataCell(
+              Text(
+                finishedText,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: status == 'CANCELLED'
+                      ? AppTheme.warning
+                      : (status == 'FAILED' || status == 'FINAL_FAILED'
+                          ? AppTheme.danger
+                          : (j['completed_at'] != null ? AppTheme.textPrimary : AppTheme.textMuted)),
+                ),
+              ),
+            ),
+            DataCell(
+              IconButton(
+                icon: const Icon(Icons.visibility_outlined, size: 18, color: AppTheme.primary),
+                tooltip: 'View Job Details',
+                onPressed: () {
+                  showDialog(
+                    context: context,
+                    builder: (ctx) => JobDetailDialog(
+                      jobId: j['id'] ?? '',
+                      initialData: j,
+                    ),
+                  );
+                },
+              ),
+            ),
           ]);
         }).toList(),
       ),

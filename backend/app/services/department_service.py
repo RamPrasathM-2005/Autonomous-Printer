@@ -191,10 +191,16 @@ class DepartmentService:
                 else:
                     bw_pages += total_job_pages
 
-            if idx < 15:
+            if idx < 50:
                 printer_name = p.display_name if p else (
                     order.print_settings.get("printer_name", "Station Printer") if order and order.print_settings else "Station Printer"
                 )
+                finish_dt = job.completed_at or (job.updated_at if status_val in [
+                    PrintJobStatus.COMPLETED.value,
+                    PrintJobStatus.CANCELLED.value,
+                    PrintJobStatus.FAILED.value,
+                    PrintJobStatus.FINAL_FAILED.value
+                ] else None)
                 recent_jobs.append(
                     RecentPrintJob(
                         id=job.id,
@@ -202,6 +208,7 @@ class DepartmentService:
                         document_name=doc.original_filename if doc else "Document",
                         user_name=(user.full_name or user.email) if user else "Guest",
                         user_email=user.email if user else None,
+                        department_id=dept.id,
                         department_name=dept.name,
                         printer_name=printer_name,
                         pages=total_job_pages,
@@ -209,7 +216,7 @@ class DepartmentService:
                         is_color=is_color,
                         status=status_val,
                         created_at=job.created_at.strftime("%Y-%m-%d %H:%M:%S") if job.created_at else "",
-                        completed_at=job.completed_at.strftime("%Y-%m-%d %H:%M:%S") if job.completed_at else None,
+                        completed_at=finish_dt.strftime("%Y-%m-%d %H:%M:%S") if finish_dt else None,
                         error_message=job.error_message,
                     )
                 )

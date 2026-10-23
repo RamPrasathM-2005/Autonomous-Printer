@@ -138,6 +138,7 @@ class JobService:
                 job.status = PrintJobStatus.RELEASED
             else:
                 job.status = PrintJobStatus.FINAL_FAILED
+                job.completed_at = now
                 if order.status in [OrderStatus.RELEASED, OrderStatus.PRINTING]:
                     validate_order_transition(order.status, OrderStatus.FAILED)
                     order.status = OrderStatus.FAILED
