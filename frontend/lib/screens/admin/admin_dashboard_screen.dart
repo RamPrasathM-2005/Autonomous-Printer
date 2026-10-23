@@ -3,6 +3,7 @@ import '../../config/theme.dart';
 import '../../services/admin_api_service.dart';
 import '../../widgets/admin/stat_card.dart';
 import 'admin_shell.dart';
+import 'job_detail_dialog.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -16,6 +17,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   String? _errorMessage;
   Map<String, dynamic>? _metrics;
   String _activityFilter = '';
+  String _selectedDepartmentFilter = 'ALL';
 
   @override
   void initState() {
@@ -497,6 +499,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   DataColumn(label: Text('Print Jobs', style: TextStyle(fontWeight: FontWeight.w700))),
                   DataColumn(label: Text('Pages', style: TextStyle(fontWeight: FontWeight.w700))),
                   DataColumn(label: Text('Report', style: TextStyle(fontWeight: FontWeight.w700))),
+                  DataColumn(label: Text('Activities', style: TextStyle(fontWeight: FontWeight.w700))),
                 ],
                 rows: depts.map((d) {
                   return DataRow(
@@ -549,6 +552,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           },
                         ),
                       ),
+                      DataCell(
+                        IconButton(
+                          icon: const Icon(Icons.history_rounded, size: 18, color: AppTheme.primary),
+                          tooltip: 'Show Activities for Department',
+                          onPressed: () {
+                            setState(() {
+                              _selectedDepartmentFilter = d['name'] ?? 'ALL';
+                            });
+                          },
+                        ),
+                      ),
                     ],
                   );
                 }).toList(),
@@ -561,7 +575,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Widget _buildRecentActivityTable(List<dynamic> activities) {
+    final Set<String> deptNames = {'ALL'};
+    if (_metrics?['department_summary'] is List) {
+      for (final d in _metrics!['department_summary']) {
+        if (d['name'] != null && d['name'].toString().trim().isNotEmpty) {
+          deptNames.add(d['name'].toString().trim());
+        }
+      }
+    }
+    for (final act in activities) {
+      if (act['department_name'] != null && act['department_name'].toString().trim().isNotEmpty) {
+        deptNames.add(act['department_name'].toString().trim());
+      }
+    }
+
     final filtered = activities.where((act) {
+      if (_selectedDepartmentFilter != 'ALL') {
+        final dName = (act['department_name'] ?? '').toString().trim();
+        if (dName != _selectedDepartmentFilter) return false;
+      }
       if (_activityFilter.isEmpty) return true;
       final q = _activityFilter.toLowerCase();
       final doc = (act['document_name'] ?? '').toString().toLowerCase();
@@ -586,38 +618,100 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Row(
+                Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.history_rounded, color: AppTheme.primary, size: 20),
-                    SizedBox(width: 8),
-                    Text(
+                    const Icon(Icons.history_rounded, color: AppTheme.primary, size: 20),
+                    const SizedBox(width: 8),
+                    const Text(
                       'Recent Printing Activity',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.textPrimary),
                     ),
+                    if (_selectedDepartmentFilter != 'ALL') ...[
+                      const SizedBox(width: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primarySurface,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: AppTheme.primaryBorder),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _selectedDepartmentFilter,
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.primaryDark),
+                            ),
+                            const SizedBox(width: 6),
+                            InkWell(
+                              onTap: () => setState(() => _selectedDepartmentFilter = 'ALL'),
+                              child: const Icon(Icons.close, size: 14, color: AppTheme.primaryDark),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
-                SizedBox(
-                  width: 240,
-                  height: 38,
-                  child: TextField(
-                    decoration: InputDecoration(
-                      hintText: 'Search recent activity...',
-                      hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 10),
-                      filled: true,
-                      fillColor: AppTheme.surfaceSubtle,
-                      border: OutlineInputBorder(
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      height: 38,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surfaceSubtle,
                         borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(color: AppTheme.border),
+                        border: Border.all(color: AppTheme.border),
                       ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(color: AppTheme.border),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: deptNames.contains(_selectedDepartmentFilter) ? _selectedDepartmentFilter : 'ALL',
+                          icon: const Icon(Icons.arrow_drop_down, size: 20),
+                          items: deptNames.map((name) {
+                            return DropdownMenuItem<String>(
+                              value: name,
+                              child: Text(
+                                name == 'ALL' ? 'All Departments' : name,
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              setState(() => _selectedDepartmentFilter = val);
+                            }
+                          },
+                        ),
                       ),
                     ),
-                    onChanged: (val) => setState(() => _activityFilter = val),
-                  ),
+                    SizedBox(
+                      width: 220,
+                      height: 38,
+                      child: TextField(
+                        decoration: InputDecoration(
+                          hintText: 'Search recent activity...',
+                          hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                          prefixIcon: const Icon(Icons.search, size: 18),
+                          contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 10),
+                          filled: true,
+                          fillColor: AppTheme.surfaceSubtle,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(color: AppTheme.border),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(color: AppTheme.border),
+                          ),
+                        ),
+                        onChanged: (val) => setState(() => _activityFilter = val),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -652,9 +746,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     DataColumn(label: Text('Type', style: TextStyle(fontWeight: FontWeight.w700))),
                     DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.w700))),
                     DataColumn(label: Text('Created At', style: TextStyle(fontWeight: FontWeight.w700))),
+                    DataColumn(label: Text('Finished / Cancelled', style: TextStyle(fontWeight: FontWeight.w700))),
+                    DataColumn(label: Text('Action', style: TextStyle(fontWeight: FontWeight.w700))),
                   ],
                   rows: filtered.map((act) {
                     final isColor = act['is_color'] == true;
+                    final status = act['status'] ?? 'QUEUED';
+                    final isFinished = status == 'COMPLETED' || status == 'CANCELLED' || status == 'FAILED' || status == 'FINAL_FAILED';
+                    final finishedText = act['completed_at'] ?? (isFinished ? '-' : 'In Progress');
+
                     return DataRow(
                       cells: [
                         DataCell(
@@ -714,9 +814,38 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           ),
                         ),
                         DataCell(_buildColorTypeChip(isColor)),
-                        DataCell(_buildStatusChip(act['status'] ?? 'QUEUED')),
+                        DataCell(_buildStatusChip(status)),
                         DataCell(
                           Text(act['created_at'] ?? '', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                        ),
+                        DataCell(
+                          Text(
+                            finishedText,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: status == 'CANCELLED'
+                                  ? AppTheme.warning
+                                  : (status == 'FAILED' || status == 'FINAL_FAILED'
+                                      ? AppTheme.danger
+                                      : (act['completed_at'] != null ? AppTheme.textPrimary : AppTheme.textMuted)),
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          IconButton(
+                            icon: const Icon(Icons.visibility_outlined, size: 18, color: AppTheme.primary),
+                            tooltip: 'View Job Details',
+                            onPressed: () {
+                              showDialog(
+                                context: context,
+                                builder: (ctx) => JobDetailDialog(
+                                  jobId: act['id'] ?? '',
+                                  initialData: act,
+                                ),
+                              );
+                            },
+                          ),
                         ),
                       ],
                     );

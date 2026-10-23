@@ -373,7 +373,17 @@ class _JobDetailDialogState extends State<JobDetailDialog> {
                                 [
                                   _buildInfoRow('Billed Amount', '₹${_job?['amount'] ?? 0} ${_job?['currency'] ?? 'INR'}'),
                                   _buildInfoRow('Submitted At', _job?['created_at'] ?? '-'),
-                                  _buildInfoRow('Completed At', _job?['completed_at'] ?? 'Pending / In Progress'),
+                                  _buildInfoRow(
+                                    _job?['status'] == 'CANCELLED'
+                                        ? 'Cancelled At'
+                                        : (_job?['status'] == 'FAILED' || _job?['status'] == 'FINAL_FAILED'
+                                            ? 'Failed At'
+                                            : 'Completed / Finished At'),
+                                    _job?['completed_at'] ??
+                                        ((_job?['status'] == 'COMPLETED' || _job?['status'] == 'CANCELLED' || _job?['status'] == 'FAILED' || _job?['status'] == 'FINAL_FAILED')
+                                            ? '-'
+                                            : 'Pending / In Progress'),
+                                  ),
                                 ],
                               ),
                             ],

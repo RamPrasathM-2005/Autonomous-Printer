@@ -1133,23 +1133,21 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                         DataColumn(label: Text('Station', style: TextStyle(fontWeight: FontWeight.w700))),
                         DataColumn(label: Text('Specs', style: TextStyle(fontWeight: FontWeight.w700))),
                         DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.w700))),
+                        DataColumn(label: Text('Submitted', style: TextStyle(fontWeight: FontWeight.w700))),
+                        DataColumn(label: Text('Finished / Cancelled', style: TextStyle(fontWeight: FontWeight.w700))),
                         DataColumn(label: Text('Amount', style: TextStyle(fontWeight: FontWeight.w700))),
                         DataColumn(label: Text('Action', style: TextStyle(fontWeight: FontWeight.w700))),
                       ],
                       rows: _jobs.map((job) {
                         final status = job['status'] ?? 'QUEUED';
                         final isColor = job['is_color'] == true;
+                        final isFinished = status == 'COMPLETED' || status == 'CANCELLED' || status == 'FAILED' || status == 'FINAL_FAILED';
+                        final finishedText = job['completed_at'] ?? (isFinished ? '-' : 'In Progress');
+
                         return DataRow(
                           cells: [
                             DataCell(
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(job['id'] ?? '-', style: const TextStyle(fontWeight: FontWeight.w700, fontFamily: 'monospace', fontSize: 12)),
-                                  Text(job['created_at']?.toString().split('T').first ?? '', style: const TextStyle(fontSize: 10, color: AppTheme.textMuted)),
-                                ],
-                              ),
+                              Text(job['id'] ?? '-', style: const TextStyle(fontWeight: FontWeight.w700, fontFamily: 'monospace', fontSize: 12)),
                             ),
                             DataCell(
                               ConstrainedBox(
@@ -1200,6 +1198,23 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                               ),
                             ),
                             DataCell(_buildJobStatusChip(status)),
+                            DataCell(
+                              Text(job['created_at']?.toString() ?? '', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                            ),
+                            DataCell(
+                              Text(
+                                finishedText,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: status == 'CANCELLED'
+                                      ? AppTheme.warning
+                                      : (status == 'FAILED' || status == 'FINAL_FAILED'
+                                          ? AppTheme.danger
+                                          : (job['completed_at'] != null ? AppTheme.textPrimary : AppTheme.textMuted)),
+                                ),
+                              ),
+                            ),
                             DataCell(Text('₹${job['amount'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
                             DataCell(
                               IconButton(

@@ -660,7 +660,17 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                                             ),
                                           ),
                                           DataCell(
-                                            Text('${d['jobs_count'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.w500)),
+                                            InkWell(
+                                              onTap: () => DepartmentDetailDialog.show(context, deptId, deptName, initialTabIndex: 2),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text('${d['jobs_count'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.w600, color: AppTheme.primary)),
+                                                  const SizedBox(width: 4),
+                                                  const Icon(Icons.open_in_new, size: 12, color: AppTheme.primary),
+                                                ],
+                                              ),
+                                            ),
                                           ),
                                           DataCell(
                                             Text(
@@ -672,6 +682,11 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                                             Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
+                                                IconButton(
+                                                  icon: const Icon(Icons.history_rounded, size: 18, color: AppTheme.primary),
+                                                  tooltip: 'View Printing Activities',
+                                                  onPressed: () => DepartmentDetailDialog.show(context, deptId, deptName, initialTabIndex: 2),
+                                                ),
                                                 IconButton(
                                                   icon: const Icon(Icons.visibility_outlined, size: 18),
                                                   tooltip: 'View Details',

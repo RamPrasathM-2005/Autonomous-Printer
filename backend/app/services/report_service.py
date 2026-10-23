@@ -331,8 +331,8 @@ class ReportService:
             retry_count=job.retry_count or 0,
             error_code=job.error_code,
             error_message=job.error_message,
-            created_at=job.created_at.isoformat() if job.created_at else "",
-            completed_at=job.completed_at.isoformat() if job.completed_at else None,
+            created_at=job.created_at.strftime("%Y-%m-%d %H:%M:%S") if job.created_at else "",
+            completed_at=(job.completed_at or (job.updated_at if st_val in [PrintJobStatus.COMPLETED.value, PrintJobStatus.CANCELLED.value, PrintJobStatus.FAILED.value, PrintJobStatus.FINAL_FAILED.value] else None)).strftime("%Y-%m-%d %H:%M:%S") if (job.completed_at or (job.updated_at if st_val in [PrintJobStatus.COMPLETED.value, PrintJobStatus.CANCELLED.value, PrintJobStatus.FAILED.value, PrintJobStatus.FINAL_FAILED.value] else None)) else None,
         )
 
     @staticmethod

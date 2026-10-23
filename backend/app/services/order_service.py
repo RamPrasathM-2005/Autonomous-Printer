@@ -464,6 +464,7 @@ class OrderService:
             validate_job_transition(job.status, PrintJobStatus.CANCELLED)
             job.status = PrintJobStatus.CANCELLED
             job.error_message = reason
+            job.completed_at = now
             job.updated_at = now
 
         # 3. Transition order status

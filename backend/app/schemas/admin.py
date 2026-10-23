@@ -7,6 +7,7 @@ class RecentPrintJob(BaseModel):
     document_name: str
     user_name: str
     user_email: Optional[str] = None
+    department_id: Optional[int] = None
     department_name: str
     printer_name: str
     pages: int

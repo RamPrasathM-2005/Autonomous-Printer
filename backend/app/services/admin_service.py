@@ -126,14 +126,21 @@ class AdminService:
                 if is_success:
                     dept_pages_map[dept_id] = dept_pages_map.get(dept_id, 0) + job_pages
                     
-            # Recent items (limit to 15)
-            if idx < 15:
+            # Recent items (limit to 100 for responsive department filtering)
+            if idx < 100:
                 # Find printer display name
                 printer_name = "Default Printer"
                 if printer and printer.display_name:
                     printer_name = printer.display_name
                 elif order and order.print_settings:
                     printer_name = order.print_settings.get("printer_name") or order.print_settings.get("cups_printer_name") or "Local Station Printer"
+
+                finish_dt = job.completed_at or (job.updated_at if status_val in [
+                    PrintJobStatus.COMPLETED.value,
+                    PrintJobStatus.CANCELLED.value,
+                    PrintJobStatus.FAILED.value,
+                    PrintJobStatus.FINAL_FAILED.value
+                ] else None)
                     
                 recent_activity.append(RecentPrintJob(
                     id=job.id,
@@ -141,6 +148,7 @@ class AdminService:
                     document_name=doc.original_filename if doc else (order.id if order else "Document"),
                     user_name=(user.full_name or user.email) if user else "Walk-in Guest",
                     user_email=user.email if user else None,
+                    department_id=dept_id,
                     department_name=dept.name if dept else (order.department if order and order.department else (user.department if user and user.department else "General")),
                     printer_name=printer_name,
                     pages=job_pages,
@@ -148,7 +156,7 @@ class AdminService:
                     is_color=is_color,
                     status=status_val,
                     created_at=job.created_at.strftime("%Y-%m-%d %H:%M:%S") if job.created_at else "",
-                    completed_at=job.completed_at.strftime("%Y-%m-%d %H:%M:%S") if job.completed_at else None,
+                    completed_at=finish_dt.strftime("%Y-%m-%d %H:%M:%S") if finish_dt else None,
                     error_message=job.error_message
                 ))
                 
