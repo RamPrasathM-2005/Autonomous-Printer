@@ -736,6 +736,28 @@ class _AuthDialogState extends State<AuthDialog> {
                                   ),
                           ),
                         ),
+                        const SizedBox(height: 16),
+                        Center(
+                          child: TextButton.icon(
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                              Navigator.of(context).pushNamed('/admin/login');
+                            },
+                            icon: const Icon(
+                              Icons.admin_panel_settings_outlined,
+                              size: 16,
+                              color: AppTheme.textSecondary,
+                            ),
+                            label: const Text(
+                              'Administrator Portal',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.textSecondary,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),

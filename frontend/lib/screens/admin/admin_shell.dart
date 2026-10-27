@@ -296,8 +296,8 @@ class AdminShell extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            Container(
+            if (isDesktop) const SizedBox(width: 8),
+            if (isDesktop) Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
                 color: AppTheme.successSurface,
@@ -329,7 +329,9 @@ class AdminShell extends StatelessWidget {
               icon: const Icon(Icons.refresh_rounded, color: AppTheme.textSecondary),
               onPressed: onRefresh,
             ),
-          TextButton.icon(
+          if (!isDesktop)
+            IconButton(tooltip: 'User App', icon: const Icon(Icons.open_in_new_rounded), onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false)),
+          if (isDesktop) TextButton.icon(
             icon: const Icon(Icons.open_in_new_rounded, size: 16),
             label: const Text('User App'),
             style: TextButton.styleFrom(

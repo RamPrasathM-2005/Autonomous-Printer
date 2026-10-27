@@ -128,19 +128,19 @@ def test_task4_secure_print_agent_token(client, test_print_server, db_session):
         mock_post.assert_not_called()  # station polls over outbound HTTPS
 
 def test_task5_cors_origins(client):
-    # Allowed origin: localhost
+    # Only the college origin is permitted.
     res_local = client.options("/api/orders", headers={
-        "Origin": "http://localhost:3000",
+        "Origin": "https://nec.edu.in",
         "Access-Control-Request-Method": "POST"
     })
-    assert res_local.headers.get("access-control-allow-origin") == "http://localhost:3000"
+    assert res_local.headers.get("access-control-allow-origin") == "https://nec.edu.in"
 
-    # Allowed origin: Cloudflare tunnel regex
+    # Temporary testing tunnels are no longer trusted.
     res_tunnel = client.options("/api/orders", headers={
         "Origin": "https://quick-tunnel-xyz.trycloudflare.com",
         "Access-Control-Request-Method": "POST"
     })
-    assert res_tunnel.headers.get("access-control-allow-origin") == "https://quick-tunnel-xyz.trycloudflare.com"
+    assert res_tunnel.headers.get("access-control-allow-origin") is None
 
     # Blocked origin: unknown third-party malicious domain
     res_blocked = client.options("/api/orders", headers={

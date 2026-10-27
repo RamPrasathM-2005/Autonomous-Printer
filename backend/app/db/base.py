@@ -18,6 +18,7 @@ from app.db.models.audit_log import AuditLog
 from app.db.models.discovered_printer import DiscoveredPrinter
 from app.db.models.platform_setting import PlatformSetting
 from app.db.models.revoked_session import RevokedSession
+from app.db.models.email_notification import EmailNotification
 
 __all__ = [
     "Base",

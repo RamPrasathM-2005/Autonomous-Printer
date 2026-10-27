@@ -1277,7 +1277,7 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
             crossAxisCount: crossAxisCount,
             mainAxisSpacing: 16,
             crossAxisSpacing: 16,
-            childAspectRatio: crossAxisCount == 1 ? 2.6 : (crossAxisCount == 2 ? 1.8 : 1.45),
+            mainAxisExtent: 180,
           ),
           itemCount: cards.length,
           itemBuilder: (context, i) => cards[i],
@@ -1343,8 +1343,8 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                   ),
                 ),
                 const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text('Color: $colorPages pages ($colorPct%)',
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF7E22CE))),
@@ -1398,8 +1398,8 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                   ),
                 ),
                 const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text('Successful: $succJobs ($successRate%)',
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.success)),
@@ -2035,37 +2035,11 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Header
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        spacing: 16, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                reportHeaderTitle,
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppTheme.textPrimary,
-                                  letterSpacing: -0.5,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              const Text(
-                                'Comprehensive print consumption, user ranking, and printer hardware statistics.',
-                                style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
-                              ),
-                            ],
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () {
-                              _loadReport();
-                              _loadJobs(page: _jobsPage);
-                            },
-                            icon: const Icon(Icons.refresh_rounded, size: 16),
-                            label: const Text('Refresh'),
-                          ),
+                          Text(reportHeaderTitle, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                          OutlinedButton.icon(onPressed: () { _loadReport(); _loadJobs(page: _jobsPage); }, icon: const Icon(Icons.refresh_rounded, size: 16), label: const Text('Refresh')),
                         ],
                       ),
                       const SizedBox(height: 20),

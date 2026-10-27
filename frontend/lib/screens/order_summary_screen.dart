@@ -216,9 +216,14 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
           _busy = false;
           _message = userError(
             e,
-            fallback: 'Payment verification failed. Check status before trying again.',
+            fallback: _payment == null
+                ? 'Unable to start checkout. Try again shortly.'
+                : 'Payment verification failed. Check status before trying again.',
           );
         });
+        // Order validation and checkout setup can fail before a payment exists.
+        // Keep those errors inline instead of reporting a failed transaction.
+        if (_payment == null) return;
         PaymentFailedDialog.show(
           context,
           message: _message,

@@ -82,12 +82,55 @@ def _ensure_admin_user():
     finally:
         db.close()
 
+
+def _ensure_default_station():
+    if not getattr(settings, 'DEFAULT_PRINT_SERVER_ID', '') or not getattr(settings, 'INTERNAL_AGENT_TOKEN', ''):
+        return
+    from app.config.database import SessionLocal
+    from app.db.models.print_server import PrintServer, PrintServerStatus
+    from app.config.security import hash_token
+    import logging
+    logger = logging.getLogger("uvicorn.error")
+    db = SessionLocal()
+    try:
+        station_id = settings.DEFAULT_PRINT_SERVER_ID.strip()
+        token_hash = hash_token(settings.INTERNAL_AGENT_TOKEN.strip())
+        server = db.query(PrintServer).filter(PrintServer.id == station_id).first()
+        if not server:
+            server = PrintServer(
+                id=station_id,
+                name=getattr(settings, 'DEFAULT_PRINT_SERVER_NAME', None) or "Central Library Station",
+                location=getattr(settings, 'DEFAULT_PRINT_SERVER_LOCATION', None) or "Main Campus Library Floor 1",
+                device_token_hash=token_hash,
+                status=PrintServerStatus.ONLINE,
+                is_enabled=True,
+            )
+            db.add(server)
+            db.commit()
+            logger.info("Initialized default print server station: %s", station_id)
+        else:
+            changed = False
+            if not server.is_enabled:
+                server.is_enabled = True
+                changed = True
+            if server.device_token_hash != token_hash:
+                server.device_token_hash = token_hash
+                changed = True
+            if changed:
+                db.commit()
+                logger.info("Synchronized default print server station: %s", station_id)
+    except Exception as e:
+        logger.warning("Could not auto-sync default print server: %s", e)
+    finally:
+        db.close()
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup: ensure tables and storage dirs exist
     Base.metadata.create_all(bind=engine)
     _sync_missing_columns()
     _ensure_admin_user()
+    _ensure_default_station()
     storage_service._ensure_directories()
     yield
     # Shutdown
@@ -98,24 +141,21 @@ app = FastAPI(
     title=settings.APP_NAME,
     description="Smart Self-Service Printing Platform FastAPI Backend",
     version="1.0.0",
+    root_path=settings.ROOT_PATH,
     lifespan=lifespan,
     docs_url=None if is_production else "/docs",
     redoc_url=None if is_production else "/redoc",
     openapi_url=None if is_production else "/openapi.json",
 )
 
-# CORS configuration: Restrict to configured origins, localhost, LAN, and Cloudflare tunnel
+# CORS configuration: production accepts only configured origins.
 cors_origins = settings.ALLOWED_ORIGINS if isinstance(settings.ALLOWED_ORIGINS, list) else [settings.ALLOWED_ORIGINS]
 
-cors_origin_regex = (
-    r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$"
-    r"|^https://[a-zA-Z0-9-]+\.trycloudflare\.com$"
-)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
-    allow_origin_regex=None if is_production else cors_origin_regex,
+    allow_origin_regex=None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -123,7 +163,6 @@ app.add_middleware(
 
 
 import time
-import subprocess
 
 @app.middleware("http")
 async def log_requests_middleware(request: Request, call_next):
@@ -191,33 +230,6 @@ def health_check():
         "environment": settings.ENVIRONMENT
     }
 
-def _is_cloudflared_running() -> bool:
-    try:
-        res = subprocess.run(["pgrep", "-f", "cloudflared.*tunnel"], capture_output=True)
-        return res.returncode == 0
-    except Exception:
-        return False
-
-@app.get("/api/tunnel", tags=["System"])
-def get_tunnel_status():
-    """Returns the active Cloudflare quick tunnel URL if cloudflared is running."""
-    if not _is_cloudflared_running():
-        return {"active": False, "tunnel_url": None}
-
-    candidates = [
-        Path(settings.STORAGE_ROOT) / "tunnel_url.txt",
-        Path(__file__).resolve().parent.parent.parent / "storage" / "tunnel_url.txt",
-    ]
-    for p in candidates:
-        if p.exists():
-            try:
-                url = p.read_text().strip()
-                if url.startswith("http"):
-                    return {"active": True, "tunnel_url": url}
-            except Exception:
-                pass
-    return {"active": False, "tunnel_url": None}
-
 @app.get("/local/status", include_in_schema=False)
 @app.post("/local/release", include_in_schema=False)
 @app.get("/local/job-status/{job_id}", include_in_schema=False)
@@ -260,4 +272,4 @@ if flutter_dist.exists() and (flutter_dist / "index.html").exists():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("app.main:app", host=settings.HOST, port=settings.PORT, reload=True)
+    uvicorn.run("app.main:app", host=settings.HOST, port=settings.PORT, reload=False)

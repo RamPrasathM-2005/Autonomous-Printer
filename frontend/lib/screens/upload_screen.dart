@@ -18,7 +18,6 @@ import '../models/document.dart';
 import '../models/print_server.dart';
 import '../services/api_service.dart';
 import '../services/document_bytes_cache.dart';
-import '../widgets/server_config_dialog.dart';
 import 'print_options_screen.dart';
 import '../widgets/ui_state.dart';
 import '../services/web_drag_drop_service.dart';
@@ -199,7 +198,7 @@ class _UploadScreenState extends State<UploadScreen>
         _uploadError = null;
       });
     } catch (e) {
-      final recovered = await _apiService.probeAndSwitchWorkingBackend();
+      final recovered = await _apiService.checkHealth();
       if (recovered) {
         try {
           final depts = await _apiService.fetchDepartments();
@@ -256,16 +255,6 @@ class _UploadScreenState extends State<UploadScreen>
     }
   }
 
-  Future<void> _showServerConfigDialog() async {
-    final changed = await showServerConfigModal(context);
-    if (changed == true && mounted) {
-      setState(() {
-        _uploadError = null;
-      });
-      await _loadDepartmentsAndStations();
-    }
-  }
-
   Future<void> _downloadApk() async {
     final apkUrl = '${ApiConfig.baseUrl}/api/downloads/apk';
     try {
@@ -276,7 +265,7 @@ class _UploadScreenState extends State<UploadScreen>
       );
       if (!launched) {
         await launchUrl(
-          Uri.parse('/downloads/achuppori.apk'),
+          Uri.parse('${ApiConfig.baseUrl}/downloads/achuppori.apk'),
           mode: LaunchMode.externalApplication,
         );
       }
@@ -531,33 +520,36 @@ class _UploadScreenState extends State<UploadScreen>
         child: Divider(height: 1, color: AppTheme.border),
       ),
       titleSpacing: 16,
-      title: Row(
-        children: [
-          Image.asset(
-            'assets/images/achuppori-logo.png',
-            width: 42,
-            height: 42,
-            fit: BoxFit.contain,
-            errorBuilder: (context, error, stackTrace) => Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: AppTheme.primary,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(
-                Icons.print_rounded,
-                color: Colors.white,
-                size: 24,
+      title: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(
+              'assets/images/achuppori-logo.png',
+              width: 38,
+              height: 38,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stackTrace) => Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppTheme.primary,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.print_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Image.asset(
+            const SizedBox(width: 8),
+            Image.asset(
               'assets/images/achuppori-wordmark.png',
-              width: 156,
-              height: 48,
+              width: 136,
+              height: 42,
               fit: BoxFit.contain,
               alignment: Alignment.centerLeft,
               semanticLabel: 'Achuppori',
@@ -572,8 +564,8 @@ class _UploadScreenState extends State<UploadScreen>
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
       actions: [
         if (kIsWeb)
@@ -667,38 +659,7 @@ class _UploadScreenState extends State<UploadScreen>
               ),
             ),
           ),
-          const SizedBox(width: 12),
-          Flexible(
-            child: OutlinedButton(
-              onPressed: _isUploading ? null : _showServerConfigDialog,
-              style: OutlinedButton.styleFrom(
-                backgroundColor: AppTheme.surfaceWhite,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 10,
-                ),
-                side: const BorderSide(color: AppTheme.primaryBorder),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.dns_outlined, size: 15),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      '${ApiConfig.isTunneled ? 'Cloud' : 'Local'} connection',
-                      style: const TextStyle(fontSize: 12),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+
         ],
       ),
     );

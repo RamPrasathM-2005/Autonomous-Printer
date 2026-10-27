@@ -38,8 +38,6 @@ def fingerprint():
     for directory in ("lib", "web", "assets"):
         paths.extend(p for p in (FRONTEND / directory).rglob("*") if p.is_file())
     for path in sorted(paths):
-        if path.name == "active_tunnel.dart":
-            continue
         digest.update(path.relative_to(FRONTEND).as_posix().encode())
         digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
     digest.update(subprocess.check_output([flutter(), "--version", "--machine"]))
@@ -51,6 +49,11 @@ def build(force=False):
         from dotenv import dotenv_values
         values = dotenv_values(FRONTEND / ".env")
         (STAMP.parent / "env.json").write_text(json.dumps({"BACKEND_URL": values.get("BACKEND_URL") or ""}))
+        index_file = STAMP.parent / "index.html"
+        if index_file.exists():
+            content = index_file.read_text(encoding="utf-8")
+            if '<base href="/achuppori/">' in content:
+                index_file.write_text(content.replace('<base href="/achuppori/">', '<base href="/">'), encoding="utf-8")
 
     current = fingerprint()
     if not force and STAMP.exists() and STAMP.read_text() == current and (STAMP.parent / "main.dart.js").exists():
@@ -58,7 +61,7 @@ def build(force=False):
         publish_config()
         return
     run([flutter(), "pub", "get", "--enforce-lockfile"], FRONTEND)
-    run([flutter(), "build", "web", "--release", "--no-web-resources-cdn", "--no-wasm-dry-run"], FRONTEND)
+    run([flutter(), "build", "web", "--release", "--base-href=/", "--no-web-resources-cdn", "--no-wasm-dry-run"], FRONTEND)
     STAMP.write_text(fingerprint())
     publish_config()
 
@@ -85,7 +88,6 @@ def setup(with_agent=True):
 
                 if folder == "print-agent":
                     text = text.replace("/var/lib/printplatform/storage", "./storage")
-                    text = text.replace("MOCK_CUPS=false", "MOCK_CUPS=true")
                     text = text.replace("CHANGE_ME_AGENT_DEVICE_TOKEN", device_token)
                 target.write_text(text)
                 created.append(folder)

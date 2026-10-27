@@ -1,6 +1,7 @@
 import logging
 import smtplib
 import ssl
+from html import escape
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from typing import Optional, Dict, Any
@@ -264,6 +265,19 @@ class EmailService:
         ])
         text_content = "\n".join(text_lines)
 
+        subject = meta["subject"]
+        # Escape every dynamic string used in HTML; plain text above stays intact.
+        meta = {key: escape(str(value), quote=True) for key, value in meta.items()}
+        name_greeting = escape(name_greeting, quote=True)
+        order_id = escape(order_id, quote=True)
+        otp_code = escape(otp_code, quote=True) if otp_code else None
+        station_name = escape(station_name, quote=True) if station_name else None
+        printer_name = escape(printer_name, quote=True) if printer_name else None
+        document_name = escape(document_name, quote=True) if document_name else None
+        error_message = escape(error_message, quote=True) if error_message else None
+        refund_status = escape(refund_status, quote=True) if refund_status else None
+        currency = escape(currency, quote=True)
+
         # Build OTP Box HTML if applicable
         otp_box_html = ""
         if clean_status == "WAITING_FOR_OTP" and otp_code:
@@ -405,7 +419,7 @@ class EmailService:
 
         provider = (settings.EMAIL_PROVIDER or "smtp").lower().strip()
         if provider == "smtp":
-            return EmailService._dispatch_smtp(clean_email, meta["subject"], text_content, html_content)
+            return EmailService._dispatch_smtp(clean_email, subject, text_content, html_content)
         else:
             logger.info(f"[EMAIL MOCK] To: {clean_email} | Subject: {meta['subject']} | Status: {clean_status}")
             print(f"\n=======================================================", flush=True)
@@ -488,7 +502,8 @@ class EmailService:
             error_message = (extra_info or {}).get("error_message")
             refund_status = (extra_info or {}).get("refund_status")
 
-            return EmailService.send_order_status_notification(
+            from app.services.notification_service import enqueue_notification
+            return enqueue_notification(db, dict(
                 to_email=recipient_email,
                 order_id=order.id,
                 status=status_str,
@@ -503,8 +518,9 @@ class EmailService:
                 currency=order.currency or "INR",
                 error_message=error_message,
                 refund_status=refund_status,
-            )
+            ))
         except Exception as e:
+            db.rollback()
             logger.warning(f"[EMAIL] Error in notify_order_status for order {getattr(order, 'id', 'unknown')}: {e}")
             return False
 

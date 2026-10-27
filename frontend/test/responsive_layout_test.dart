@@ -83,10 +83,9 @@ void main() {
         if (screen == 'upload') {
           expect(find.text('Ready to Print?'), findsOneWidget);
           expect(find.text('Upload File'), findsOneWidget);
-          final nearby = tester.getRect(find.byTooltip('Select Department'));
-          final local = tester.getRect(find.text('Local connection'));
-          expect(nearby.left, lessThan(local.left));
-          expect((nearby.center.dy - local.center.dy).abs(), lessThan(12));
+          expect(find.byTooltip('Select Department'), findsOneWidget);
+          expect(find.text('Local connection'), findsNothing);
+          expect(find.text('Cloud connection'), findsNothing);
         }
         if (screen == 'settings') {
           await tester.tap(find.text('Landscape'));

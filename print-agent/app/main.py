@@ -79,6 +79,14 @@ def create_app() -> Flask:
 import signal
 
 def run_agent():
+    if config.ENVIRONMENT.lower() in {"production", "prod"}:
+        for url in (config.BACKEND_URL, os.getenv("KIOSK_WEB_URL", "https://nec.edu.in/achuppori")):
+            parsed = urlsplit(url)
+            if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+                raise RuntimeError("Production backend and kiosk website URLs must use HTTPS without embedded credentials.")
+        if config.MOCK_CUPS:
+            raise RuntimeError("Production stations require physical CUPS printing; disable MOCK_CUPS.")
+
     def handle_shutdown(signum, frame):
         agent_logger.info(f"Received termination signal ({signum}). Initiating graceful agent shutdown...")
         job_poller.stop()

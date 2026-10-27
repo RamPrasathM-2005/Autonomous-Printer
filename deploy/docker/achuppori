@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Run from any directory; explicitly select this release's image and Compose file.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+[[ -f "$ROOT/release.env" ]] || { echo 'Use the packaged release, or create release.env with ACHUPPORI_IMAGE.'; exit 1; }
+exec docker compose --env-file "$ROOT/release.env" -f "$ROOT/deploy/docker/compose.yaml" "$@"

@@ -232,7 +232,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             crossAxisCount: crossAxisCount,
             mainAxisSpacing: 16,
             crossAxisSpacing: 16,
-            childAspectRatio: crossAxisCount == 1 ? 2.5 : (crossAxisCount == 2 ? 1.7 : 1.45),
+            mainAxisExtent: 180,
           ),
           itemCount: cards.length,
           itemBuilder: (context, i) => cards[i],
@@ -298,10 +298,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         const CircleAvatar(radius: 5, backgroundColor: Color(0xFF9333EA)),
                         const SizedBox(width: 8),
@@ -379,10 +380,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         const CircleAvatar(radius: 5, backgroundColor: AppTheme.success),
                         const SizedBox(width: 8),
@@ -456,10 +458,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 16,
+              runSpacing: 10,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 const Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.account_tree_outlined, color: AppTheme.primary, size: 20),
                     SizedBox(width: 8),
@@ -615,11 +621,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 16, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                Wrap(
+                  spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     const Icon(Icons.history_rounded, color: AppTheme.primary, size: 20),
                     const SizedBox(width: 8),
@@ -908,34 +914,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Header greeting
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        spacing: 16, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          const Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Enterprise Printing Dashboard',
-                                style: TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppTheme.textPrimary,
-                                  letterSpacing: -0.5,
-                                ),
-                              ),
-                              SizedBox(height: 4),
-                              Text(
-                                'Real-time overview of departments, print stations, and usage analytics.',
-                                style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
-                              ),
-                            ],
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: _loadMetrics,
-                            icon: const Icon(Icons.refresh_rounded, size: 16),
-                            label: const Text('Refresh'),
-                          ),
+                          const Text('Printing Dashboard', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                          OutlinedButton.icon(onPressed: _loadMetrics, icon: const Icon(Icons.refresh_rounded, size: 16), label: const Text('Refresh')),
                         ],
                       ),
                       const SizedBox(height: 24),

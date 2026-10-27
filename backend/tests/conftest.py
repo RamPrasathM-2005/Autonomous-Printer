@@ -1,3 +1,12 @@
+import os
+# Tests never initialize the configured college or local installation database.
+os.environ['DATABASE_URL'] = 'sqlite:///:memory:'
+os.environ['ENVIRONMENT'] = 'testing'
+os.environ['ROOT_PATH'] = ''
+os.environ['ADMIN_EMAIL'] = ''
+os.environ['ADMIN_PASSWORD'] = ''
+os.environ['ALLOWED_ORIGINS'] = '["https://nec.edu.in"]'
+
 import pytest
 import hashlib
 import hmac

@@ -10,8 +10,8 @@ from app.config import config
 kiosk_bp = Blueprint("kiosk", __name__)
 
 def get_web_url() -> str:
-    """The Pi displays the configured customer website; no local tunnel discovery."""
-    return os.getenv("KIOSK_WEB_URL", "http://127.0.0.1:3000").strip().rstrip("/")
+    """The Pi displays the production customer website."""
+    return os.getenv("KIOSK_WEB_URL", "https://nec.edu.in/achuppori").strip().rstrip("/")
 
 def get_customer_url() -> str:
     parts = urlsplit(get_web_url())
@@ -1331,10 +1331,8 @@ KIOSK_HTML = """<!DOCTYPE html>
           const qrData = await qrRes.json();
           const qrImg = document.getElementById('kioskQrImg');
           const qrUrl = document.getElementById('kioskQrUrlText');
-          const tunnelBadge = document.getElementById('kioskTunnelBadge');
           if (qrImg && qrData.qr_data_uri && qrImg.src !== qrData.qr_data_uri) qrImg.src = qrData.qr_data_uri;
           if (qrUrl && qrData.target_url) qrUrl.textContent = qrData.target_url;
-          if (tunnelBadge) tunnelBadge.style.display = qrData.is_tunneled ? 'inline-flex' : 'none';
         }
       } catch (e) {}
     }
@@ -1559,7 +1557,6 @@ def render_kiosk():
         simulation=config.MOCK_CUPS,
         web_url=web_url,
         qr_data_uri=qr_data_uri,
-        is_tunneled=False
     )
 
 @kiosk_bp.route("/kiosk/qr-status", methods=["GET"])
@@ -1568,7 +1565,6 @@ def get_qr_status():
     target_url = get_customer_url()
     qr_data_uri = generate_qr_base64(target_url)
     return jsonify({
-        "is_tunneled": False,
         "target_url": target_url,
         "qr_data_uri": qr_data_uri,
     })

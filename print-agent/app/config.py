@@ -9,15 +9,16 @@ load_dotenv(AGENT_ROOT / ".env")
 def normalize_backend_url(raw_url: str) -> str:
     cleaned = (raw_url or "").strip().rstrip("/")
     if not cleaned:
-        return "http://127.0.0.1:8000/api"
+        return "https://nec.edu.in/achuppori/api"
     if not cleaned.endswith("/api"):
         cleaned = f"{cleaned}/api"
     return cleaned
 
 class Config:
+    ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
     AGENT_ID: str = os.getenv("AGENT_ID", "PRINT-SERVER-001")
-    BACKEND_URL: str = normalize_backend_url(os.getenv("BACKEND_URL", "http://127.0.0.1:8000/api"))
-    AGENT_TOKEN: str = os.getenv("AGENT_TOKEN", "test-agent-device-token-secret")
+    BACKEND_URL: str = normalize_backend_url(os.getenv("BACKEND_URL", "https://nec.edu.in/achuppori/api"))
+    AGENT_TOKEN: str = os.getenv("AGENT_TOKEN", "")
     STORAGE_ROOT: Path = (AGENT_ROOT / os.getenv("STORAGE_ROOT", "./storage")).resolve()
     LOG_DIR: Path = (AGENT_ROOT / os.getenv("LOG_DIR", "./logs")).resolve()
 
@@ -35,6 +36,6 @@ class Config:
     PRINTER_NAME: str = os.getenv("PRINTER_NAME", "")
     PORT: int = int(os.getenv("PORT", "5001"))
     MOCK_CUPS: bool = os.getenv("MOCK_CUPS", "false").lower() in ("true", "1", "yes")
-    INTERNAL_AGENT_TOKEN: str = os.getenv("INTERNAL_AGENT_TOKEN", os.getenv("AGENT_TOKEN", "test-agent-device-token-secret"))
+    INTERNAL_AGENT_TOKEN: str = os.getenv("INTERNAL_AGENT_TOKEN", os.getenv("AGENT_TOKEN", ""))
 
 config = Config()

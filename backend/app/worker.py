@@ -4,6 +4,7 @@ import time
 
 from app.config.settings import settings
 from app.config.database import SessionLocal
+import app.db.base  # noqa: F401 - ensure all models are registered with SQLAlchemy Base
 from app.services.cleanup_service import cleanup_service
 
 logging.basicConfig(
@@ -15,6 +16,12 @@ log = logging.getLogger("reconciliation")
 def run_once():
     """Execute a single pass of reconciliation and maintenance."""
     with SessionLocal() as db:
+        try:
+            from app.services.notification_service import deliver_notifications
+            deliver_notifications(db)
+        except Exception:
+            db.rollback()
+            log.exception("Notification delivery pass failed")
         try:
             from app.services.refund_service import refund_service
             refund_service.reconcile_pending(db)

@@ -191,12 +191,23 @@ class AuthService:
 
     @staticmethod
     def _issue_tokens(db: Session, user: User) -> Tuple[User, str, str, int]:
+        is_admin = user.role.value in ("admin", "super_admin")
+
+        # Admin sessions: 6 h access token + 1 day refresh (shorter, safer).
+        # Student sessions: 60 min access token + 30 day refresh.
+        if is_admin:
+            access_expire = timedelta(minutes=settings.JWT_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES)
+            refresh_expire_days = settings.JWT_ADMIN_REFRESH_TOKEN_EXPIRE_DAYS
+        else:
+            access_expire = timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
+            refresh_expire_days = settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS
+
         token_data = {"sub": str(user.id), "role": user.role.value, "jti": uuid.uuid4().hex}
-        access_token = create_access_token(token_data)
-        refresh_token = create_refresh_token(token_data)
+        access_token = create_access_token(token_data, expires_delta=access_expire)
+        refresh_token = create_refresh_token(token_data, expires_delta=timedelta(days=refresh_expire_days))
 
         hashed_refresh = hash_token(refresh_token)
-        expires_at = datetime.now(timezone.utc) + timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS)
+        expires_at = datetime.now(timezone.utc) + timedelta(days=refresh_expire_days)
 
         db_refresh = RefreshToken(
             user_id=user.id,
@@ -207,7 +218,7 @@ class AuthService:
         db.add(db_refresh)
         db.commit()
 
-        expires_in = settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60
+        expires_in = int(access_expire.total_seconds())
         return user, access_token, refresh_token, expires_in
 
     @classmethod
@@ -436,8 +447,16 @@ class AuthService:
                 message="User not found or inactive."
             )
 
-        new_access_token = create_access_token({"sub": str(user.id), "role": user.role.value})
-        expires_in = settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60
+        is_admin = user.role.value in ("admin", "super_admin")
+        if is_admin:
+            access_expire = timedelta(minutes=settings.JWT_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES)
+        else:
+            access_expire = timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
+        new_access_token = create_access_token(
+            {"sub": str(user.id), "role": user.role.value},
+            expires_delta=access_expire
+        )
+        expires_in = int(access_expire.total_seconds())
         return new_access_token, expires_in
 
     @staticmethod

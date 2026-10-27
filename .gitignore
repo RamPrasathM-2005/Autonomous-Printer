@@ -65,19 +65,16 @@ logs/
 *.log
 print-agent/state/
 
-# Markdown documentation
+# Markdown documentation: only root README.md is tracked
 *.md
+**/*.md
+!/README.md
 
 # Downloads and local builds
 downloads/
 *.apk
 .kotlin/
 frontend/android/.kotlin/
-
-# Current setup and audit documentation
-!AGENTS.md
-!README.md
-!docs/*.md
 
 # Graphify local knowledge graph
 graphify-out/

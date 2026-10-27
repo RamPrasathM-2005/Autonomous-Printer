@@ -6,6 +6,7 @@ from app.db.models.print_job import PrintJob, PrintJobStatus
 from app.db.models.user import User, UserRole
 from app.db.models.document import Document, DocumentStatus
 from app.services.email_service import email_service, EmailService
+from app.services.notification_service import deliver_notifications
 from app.schemas.agent import AgentJobStatusUpdate
 from app.services.job_service import job_service
 from tests.conftest import get_auth_token
@@ -14,7 +15,7 @@ def test_send_order_status_notification_mock(monkeypatch):
     """Test send_order_status_notification generates notifications for all statuses in mock mode."""
     monkeypatch.setattr(settings, "EMAIL_PROVIDER", "mock")
     for st in ["WAITING_FOR_OTP", "PRINTING", "COMPLETED", "FAILED", "CANCELLED", "REFUNDED"]:
-        result = email_service.send_order_status_notification(
+        result = EmailService.send_order_status_notification(
             to_email="student@campus.edu",
             order_id="ORD-TEST-1234",
             status=st,
@@ -94,6 +95,8 @@ def test_notify_order_status_resolution(db_session, test_print_server, test_user
 
     sent = email_service.notify_order_status(db_session, order, OrderStatus.PRINTING)
     assert sent is True
+    assert captured == []
+    deliver_notifications(db_session)
     assert len(captured) == 1
     assert captured[0]["email"] == test_user.email
     assert captured[0]["order_id"] == "ORD-NOTIF-001"
@@ -127,6 +130,8 @@ def test_notify_order_status_guest_notification_email(db_session, test_print_ser
 
     sent = email_service.notify_order_status(db_session, order, OrderStatus.COMPLETED)
     assert sent is True
+    assert captured == []
+    deliver_notifications(db_session)
     assert len(captured) == 1
     assert captured[0] == ("guest_user@example.com", "ORD-GUEST-002", "COMPLETED")
 

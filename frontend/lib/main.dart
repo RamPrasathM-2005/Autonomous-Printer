@@ -29,8 +29,10 @@ class PrintApp extends StatelessWidget {
       title: 'Achuppori',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.userTheme,
-      home: const UploadScreen(),
+      initialRoute: '/',
       routes: {
+        '/': (_) => const UploadScreen(),
+        '/admin': (_) => _adminPage(const AdminLoginScreen()),
         '/admin/login': (_) => _adminPage(const AdminLoginScreen()),
         '/admin/dashboard': (_) => _adminPage(const AdminDashboardScreen()),
         '/admin/departments': (_) => _adminPage(const DepartmentsScreen()),
@@ -54,6 +56,47 @@ class PrintApp extends StatelessWidget {
             initialPrinterId: printerId,
           ));
         },
+      },
+      onGenerateRoute: (settings) {
+        final raw = settings.name ?? '';
+        final clean = raw.replaceAll(RegExp(r'/+$'), '');
+        if (clean == '/admin' || clean == '/admin/login') {
+          return MaterialPageRoute(
+            builder: (_) => _adminPage(const AdminLoginScreen()),
+            settings: settings,
+          );
+        }
+        if (clean == '/admin/dashboard') {
+          return MaterialPageRoute(
+            builder: (_) => _adminPage(const AdminDashboardScreen()),
+            settings: settings,
+          );
+        }
+        if (clean == '/admin/departments') {
+          return MaterialPageRoute(
+            builder: (_) => _adminPage(const DepartmentsScreen()),
+            settings: settings,
+          );
+        }
+        if (clean == '/admin/printers') {
+          return MaterialPageRoute(
+            builder: (_) => _adminPage(const PrintersScreen()),
+            settings: settings,
+          );
+        }
+        if (clean == '/admin/users') {
+          return MaterialPageRoute(
+            builder: (_) => _adminPage(const UsersScreen()),
+            settings: settings,
+          );
+        }
+        if (clean == '/admin/settings') {
+          return MaterialPageRoute(
+            builder: (_) => _adminPage(const SettingsScreen()),
+            settings: settings,
+          );
+        }
+        return null;
       },
     );
   }

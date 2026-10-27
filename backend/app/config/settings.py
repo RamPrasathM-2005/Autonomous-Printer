@@ -8,6 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     APP_NAME: str = "Achuppori"
     ENVIRONMENT: str = "development"
+    ROOT_PATH: str = "/achuppori"
     HOST: str = "127.0.0.1"
     PORT: int = 8000
 
@@ -17,7 +18,11 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
-    JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+    JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 30         # student refresh token: 30 days
+
+    # Admin sessions are intentionally shorter to limit blast radius of a stolen token.
+    JWT_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES: int = 360   # 6 hours
+    JWT_ADMIN_REFRESH_TOKEN_EXPIRE_DAYS: int = 1       # 1 day
 
     STORAGE_ROOT: str = "./storage"
     MAX_UPLOAD_MB: int = 50
@@ -50,16 +55,7 @@ class Settings(BaseSettings):
     RAZORPAY_WEBHOOK_SECRET: str = ""
 
     # CORS Allowed Origins
-    ALLOWED_ORIGINS: Union[List[str], str] = [
-        "http://127.0.0.1:3000",
-        "http://localhost:3000",
-        "http://127.0.0.1:3100",
-        "http://localhost:3100",
-        "http://127.0.0.1:8000",
-        "http://localhost:8000",
-        "http://127.0.0.1:5001",
-        "http://localhost:5001",
-    ]
+    ALLOWED_ORIGINS: Union[List[str], str] = ["https://nec.edu.in"]
 
     HEARTBEAT_TIMEOUT_SECONDS: int = 120
 
@@ -67,6 +63,10 @@ class Settings(BaseSettings):
     ADMIN_EMAIL: str = "admin@example.com"
     ADMIN_PASSWORD: str = ""
     ADMIN_NAME: str = "Platform Administrator"
+    INTERNAL_AGENT_TOKEN: str = ""
+    DEFAULT_PRINT_SERVER_ID: str = ""
+    DEFAULT_PRINT_SERVER_NAME: str = "Central Library Station"
+    DEFAULT_PRINT_SERVER_LOCATION: str = "Main Campus Library Floor 1"
 
     model_config = SettingsConfigDict(
         env_file=str(Path(__file__).resolve().parent.parent.parent / ".env"),

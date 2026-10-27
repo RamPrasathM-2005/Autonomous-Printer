@@ -12,7 +12,7 @@ CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://*.razor
        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
        "font-src 'self' data: https://fonts.gstatic.com; "
        "img-src 'self' data: blob: https://*.razorpay.com https://*.razorpay.in; "
-       "connect-src 'self' http://127.0.0.1:8000 http://127.0.0.1:5000 http://127.0.0.1:5001 https://*.razorpay.com https://*.razorpay.in https://*.trycloudflare.com https: http:; "
+       "connect-src 'self' http://127.0.0.1:8000 http://127.0.0.1:5000 http://127.0.0.1:5001 https://*.razorpay.com https://*.razorpay.in https: http:; "
        "frame-src https://*.razorpay.com https://*.razorpay.in; "
        "worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
 
@@ -60,8 +60,25 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_error(404)
         return None
 
+    def translate_path(self, path):
+        clean = path.split('?', 1)[0].split('#', 1)[0]
+        if clean.startswith('/achuppori/'):
+            path = '/' + clean[len('/achuppori/'):]
+        elif clean == '/achuppori':
+            path = '/'
+        return super().translate_path(path)
+
     def proxy_api(self):
-        if not self.path.split('?')[0].startswith(('/api/', '/health')):
+        target_path = self.path
+        clean_target = target_path.split('?')[0]
+        if clean_target.startswith('/achuppori/'):
+            target_path = '/' + target_path[len('/achuppori/'):]
+            clean_target = clean_target[len('/achuppori'):]
+        elif clean_target == '/achuppori':
+            target_path = '/'
+            clean_target = '/'
+
+        if not clean_target.startswith(('/api/', '/health')):
             return False
         try:
             body = self.read_proxy_body()
@@ -75,7 +92,7 @@ class Handler(SimpleHTTPRequestHandler):
         headers['Content-Length'] = str(len(body))
         connection = http.client.HTTPConnection('127.0.0.1', BACKEND_PROXY_PORT, timeout=120)
         try:
-            connection.request(self.command, self.path, body=body, headers=headers)
+            connection.request(self.command, target_path, body=body, headers=headers)
             response = connection.getresponse()
             self.send_response(response.status)
             for key, value in response.getheaders():
@@ -111,6 +128,8 @@ class Handler(SimpleHTTPRequestHandler):
         if self.proxy_api():
             return
         clean_path = self.path.split('?')[0].rstrip('/')
+        if clean_path.startswith('/achuppori'):
+            clean_path = clean_path[len('/achuppori'):]
         if clean_path in ('/env.json', '/config.json'):
             backend_url = os.environ.get("BACKEND_URL") or os.environ.get("API_BASE_URL") or ""
             if not backend_url:
@@ -141,6 +160,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(payload)
             return
+        target_file = Path(self.translate_path(self.path))
+        if not target_file.exists():
+            self.path = '/index.html'
         return super().do_GET()
 
 if __name__ == '__main__':

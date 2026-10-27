@@ -155,9 +155,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
           _busy = false;
           _message = userError(
             e,
-            fallback: 'Payment unconfirmed. Check status before paying again.',
+            fallback: _payment == null
+                ? 'Unable to start checkout. Try again shortly.'
+                : 'Payment unconfirmed. Check status before paying again.',
           );
         });
+        // A rejected checkout setup is not a failed payment attempt.
+        if (_payment == null) return;
         PaymentFailedDialog.show(
           context,
           message: _message,
