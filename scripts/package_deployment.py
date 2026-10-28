@@ -39,11 +39,12 @@ def main():
     args = parser.parse_args()
     url = args.url.rstrip('/')
     parsed = urlsplit(url)
-    if (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password
-            or parsed.query or parsed.fragment or parsed.path != '/achuppori'):
-        parser.error('Use an HTTPS URL ending in /achuppori, without credentials/query/fragment.')
+    if (parsed.scheme not in ('https', 'http') or not parsed.hostname or parsed.username or parsed.password
+            or parsed.query or parsed.fragment):
+        parser.error('Use a valid HTTP or HTTPS URL without credentials/query/fragment.')
     if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}', args.release):
         parser.error('Invalid release name.')
+    base_href = parsed.path.rstrip('/') + '/' if parsed.path and parsed.path != '/' else '/'
     flutter = shutil.which('flutter')
     if not flutter:
         parser.error('Flutter is required on the packaging machine only.')
@@ -53,11 +54,11 @@ def main():
     if archive.exists():
         parser.error('Archive already exists; choose a new release name.')
     for command in ([flutter, 'pub', 'get', '--enforce-lockfile'],
-                    [flutter, 'build', 'web', '--release', '--base-href', '/achuppori/',
-                     f'--dart-define=BACKEND_URL={url}', '--no-web-resources-cdn']):
+                    [flutter, 'build', 'web', '--release', '--base-href', base_href,
+                     f'--dart-define=BACKEND_URL={url}', '--no-web-resources-cdn', '--no-wasm-dry-run']):
         subprocess.run(command, cwd=ROOT / 'frontend', check=True)
     web = ROOT / 'frontend/build/web'
-    if '<base href="/achuppori/">' not in (web / 'index.html').read_text(encoding='utf-8'):
+    if f'<base href="{base_href}">' not in (web / 'index.html').read_text(encoding='utf-8'):
         raise RuntimeError('Unexpected frontend base path.')
     # Explicitly allowlist release components; never archive the repository wholesale.
     with tempfile.TemporaryDirectory(prefix='achuppori-release-') as tmp:
@@ -68,6 +69,10 @@ def main():
             shutil.copyfile(ROOT / 'backend' / name, stage / 'backend' / name)
         copy_tree(ROOT / 'deploy/docker', stage / 'deploy/docker')
         copy_tree(ROOT / 'deploy/apache', stage / 'deploy/apache')
+        (stage / 'scripts').mkdir(exist_ok=True)
+        for name in ('backup_production.py', 'restore_production.py'):
+            if (ROOT / 'scripts' / name).exists():
+                shutil.copyfile(ROOT / 'scripts' / name, stage / 'scripts' / name)
         for folder in ('app', 'deploy', 'scripts'):
             copy_tree(ROOT / 'print-agent' / folder, stage / 'print-agent' / folder)
         shutil.copyfile(ROOT / 'print-agent/requirements.txt', stage / 'print-agent/requirements.txt')
@@ -77,8 +82,8 @@ def main():
         for template in ('deploy/docker/backend.env.example', 'deploy/docker/agent.env.example',
                          'print-agent/.env.example'):
             path = stage / template
-            path.write_text(path.read_text(encoding='utf-8').replace('https://nec.edu.in',
-                            f'https://{parsed.netloc}'), encoding='utf-8', newline='\n')
+            if path.exists():
+                path.write_text(path.read_text(encoding='utf-8').replace('https://nec.edu.in/achuppori', url).replace('https://nec.edu.in', f'{parsed.scheme}://{parsed.netloc}'), encoding='utf-8', newline='\n')
         shutil.copyfile(ROOT / 'docs/DOCKER_APACHE_DEPLOYMENT.md', stage / 'DEPLOYMENT.md')
         (stage / 'release.env').write_text(f'ACHUPPORI_IMAGE=achuppori-backend:{args.release}\n', encoding='utf-8')
         (stage / 'release.json').write_text(json.dumps({'release': args.release, 'public_url': url}, indent=2), encoding='utf-8')

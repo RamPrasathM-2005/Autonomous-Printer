@@ -265,6 +265,37 @@ class CupsService:
         except Exception:
             return False
 
+    def resume_printer_queue(self, printer_name: str) -> bool:
+        """
+        Ensures a printer queue is enabled and accepting jobs.
+        Recovers printers from stopped/paused state after USB reconnects or post-jam recovery.
+        """
+        if self.mock_mode or not printer_name:
+            return True
+
+        resumed = False
+        if self.has_pycups:
+            try:
+                conn = self.cups.Connection(host=config.CUPS_SERVER)
+                conn.enablePrinter(printer_name)
+                conn.acceptJobs(printer_name)
+                agent_logger.info(f"Auto-resumed CUPS queue '{printer_name}' via pycups.")
+                resumed = True
+            except Exception as e:
+                agent_logger.warning(f"Failed to auto-resume queue '{printer_name}' via pycups: {e}")
+
+        # CLI fallback via cupsenable and cupsaccept
+        try:
+            r1 = subprocess.run(["cupsenable", printer_name], capture_output=True, text=True, timeout=5)
+            r2 = subprocess.run(["cupsaccept", printer_name], capture_output=True, text=True, timeout=5)
+            if r1.returncode == 0 and r2.returncode == 0:
+                agent_logger.info(f"Auto-resumed CUPS queue '{printer_name}' via cupsenable/cupsaccept.")
+                resumed = True
+        except Exception as e:
+            agent_logger.debug(f"cupsenable/cupsaccept CLI fallback failed for '{printer_name}': {e}")
+
+        return resumed
+
     def submit_job(self, file_path: Path, settings: Dict[str, Any]) -> str:
         """
         Submits file to CUPS printer with formatted options.
@@ -289,6 +320,11 @@ class CupsService:
                 raise CupsException(f"Assigned printer '{target_printer}' has no physical device URI. Correct its CUPS queue.", error_code="INVALID_PRINTER_URI")
             from app.services.printer_health import observe
             state, message = observe(printers[target_printer], force=True)
+            if state == "STOPPED":
+                # Auto-resume queue after USB reconnect or temporary pause
+                self.resume_printer_queue(target_printer)
+                attrs = conn.getPrinterAttributes(target_printer)
+                state, message = observe(attrs if isinstance(attrs, dict) else printers[target_printer], force=True)
             if state not in ("READY", "BUSY"):
                 raise CupsException(message, error_code="PRINTER_UNAVAILABLE")
 

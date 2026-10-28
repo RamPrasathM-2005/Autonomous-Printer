@@ -18,8 +18,63 @@ class JobDetailDialog extends StatefulWidget {
 
 class _JobDetailDialogState extends State<JobDetailDialog> {
   bool _isLoading = false;
+  bool _isRetrying = false;
   String? _errorMessage;
   Map<String, dynamic>? _job;
+
+  bool _canRetryJob() {
+    final status = (_job?['status'] ?? '').toString().toUpperCase();
+    return status == 'FAILED' || status == 'FINAL_FAILED' || status == 'CANCELLED';
+  }
+
+  Future<void> _handleRetryJob() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Retry Print Job?'),
+        content: Text(
+          'This will re-queue print job #${widget.jobId} and generate a fresh 6-digit release OTP for pickup at the station.'
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Confirm Retry'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    setState(() => _isRetrying = true);
+    try {
+      final res = await AdminApiService.retryPrintJob(widget.jobId);
+      if (!mounted) return;
+      setState(() {
+        _isRetrying = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Job #${widget.jobId} re-queued! New release code: ${res['release_code'] ?? 'Active'}'),
+          backgroundColor: AppTheme.success,
+        ),
+      );
+      _loadJob();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isRetrying = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppTheme.danger,
+        ),
+      );
+    }
+  }
 
   @override
   void initState() {
@@ -400,6 +455,24 @@ class _JobDetailDialogState extends State<JobDetailDialog> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
+                            if (_canRetryJob()) ...[
+                              OutlinedButton.icon(
+                                onPressed: _isRetrying ? null : _handleRetryJob,
+                                icon: _isRetrying
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : const Icon(Icons.replay_rounded, size: 18),
+                                label: Text(_isRetrying ? 'Retrying...' : 'Retry Print Job'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppTheme.primary,
+                                  side: const BorderSide(color: AppTheme.primary),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                            ],
                             FilledButton(
                               onPressed: () => Navigator.of(context).pop(),
                               child: const Text('Close Details'),

@@ -129,3 +129,20 @@ def test_full_payment_otp_and_agent_workflow(client, test_print_server, test_age
     order_final = client.get(f"/api/orders/{order_id}")
     assert order_final.status_code == 200
     assert order_final.json()["status"] == "COMPLETED"
+
+
+def test_agent_heartbeat_records_software_version(client, test_agent_token, test_print_server, db_session):
+    hb_res = client.post(
+        "/api/agent/heartbeat",
+        headers={"Authorization": f"Bearer {test_agent_token}"},
+        json={
+            "printerState": "READY",
+            "paperState": "AVAILABLE",
+            "version": "1.8.4",
+            "timestamp": "2026-10-28T10:00:00Z"
+        }
+    )
+    assert hb_res.status_code == 200
+    db_session.refresh(test_print_server)
+    assert test_print_server.software_version == "1.8.4"
+

@@ -24,6 +24,7 @@ from app.schemas.admin import (
     AdminSystemSettingsUpdate,
     AdminDatabaseStatusResponse,
     UserImportSummary,
+    AuditLogItem,
 )
 from app.schemas.report import PrinterSpecificReportResponse
 from app.services.admin_service import admin_service
@@ -334,4 +335,49 @@ async def import_user_roster(
     """
     contents = await file.read()
     return admin_service.import_roster(contents, file.filename or "roster.xlsx", db)
+
+
+# ----------------- AUDIT LOGS & JOB REMEDIATION -----------------
+
+@router.get("/audit-logs", response_model=List[AuditLogItem])
+def get_admin_audit_logs(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    action: Optional[str] = Query(None),
+    entity_type: Optional[str] = Query(None),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Returns security and operational audit trail records with actor identity and payload metadata.
+    """
+    from app.services.audit_service import audit_service
+    logs = audit_service.get_logs(db, limit=limit, offset=offset, action=action, entity_type=entity_type)
+    return [
+        AuditLogItem(
+            id=l.id,
+            user_id=l.user_id,
+            actor_type=l.actor_type,
+            action=l.action,
+            entity_type=l.entity_type,
+            entity_id=l.entity_id,
+            meta_data=l.meta_data,
+            created_at=l.created_at.strftime("%Y-%m-%d %H:%M:%S") if l.created_at else "",
+        )
+        for l in logs
+    ]
+
+
+@router.post("/jobs/{job_id}/retry")
+def retry_admin_print_job(
+    job_id: str,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Manually retries a failed or cancelled print job, issuing a fresh single-use release code
+    and re-queuing the job for pickup at the department station.
+    """
+    return admin_service.retry_print_job(job_id=job_id, admin_user=admin, db=db)
+
 

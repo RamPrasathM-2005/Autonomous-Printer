@@ -30,6 +30,7 @@ class PrintServerResponse(BaseModel):
     last_heartbeat: Optional[datetime] = None
     printer_state: Optional[str] = None
     paper_state: Optional[str] = None
+    software_version: Optional[str] = None
     printers: List[PrinterResponse] = []
 
 class ReportedPrinterInfo(BaseModel):
@@ -52,12 +53,16 @@ class HeartbeatRequest(BaseModel):
     printerState: str = "READY"
     paperState: str = "AVAILABLE"
     printers: Optional[List[ReportedPrinterInfo]] = None
+    version: Optional[str] = None
+    timestamp: Optional[datetime] = None
 
     def __init__(self, **data):
         if "printer_state" in data and "printerState" not in data:
             data["printerState"] = data.pop("printer_state")
         if "paper_state" in data and "paperState" not in data:
             data["paperState"] = data.pop("paper_state")
+        if "software_version" in data and "version" not in data:
+            data["version"] = data.pop("software_version")
         super().__init__(**data)
 
 class HeartbeatResponse(BaseModel):

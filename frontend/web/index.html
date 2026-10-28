@@ -1,14 +1,154 @@
 <!DOCTYPE html>
-<html lang="en"><head>
+<html lang="en">
+<head>
 <base href="$FLUTTER_BASE_HREF">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="description" content="Secure self-service document printing">
-<title>Achuppori</title>
+<title>Achuppori - AI & IoT Autonomous Campus Printing Platform | National Engineering College</title>
+<link rel="canonical" href="https://achuppori.vercel.app/">
+<meta name="description" content="Achuppori is the AI and IoT-powered autonomous campus printing platform developed for National Engineering College (NEC), Kovilpatti. Securely upload lab records, assignments, and project reports, pay via UPI, and collect physical prints at unattended kiosks using a single-use OTP.">
+<meta name="keywords" content="Achuppori, autonomous campus printing, National Engineering College, NEC Kovilpatti, IoT printing kiosk, student print portal, self-service printing, UPI printing, contact-free printing, lab record printing, project report printing, autonomous printer">
+<meta name="author" content="National Engineering College">
+<meta name="publisher" content="Achuppori Team, National Engineering College">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta name="theme-color" content="#2563EB">
+
+<!-- Geographic and Institutional Metadata -->
+<meta name="geo.region" content="IN-TN">
+<meta name="geo.placename" content="Kovilpatti, Tamil Nadu, India">
+<meta name="geo.position" content="9.1727;77.8687">
+<meta name="ICBM" content="9.1727, 77.8687">
+
+<!-- Open Graph / Facebook -->
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://achuppori.vercel.app/">
+<meta property="og:title" content="Achuppori - AI & IoT Autonomous Campus Printing Platform | National Engineering College">
+<meta property="og:description" content="AI and IoT-powered autonomous campus printing platform developed for National Engineering College (NEC), Kovilpatti. Upload documents online, pay via UPI, and collect physical prints at campus kiosks with a secure OTP.">
+<meta property="og:image" content="https://achuppori.vercel.app/icons/Icon-512.png">
+<meta property="og:image:alt" content="Achuppori Autonomous Campus Printing Platform">
+<meta property="og:site_name" content="Achuppori">
+<meta property="og:locale" content="en_US">
+
+<!-- Twitter Card -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Achuppori - AI & IoT Autonomous Campus Printing Platform">
+<meta name="twitter:description" content="Autonomous self-service campus printing platform developed for National Engineering College (NEC), Kovilpatti. Upload PDFs, pay digitally, and collect prints at unattended kiosks via OTP.">
+<meta name="twitter:image" content="https://achuppori.vercel.app/icons/Icon-512.png">
+
 <link rel="icon" type="image/png" href="favicon.png?v=3">
 <meta name="apple-mobile-web-app-title" content="Achuppori">
 <link rel="apple-touch-icon" href="icons/Icon-192.png">
 <link rel="manifest" href="manifest.json">
+
+<!-- Schema.org Structured Data -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://achuppori.vercel.app/#organization",
+      "name": "Achuppori",
+      "url": "https://achuppori.vercel.app/",
+      "logo": "https://achuppori.vercel.app/icons/Icon-512.png",
+      "description": "AI and IoT-powered autonomous campus printing network developed for National Engineering College (NEC), Kovilpatti.",
+      "parentOrganization": {
+        "@type": "CollegeOrUniversity",
+        "name": "National Engineering College",
+        "alternateName": "NEC Kovilpatti",
+        "url": "https://nec.edu.in",
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": "Kovilpatti",
+          "addressRegion": "Tamil Nadu",
+          "postalCode": "628503",
+          "addressCountry": "IN"
+        }
+      },
+      "contactPoint": {
+        "@type": "ContactPoint",
+        "email": "achupporihelpdesk@gmail.com",
+        "contactType": "customer support",
+        "availableLanguage": ["English", "Tamil"]
+      }
+    },
+    {
+      "@type": "WebApplication",
+      "@id": "https://achuppori.vercel.app/#webapp",
+      "name": "Achuppori",
+      "url": "https://achuppori.vercel.app/",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "All (Web, Android, iOS, Windows, macOS, Linux)",
+      "description": "Autonomous self-service campus printing platform developed for National Engineering College (NEC), Kovilpatti. Students and faculty upload documents, pay digitally via UPI, and collect physical prints at unattended kiosk stations using a single-use 6-digit release OTP.",
+      "browserRequirements": "Requires JavaScript. Requires HTML5 Canvas support.",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "INR"
+      },
+      "featureList": [
+        "Secure PDF document upload",
+        "Self-service campus kiosk printing",
+        "UPI and digital payment integration",
+        "Single-use OTP print release",
+        "IoT-enabled printer monitoring",
+        "Real-time print queue management",
+        "Remote document submission",
+        "Contact-free document collection",
+        "Automatic job retry",
+        "Zero USB malware risk"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://achuppori.vercel.app/#faq",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What is Achuppori?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Achuppori is an AI and IoT-powered autonomous campus printing platform developed for National Engineering College (NEC), Kovilpatti. It replaces crowded college reprographics centers with distributed, unattended IoT print kiosk stations."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Who is Achuppori designed for?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Achuppori is designed for students, faculty, academic departments, and administrators across engineering colleges, universities, and educational institutions."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What documents can be printed using Achuppori?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Students can print lab records, assignments, project reports, exam hall tickets, course certificates, resumes, and lecture notes."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does the print process work?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Users upload PDF or image files on the official website (https://achuppori.vercel.app/), select page settings, pay via UPI, and pick up their prints at any campus kiosk using a single-use 6-digit release OTP."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does Achuppori protect document privacy and campus security?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Achuppori eliminates USB drives to prevent malware propagation on campus. Uploaded documents are encrypted and purged after release, keeping personal files private."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+
 <style>
   html, body {
     touch-action: pan-x pan-y;
@@ -18,4 +158,84 @@
 <script src="pdf_preview_renderer.js" defer></script>
 <script src="payment_bridge.js" defer></script>
 <script src="drag_drop_bridge.js" defer></script>
-</head><body><script src="flutter_bootstrap.js" async></script></body></html>
+</head>
+<body>
+<noscript>
+  <div style="padding: 32px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 840px; margin: 0 auto; line-height: 1.6; color: #1e293b;">
+    <header style="border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 24px;">
+      <h1 style="color: #1a56db; margin-bottom: 8px; font-size: 2rem;">Achuppori - Autonomous Campus Printing Platform</h1>
+      <p style="font-size: 1.15rem; color: #475569; margin: 0;">AI and IoT-powered self-service, contact-free document printing platform.</p>
+      <p style="margin-top: 8px;"><strong>Official Website:</strong> <a href="https://achuppori.vercel.app/" style="color: #1a56db; text-decoration: underline;">https://achuppori.vercel.app/</a></p>
+    </header>
+
+    <main>
+      <section style="margin-bottom: 24px;">
+        <h2 style="color: #0f172a;">About Achuppori</h2>
+        <p>
+          Achuppori is the autonomous campus printing platform developed for National Engineering College (NEC), Kovilpatti, enabling students and faculty to securely print documents through self-service kiosks. By uniting an intuitive cloud web portal with distributed IoT hardware print controllers, Achuppori eliminates reprographics shop lines, manual pen drive file transfers, and cash management overhead.
+        </p>
+      </section>
+
+      <section style="margin-bottom: 24px;">
+        <h2 style="color: #0f172a;">Who Is It For?</h2>
+        <p>Engineered for students, faculty members, academic departments, and educational institutions:</p>
+        <ul>
+          <li><strong>Engineering Colleges</strong></li>
+          <li><strong>Universities</strong></li>
+          <li><strong>Autonomous Educational Institutions</strong></li>
+          <li><strong>Schools and Academic Libraries</strong></li>
+        </ul>
+      </section>
+
+      <section style="margin-bottom: 24px;">
+        <h2 style="color: #0f172a;">Supported Document Types</h2>
+        <p>Students and faculty can upload and print all standard academic documents with ease:</p>
+        <ul>
+          <li><strong>Lab Records and Observation Notebooks</strong></li>
+          <li><strong>Course Assignments and Problem Sets</strong></li>
+          <li><strong>Final Year and Mini Project Reports</strong></li>
+          <li><strong>Semester Examination Hall Tickets</strong></li>
+          <li><strong>Event and Course Completion Certificates</strong></li>
+          <li><strong>Placement Resumes and Curriculum Vitae (CV)</strong></li>
+          <li><strong>Department Lecture Notes and Study Handouts</strong></li>
+        </ul>
+      </section>
+
+      <section style="margin-bottom: 24px;">
+        <h2 style="color: #0f172a;">How It Works</h2>
+        <ol>
+          <li><strong>Upload Online:</strong> Select your PDF or document from any smartphone or laptop on the official website at <a href="https://achuppori.vercel.app/" style="color: #1a56db;">achuppori.vercel.app</a>.</li>
+          <li><strong>Configure Settings:</strong> Choose color or black-and-white, page ranges, duplex options, and copies with upfront instant pricing.</li>
+          <li><strong>Digital Payment:</strong> Pay securely using UPI, QR code, or digital payment methods.</li>
+          <li><strong>Kiosk OTP Release:</strong> Walk up to any unattended campus printing kiosk, enter your single-use 6-digit release OTP, and collect your physical prints immediately.</li>
+        </ol>
+      </section>
+
+      <section style="margin-bottom: 24px;">
+        <h2 style="color: #0f172a;">Key Capabilities & Features</h2>
+        <ul>
+          <li><strong>Secure PDF Document Upload:</strong> High-speed client-side page rendering and validation.</li>
+          <li><strong>Self-Service Campus Kiosk Printing:</strong> Unattended operation with single-button document release.</li>
+          <li><strong>UPI and Digital Payment Integration:</strong> Instant automated reconciliation via modern payment gateways.</li>
+          <li><strong>Single-Use OTP Print Release:</strong> Cryptographic 6-digit verification code prevents unauthorized access.</li>
+          <li><strong>IoT-Enabled Printer Monitoring:</strong> Real-time hardware telemetry for paper levels, toner, and connection health.</li>
+          <li><strong>Real-Time Print Queue Management:</strong> FIFO scheduling across multiple department stations.</li>
+          <li><strong>Remote Document Submission:</strong> Submit from your hostel, home, or classroom before visiting the station.</li>
+          <li><strong>Contact-Free Document Collection:</strong> Zero physical queue waiting or sharing of public computers.</li>
+          <li><strong>Automatic Job Retry:</strong> Resilient error handling and automated refund reconciliation on print failures.</li>
+          <li><strong>Zero USB Malware Risk:</strong> Eliminates pen drive infections on campus computers.</li>
+        </ul>
+      </section>
+
+      <section style="margin-bottom: 24px;">
+        <h2 style="color: #0f172a;">Institutional Heritage</h2>
+        <p>
+          Achuppori is developed and maintained at <strong>National Engineering College (NEC)</strong>, K.R. Nagar, Kovilpatti, Tamil Nadu 628503, India. Built to provide reliable, enterprise-grade printing infrastructure for modern campuses.
+        </p>
+      </section>
+    </main>
+  </div>
+</noscript>
+<script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

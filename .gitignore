@@ -79,3 +79,7 @@ frontend/android/.kotlin/
 # Graphify local knowledge graph
 graphify-out/
 .graphify*
+
+# Local backups and release archives
+backups/
+release-artifacts/

@@ -1,12 +1,17 @@
 {
-    "name": "Achuppori",
+    "name": "Achuppori - Autonomous Campus Printing Platform",
     "short_name": "Achuppori",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#EFF6FF",
     "theme_color": "#2563EB",
-    "description": "Self-service document printing",
+    "description": "AI and IoT-powered autonomous campus printing platform developed for National Engineering College (NEC), Kovilpatti. Self-service document printing via secure OTP.",
     "orientation": "portrait-primary",
+    "categories": [
+        "education",
+        "productivity",
+        "utilities"
+    ],
     "prefer_related_applications": false,
     "icons": [
         {

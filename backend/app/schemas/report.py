@@ -24,6 +24,7 @@ class UserReportStat(BaseModel):
     user_name: str
     email: Optional[str] = None
     roll_number: Optional[str] = None
+    role: Optional[str] = None
     total_jobs: int
     total_pages: int
     color_pages: int
@@ -127,3 +128,68 @@ class PrinterSpecificReportResponse(BaseModel):
     user_stats: List[UserReportStat]
     recent_jobs: List[PrintJobDetailResponse]
 
+# ----------------- Redesigned Management Reporting Schemas -----------------
+
+class AnalyticsTrendPoint(BaseModel):
+    period_label: str
+    jobs: int = 0
+    pages: int = 0
+    revenue: float = 0.0
+    color_pages: int = 0
+    bw_pages: int = 0
+
+class DepartmentPerformanceItem(BaseModel):
+    department_id: Optional[int] = None
+    department_name: str
+    department_code: str
+    jobs: int = 0
+    pages: int = 0
+    revenue: float = 0.0
+    color_pages: int = 0
+    bw_pages: int = 0
+    color_jobs: int = 0
+    bw_jobs: int = 0
+    active_users: int = 0
+    printers_count: int = 0
+    workload_share_pct: float = 0.0
+    revenue_share_pct: float = 0.0
+
+class UserDemographicsSummary(BaseModel):
+    total_active_users: int = 0
+    faculty_count: int = 0
+    student_count: int = 0
+    guest_count: int = 0
+    avg_pages_per_user: float = 0.0
+    avg_jobs_per_user: float = 0.0
+
+class AutomatedRemarks(BaseModel):
+    volume_observation: str
+    color_ratio_observation: str
+    revenue_observation: str
+    fleet_observation: str
+    department_observation: str
+    key_recommendations: List[str]
+
+class CollegeAnalyticsReportResponse(BaseModel):
+    report_title: str
+    scope: str
+    period_label: str
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    summary: DepartmentSummaryReport
+    monthly_trends: List[AnalyticsTrendPoint]
+    daily_trends: List[AnalyticsTrendPoint]
+    weekly_trends: List[AnalyticsTrendPoint]
+    department_performance: List[DepartmentPerformanceItem]
+    printer_stats: List[PrinterUtilizationStat]
+    user_demographics: UserDemographicsSummary
+    remarks: AutomatedRemarks
+    active_printers_count: int
+    active_departments_count: int
+    user_stats: Optional[List[UserReportStat]] = None
+
+class ScheduledReportTriggerResponse(BaseModel):
+    success: bool
+    dispatched_count: int
+    recipients: List[dict]
+    generated_at: str

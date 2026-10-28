@@ -1,5 +1,5 @@
-from typing import List, Optional
-from pydantic import BaseModel, Field
+from typing import List, Optional, Dict, Any
+from pydantic import BaseModel, Field, ConfigDict
 
 class RecentPrintJob(BaseModel):
     id: str
@@ -254,4 +254,18 @@ class UserImportSummary(BaseModel):
     updated: int
     failed: int
     errors: List[str] = Field(default_factory=list)
+
+
+class AuditLogItem(BaseModel):
+    id: int
+    user_id: Optional[int] = None
+    actor_type: str
+    action: str
+    entity_type: Optional[str] = None
+    entity_id: Optional[str] = None
+    meta_data: Optional[Dict[str, Any]] = None
+    created_at: str
+
+    model_config = ConfigDict(from_attributes=True)
+
 

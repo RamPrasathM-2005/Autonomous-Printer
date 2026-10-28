@@ -178,6 +178,7 @@ class OTPService:
                     first_cups = p.cups_printer_name
                     first_name = p.display_name or p.cups_printer_name
             cur_settings["printer_otps"] = printer_otps_map
+            cur_settings.pop("is_released", None)
             if "cups_printer_name" not in cur_settings or not cur_settings["cups_printer_name"]:
                 cur_settings["cups_printer_name"] = first_cups
             if "printer_name" not in cur_settings or not cur_settings["printer_name"]:

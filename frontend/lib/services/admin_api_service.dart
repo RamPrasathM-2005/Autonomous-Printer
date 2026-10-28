@@ -443,6 +443,38 @@ class AdminApiService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  static Future<Map<String, dynamic>> retryPrintJob(String jobId) async {
+    final origin = ApiConfig.backendUrl;
+    final token = await AdminAuthService.getValidAccessToken();
+
+    if (token == null) {
+      throw Exception('Admin authentication token missing. Please sign in.');
+    }
+
+    final response = await http
+        .post(
+          Uri.parse('$origin/api/admin/jobs/$jobId/retry'),
+          headers: (await AdminAuthService.getAuthenticatedHeaders()),
+        )
+        .timeout(const Duration(seconds: 15));
+
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      await AdminAuthService.logout();
+      throw Exception('Session expired or unauthorized. Please sign in again.');
+    }
+
+    if (response.statusCode >= 400) {
+      try {
+        final err = jsonDecode(response.body);
+        throw Exception(err['message'] ?? 'Failed to retry print job.');
+      } catch (_) {
+        throw Exception('Failed to retry print job (HTTP ${response.statusCode}).');
+      }
+    }
+
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   // ----------------- PRINTER MANAGEMENT -----------------
 
   static Future<List<dynamic>> getPrinters() async {
@@ -928,10 +960,81 @@ class AdminApiService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
-  // ----------------- EXPORT REPORTS -----------------
+  // ----------------- ANALYTICS & REPORTS -----------------
+
+  static Future<Map<String, dynamic>> getAnalyticsReport({
+    int? departmentId,
+    String? printerId,
+    String? period,
+    String? startDate,
+    String? endDate,
+    String? status,
+    bool? isColor,
+  }) async {
+    final origin = ApiConfig.backendUrl;
+    final token = await AdminAuthService.getValidAccessToken();
+
+    if (token == null) {
+      throw Exception('Admin authentication token missing. Please sign in.');
+    }
+
+    final params = <String, String>{};
+    if (departmentId != null) params['department_id'] = departmentId.toString();
+    if (printerId != null && printerId.isNotEmpty) params['printer_id'] = printerId;
+    if (period != null && period.isNotEmpty) params['period'] = period;
+    if (startDate != null && startDate.isNotEmpty) params['start_date'] = startDate;
+    if (endDate != null && endDate.isNotEmpty) params['end_date'] = endDate;
+    if (status != null && status.isNotEmpty) params['status'] = status;
+    if (isColor != null) params['is_color'] = isColor.toString();
+
+    final uri = Uri.parse('$origin/api/reports/analytics').replace(queryParameters: params.isNotEmpty ? params : null);
+
+    final response = await http
+        .get(
+          uri,
+          headers: (await AdminAuthService.getAuthenticatedHeaders()),
+        )
+        .timeout(const Duration(seconds: 25));
+
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      await AdminAuthService.logout();
+      throw Exception('Session expired or unauthorized. Please sign in again.');
+    }
+
+    if (response.statusCode >= 400) {
+      try {
+        final err = jsonDecode(response.body);
+        throw Exception(err['message'] ?? 'Failed to generate analytics report.');
+      } catch (_) {
+        throw Exception('Failed to generate analytics report (HTTP ${response.statusCode}).');
+      }
+    }
+
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> triggerScheduledReports({String period = 'last_month'}) async {
+    final origin = ApiConfig.backendUrl;
+    final token = await AdminAuthService.getValidAccessToken();
+    if (token == null) {
+      throw Exception('Admin authentication token missing. Please sign in.');
+    }
+
+    final uri = Uri.parse('$origin/api/reports/scheduled/trigger?period=$period');
+    final response = await http
+        .post(uri, headers: (await AdminAuthService.getAuthenticatedHeaders()))
+        .timeout(const Duration(seconds: 35));
+
+    if (response.statusCode >= 400) {
+      throw Exception('Failed to trigger scheduled reports (HTTP ${response.statusCode}).');
+    }
+
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
 
   static Future<Uint8List> exportReportExcel({
     int? departmentId,
+    String? period,
     String? startDate,
     String? endDate,
     int? userId,
@@ -947,6 +1050,7 @@ class AdminApiService {
 
     final params = <String, String>{};
     if (departmentId != null) params['department_id'] = departmentId.toString();
+    if (period != null && period.isNotEmpty) params['period'] = period;
     if (startDate != null) params['start_date'] = startDate;
     if (endDate != null) params['end_date'] = endDate;
     if (userId != null) params['user_id'] = userId.toString();
@@ -968,6 +1072,7 @@ class AdminApiService {
 
   static Future<Uint8List> exportReportPdf({
     int? departmentId,
+    String? period,
     String? startDate,
     String? endDate,
     int? userId,
@@ -983,6 +1088,7 @@ class AdminApiService {
 
     final params = <String, String>{};
     if (departmentId != null) params['department_id'] = departmentId.toString();
+    if (period != null && period.isNotEmpty) params['period'] = period;
     if (startDate != null) params['start_date'] = startDate;
     if (endDate != null) params['end_date'] = endDate;
     if (userId != null) params['user_id'] = userId.toString();
@@ -997,6 +1103,46 @@ class AdminApiService {
 
     if (response.statusCode >= 400) {
       throw Exception('Failed to export PDF report (HTTP ${response.statusCode}).');
+    }
+
+    return response.bodyBytes;
+  }
+
+  static Future<Uint8List> exportReportCsv({
+    int? departmentId,
+    String? period,
+    String? startDate,
+    String? endDate,
+    int? userId,
+    String? printerId,
+    String? status,
+    bool? isColor,
+    String reportType = 'department',
+  }) async {
+    final origin = ApiConfig.backendUrl;
+    final token = await AdminAuthService.getValidAccessToken();
+    if (token == null) {
+      throw Exception('Admin authentication token missing. Please sign in.');
+    }
+
+    final params = <String, String>{};
+    if (departmentId != null) params['department_id'] = departmentId.toString();
+    if (period != null && period.isNotEmpty) params['period'] = period;
+    if (startDate != null) params['start_date'] = startDate;
+    if (endDate != null) params['end_date'] = endDate;
+    if (userId != null) params['user_id'] = userId.toString();
+    if (printerId != null) params['printer_id'] = printerId;
+    if (status != null && status.isNotEmpty) params['status'] = status;
+    if (isColor != null) params['is_color'] = isColor.toString();
+    params['report_type'] = reportType;
+
+    final uri = Uri.parse('$origin/api/reports/export/csv').replace(queryParameters: params);
+    final response = await http
+        .get(uri, headers: (await AdminAuthService.getAuthenticatedHeaders()))
+        .timeout(const Duration(seconds: 45));
+
+    if (response.statusCode >= 400) {
+      throw Exception('Failed to export CSV report (HTTP ${response.statusCode}).');
     }
 
     return response.bodyBytes;

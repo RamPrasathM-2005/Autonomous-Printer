@@ -15,6 +15,7 @@ def normalize_backend_url(raw_url: str) -> str:
     return cleaned
 
 class Config:
+    VERSION: str = os.getenv("AGENT_VERSION", "1.0.0")
     ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
     AGENT_ID: str = os.getenv("AGENT_ID", "PRINT-SERVER-001")
     BACKEND_URL: str = normalize_backend_url(os.getenv("BACKEND_URL", "https://nec.edu.in/achuppori/api"))

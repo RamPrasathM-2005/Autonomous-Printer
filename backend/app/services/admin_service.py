@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from app.services.printer_availability import printer_state, recent
 import io
 import re
@@ -17,9 +18,14 @@ from app.db.models.printer import Printer
 from app.db.models.print_server import PrintServer, PrintServerStatus
 from app.db.models.discovered_printer import DiscoveredPrinter
 from app.db.models.print_job import PrintJob, PrintJobStatus
-from app.db.models.order import Order
+from app.db.models.order import Order, OrderStatus
 from app.db.models.document import Document
+from app.db.models.refund import Refund, RefundStatus
+from app.db.models.payment import Payment, PaymentStatus
 from app.config.security import hash_password
+from app.utils.state_machine import validate_job_transition, validate_order_transition
+from app.services.audit_service import audit_service
+from app.services.otp_service import otp_service
 from app.schemas.admin import (
     AdminDashboardResponse,
     RecentPrintJob,
@@ -347,6 +353,16 @@ class AdminService:
         db.commit()
         db.refresh(new_printer)
 
+        audit_service.log(
+            db,
+            action="PRINTER_CREATED",
+            actor_type="ADMIN",
+            entity_type="Printer",
+            entity_id=new_printer.id,
+            meta_data={"display_name": new_printer.display_name, "server_id": new_printer.server_id},
+            commit=True,
+        )
+
         printers = AdminService.get_printers(db)
         for p in printers:
             if p.id == new_printer.id:
@@ -435,6 +451,16 @@ class AdminService:
         db.commit()
         db.refresh(printer)
 
+        audit_service.log(
+            db,
+            action="PRINTER_UPDATED",
+            actor_type="ADMIN",
+            entity_type="Printer",
+            entity_id=printer.id,
+            meta_data={"display_name": printer.display_name, "is_active": printer.is_active, "is_enabled": printer.is_enabled},
+            commit=True,
+        )
+
         return PrinterTestConnectionResponse(
             success=success,
             printer_id=printer.id,
@@ -496,6 +522,16 @@ class AdminService:
         db.commit()
         db.refresh(printer)
 
+        audit_service.log(
+            db,
+            action="PRINTER_UPDATED",
+            actor_type="ADMIN",
+            entity_type="Printer",
+            entity_id=printer.id,
+            meta_data={"display_name": printer.display_name, "is_active": printer.is_active, "is_enabled": printer.is_enabled},
+            commit=True,
+        )
+
         printers = AdminService.get_printers(db)
         for p in printers:
             if p.id == printer.id:
@@ -516,8 +552,19 @@ class AdminService:
         if active_jobs > 0:
             raise AppException("Cannot delete printer while active print jobs are in progress.", status_code=400)
 
+        display_name = printer.display_name
         db.delete(printer)
         db.commit()
+
+        audit_service.log(
+            db,
+            action="PRINTER_DELETED",
+            actor_type="ADMIN",
+            entity_type="Printer",
+            entity_id=printer_id,
+            meta_data={"display_name": display_name},
+            commit=True,
+        )
         return True
 
     @staticmethod
@@ -603,6 +650,16 @@ class AdminService:
         db.commit()
         db.refresh(server)
 
+        audit_service.log(
+            db,
+            action="PRINT_AGENT_CREATED",
+            actor_type="ADMIN",
+            entity_type="PrintServer",
+            entity_id=server.id,
+            meta_data={"name": server.name, "location": server.location},
+            commit=True,
+        )
+
         agents = AdminService.get_print_servers(db)
         for a in agents:
             if a.id == server.id:
@@ -663,6 +720,7 @@ class AdminService:
         if not server:
             raise AppException(f"Print Agent '{server_id}' not found", status_code=404)
 
+        server_name = server.name
         # Automatically cascade delete or unmap assigned printers
         printers = db.query(Printer).filter(Printer.server_id == server_id).all()
         for p in printers:
@@ -670,6 +728,16 @@ class AdminService:
 
         db.delete(server)
         db.commit()
+
+        audit_service.log(
+            db,
+            action="PRINT_AGENT_DELETED",
+            actor_type="ADMIN",
+            entity_type="PrintServer",
+            entity_id=server_id,
+            meta_data={"name": server_name},
+            commit=True,
+        )
         return True
 
     @staticmethod
@@ -728,6 +796,17 @@ class AdminService:
             server.is_enabled = data.is_enabled
 
         db.commit()
+        db.refresh(server)
+
+        audit_service.log(
+            db,
+            action="PRINT_AGENT_UPDATED",
+            actor_type="ADMIN",
+            entity_type="PrintServer",
+            entity_id=server_id,
+            meta_data=data.model_dump(exclude_unset=True),
+            commit=True,
+        )
         return True
 
         return True
@@ -855,6 +934,16 @@ class AdminService:
         db.commit()
         db.refresh(user)
 
+        audit_service.log(
+            db,
+            action="USER_UPDATED",
+            actor_type="ADMIN",
+            entity_type="User",
+            entity_id=str(user.id),
+            meta_data={"email": user.email, "role": user.role.value if hasattr(user.role, "value") else str(user.role), "is_active": user.is_active},
+            commit=True,
+        )
+
         res = AdminService.get_users(db, page=1, limit=1, search=user.email or str(user.id))
         if res.users:
             for item in res.users:
@@ -928,6 +1017,16 @@ class AdminService:
         db.commit()
         db.refresh(new_user)
 
+        audit_service.log(
+            db,
+            action="USER_CREATED",
+            actor_type="ADMIN",
+            entity_type="User",
+            entity_id=str(new_user.id),
+            meta_data={"email": new_user.email, "role": new_user.role.value if hasattr(new_user.role, "value") else str(new_user.role)},
+            commit=True,
+        )
+
         return AdminUserItem(
             id=new_user.id,
             email=new_user.email,
@@ -953,11 +1052,23 @@ class AdminService:
         if not user:
             raise AppException(f"User with ID {user_id} not found.", status_code=404)
 
+        user_email = user.email
         from app.db.models.idempotency import IdempotencyKey
         db.query(IdempotencyKey).filter(IdempotencyKey.user_id == user_id).delete(synchronize_session=False)
 
         db.delete(user)
         db.commit()
+
+        audit_service.log(
+            db,
+            action="USER_DELETED",
+            actor_type="ADMIN",
+            user_id=current_admin_id,
+            entity_type="User",
+            entity_id=str(user_id),
+            meta_data={"email": user_email},
+            commit=True,
+        )
         return True
 
     @staticmethod
@@ -1015,6 +1126,15 @@ class AdminService:
             if data.heartbeat_timeout_seconds < 5:
                 raise AppException("Heartbeat timeout must be at least 5 seconds", status_code=400)
             settings.HEARTBEAT_TIMEOUT_SECONDS = int(data.heartbeat_timeout_seconds)
+
+        audit_service.log(
+            None,
+            action="SETTINGS_UPDATED",
+            actor_type="ADMIN",
+            entity_type="Settings",
+            entity_id="system",
+            meta_data=data.model_dump(exclude_unset=True),
+        )
 
         return AdminService.get_settings(current_admin_email)
 
@@ -1199,5 +1319,101 @@ class AdminService:
             failed=failed_cnt,
             errors=errors[:15],
         )
+
+    @staticmethod
+    def retry_print_job(job_id: str, admin_user: User, db: Session) -> Dict[str, Any]:
+        """
+        Manually re-queues a failed or cancelled print job and issues a fresh 6-digit release OTP.
+        Atomically updates job and order states, cancels any pending refunds, and records an audit log.
+        """
+        job = db.query(PrintJob).filter(PrintJob.id == job_id).with_for_update().first()
+        if not job:
+            raise AppException(f"Print job '{job_id}' not found.", status_code=404)
+
+        if job.status == PrintJobStatus.COMPLETED:
+            raise AppException("Cannot retry a job that has already completed successfully.", status_code=400)
+
+        if job.status not in (PrintJobStatus.FAILED, PrintJobStatus.FINAL_FAILED, PrintJobStatus.CANCELLED):
+            raise AppException(
+                f"Only failed or cancelled jobs can be retried. Current status is {job.status.value}.",
+                status_code=400
+            )
+
+        order = db.query(Order).filter(Order.id == job.order_id).with_for_update().first()
+        if not order:
+            raise AppException("Associated order not found.", status_code=404)
+
+        # Ensure payment was captured and not already refunded
+        payment = db.query(Payment).filter(Payment.order_id == order.id).first()
+        if not payment or payment.status != PaymentStatus.CAPTURED:
+            raise AppException("Cannot retry print job: payment has not been captured for this order.", status_code=400)
+
+        completed_refund = db.query(Refund).filter(
+            Refund.order_id == order.id,
+            Refund.status == RefundStatus.COMPLETED
+        ).first()
+        if completed_refund:
+            raise AppException("Cannot retry print job: payment has already been refunded to the user.", status_code=400)
+
+        now = datetime.now(timezone.utc)
+        validate_job_transition(job.status, PrintJobStatus.QUEUED)
+        job.status = PrintJobStatus.QUEUED
+        job.retry_count = 0
+        job.error_code = None
+        job.error_message = None
+        job.cups_job_id = None
+        job.completed_at = None
+        job.updated_at = now
+
+        validate_order_transition(order.status, OrderStatus.WAITING_FOR_OTP)
+        order.status = OrderStatus.WAITING_FOR_OTP
+        order.updated_at = now
+
+        # Cancel any pending refund
+        pending_refund = db.query(Refund).filter(
+            Refund.order_id == order.id,
+            Refund.status == RefundStatus.PENDING
+        ).first()
+        if pending_refund:
+            pending_refund.status = RefundStatus.NOT_REQUIRED
+            pending_refund.updated_at = now
+
+        # Generate fresh 6-digit release code
+        new_otp = otp_service.generate_and_store_otp(db, order.id)
+        db.commit()
+        db.refresh(job)
+        db.refresh(order)
+
+        # Record audit log
+        audit_service.log(
+            db,
+            action="JOB_RETRIED",
+            actor_type="ADMIN",
+            user_id=admin_user.id if admin_user else None,
+            entity_type="PrintJob",
+            entity_id=job.id,
+            meta_data={
+                "order_id": order.id,
+                "admin_email": admin_user.email if admin_user else "admin",
+                "release_code": new_otp,
+            },
+            commit=True,
+        )
+
+        try:
+            from app.services.email_service import email_service
+            email_service.notify_order_status(db, order, OrderStatus.WAITING_FOR_OTP, extra_info={"retry": True})
+        except Exception:
+            pass
+
+        return {
+            "success": True,
+            "message": "Print job retried successfully. Fresh release code issued.",
+            "job_id": job.id,
+            "order_id": order.id,
+            "status": job.status.value,
+            "order_status": order.status.value,
+            "release_code": new_otp,
+        }
 
 admin_service = AdminService()

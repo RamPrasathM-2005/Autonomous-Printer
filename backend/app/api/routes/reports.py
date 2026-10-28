@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -11,10 +11,41 @@ from app.schemas.report import (
     PrintJobDetailResponse,
     PrinterReportItem,
     PrinterSpecificReportResponse,
+    CollegeAnalyticsReportResponse,
+    ScheduledReportTriggerResponse,
 )
 from app.services.report_service import report_service
+from app.services.export_service import export_service
+from app.services.schedule_service import schedule_service
 
 router = APIRouter(prefix="/api/reports", tags=["Department Reports"])
+
+@router.get("/analytics", response_model=CollegeAnalyticsReportResponse)
+def get_analytics_report(
+    department_id: Optional[int] = Query(None, description="Department ID to filter by, or omit for overall college"),
+    printer_id: Optional[str] = Query(None, description="Printer ID filter"),
+    period: Optional[str] = Query(None, description="Period preset: today, yesterday, this_week, this_month, last_month, this_year"),
+    start_date: Optional[str] = Query(None, description="Custom start date (ISO format)"),
+    end_date: Optional[str] = Query(None, description="Custom end date (ISO format)"),
+    status: Optional[str] = Query(None, description="Job status filter (e.g. COMPLETED, FAILED)"),
+    is_color: Optional[bool] = Query(None, description="Color or B&W filter"),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Generate modern management analytics report with KPI cards, monthly/daily trends,
+    department performance breakdown, printer fleet telemetry, and automated remarks.
+    """
+    return report_service.generate_analytics_report(
+        db=db,
+        department_id=department_id,
+        printer_id=printer_id,
+        start_date=start_date,
+        end_date=end_date,
+        job_status=status,
+        is_color=is_color,
+        period_preset=period,
+    )
 
 @router.get("/department", response_model=DepartmentReportResponse)
 def get_department_report(
@@ -199,6 +230,7 @@ def get_print_job_detail(
 @router.get("/export/excel")
 def export_excel_report(
     department_id: Optional[int] = Query(None),
+    period: Optional[str] = Query(None),
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
     user_id: Optional[int] = Query(None),
@@ -212,8 +244,6 @@ def export_excel_report(
     Export comprehensive multi-sheet Excel workbook (.xlsx) with formatting and formulas.
     Accessible only to authenticated administrators.
     """
-    from fastapi import Response
-    from app.services.export_service import export_service
     excel_bytes = export_service.generate_excel_report(
         db=db,
         department_id=department_id,
@@ -223,6 +253,7 @@ def export_excel_report(
         printer_id=printer_id,
         job_status=status,
         is_color=is_color,
+        period_preset=period,
     )
     return Response(
         content=excel_bytes,
@@ -233,6 +264,7 @@ def export_excel_report(
 @router.get("/export/pdf")
 def export_pdf_report(
     department_id: Optional[int] = Query(None),
+    period: Optional[str] = Query(None),
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
     user_id: Optional[int] = Query(None),
@@ -246,8 +278,6 @@ def export_pdf_report(
     Export formatted printable executive PDF report (.pdf).
     Accessible only to authenticated administrators.
     """
-    from fastapi import Response
-    from app.services.export_service import export_service
     pdf_bytes = export_service.generate_pdf_report(
         db=db,
         department_id=department_id,
@@ -257,11 +287,61 @@ def export_pdf_report(
         printer_id=printer_id,
         job_status=status,
         is_color=is_color,
+        period_preset=period,
     )
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={"Content-Disposition": "attachment; filename=achuppori_print_report.pdf"},
     )
+
+@router.get("/export/csv")
+def export_csv_report(
+    department_id: Optional[int] = Query(None),
+    period: Optional[str] = Query(None),
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    user_id: Optional[int] = Query(None),
+    printer_id: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    is_color: Optional[bool] = Query(None),
+    report_type: str = Query("department", description="Type of CSV export: department, printers, or jobs"),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Export delimited data table as CSV (.csv).
+    Accessible only to authenticated administrators.
+    """
+    csv_bytes = export_service.generate_csv_report(
+        db=db,
+        department_id=department_id,
+        start_date=start_date,
+        end_date=end_date,
+        user_id=user_id,
+        printer_id=printer_id,
+        job_status=status,
+        is_color=is_color,
+        period_preset=period,
+        report_type=report_type,
+    )
+    filename = f"achuppori_{report_type}_report.csv"
+    return Response(
+        content=csv_bytes,
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+@router.post("/scheduled/trigger", response_model=ScheduledReportTriggerResponse)
+def trigger_scheduled_reports(
+    period: str = Query("last_month", description="Period to generate reports for: last_month, this_month"),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Manually trigger or simulate automatic monthly report generation and dispatch
+    to Principal, HODs, Accounts, and System Administrator.
+    """
+    return schedule_service.trigger_scheduled_reports(db=db, period_preset=period)
 
 

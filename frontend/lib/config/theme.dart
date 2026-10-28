@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 class AppTheme {
   static const userFont = 'Manrope';
   static const headingFont = 'DM Serif Display';
-  static const userCanvas = Color(0xFFF8F7F2);
+  static const userCanvas = Color(0xFFF3F7FE);
 
   static const userHeading = TextStyle(
     fontFamily: headingFont,

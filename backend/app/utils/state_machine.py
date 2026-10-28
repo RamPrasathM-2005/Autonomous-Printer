@@ -14,8 +14,8 @@ ORDER_STATE_TRANSITIONS: Dict[OrderStatus, Set[OrderStatus]] = {
     OrderStatus.RELEASED: {OrderStatus.PRINTING, OrderStatus.COMPLETED, OrderStatus.FAILED},
     OrderStatus.PRINTING: {OrderStatus.COMPLETED, OrderStatus.FAILED},
     OrderStatus.COMPLETED: set(),
-    OrderStatus.CANCELLED: {OrderStatus.REFUNDED},
-    OrderStatus.FAILED: {OrderStatus.REFUNDED},
+    OrderStatus.CANCELLED: {OrderStatus.REFUNDED, OrderStatus.WAITING_FOR_OTP},
+    OrderStatus.FAILED: {OrderStatus.REFUNDED, OrderStatus.WAITING_FOR_OTP},
     OrderStatus.EXPIRED: {OrderStatus.REFUNDED},
     OrderStatus.REFUNDED: set(),
 }
@@ -26,15 +26,15 @@ JOB_STATE_TRANSITIONS: Dict[PrintJobStatus, Set[PrintJobStatus]] = {
     PrintJobStatus.RELEASED: {PrintJobStatus.PRINTING, PrintJobStatus.COMPLETED, PrintJobStatus.FAILED, PrintJobStatus.FINAL_FAILED},
     PrintJobStatus.PRINTING: {PrintJobStatus.COMPLETED, PrintJobStatus.FAILED, PrintJobStatus.FINAL_FAILED},
     PrintJobStatus.FAILED: {PrintJobStatus.QUEUED, PrintJobStatus.FINAL_FAILED},
-    PrintJobStatus.CANCELLED: set(),
+    PrintJobStatus.CANCELLED: {PrintJobStatus.QUEUED},
     PrintJobStatus.COMPLETED: set(),
-    PrintJobStatus.FINAL_FAILED: set(),
+    PrintJobStatus.FINAL_FAILED: {PrintJobStatus.QUEUED},
 }
 
 # Refund state allowed transitions
 REFUND_STATE_TRANSITIONS: Dict[RefundStatus, Set[RefundStatus]] = {
     RefundStatus.NOT_REQUIRED: {RefundStatus.PENDING},
-    RefundStatus.PENDING: {RefundStatus.PROCESSING, RefundStatus.FAILED},
+    RefundStatus.PENDING: {RefundStatus.PROCESSING, RefundStatus.FAILED, RefundStatus.NOT_REQUIRED},
     RefundStatus.PROCESSING: {RefundStatus.COMPLETED, RefundStatus.FAILED},
     RefundStatus.FAILED: {RefundStatus.PENDING},
     RefundStatus.COMPLETED: set(),

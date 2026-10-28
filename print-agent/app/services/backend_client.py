@@ -44,11 +44,14 @@ class BackendClient:
         url = f"{self.base_url}/agent/heartbeat"
         try:
             from app.services.cups_service import cups_service
+            from datetime import datetime, timezone
             detected = cups_service.get_detected_printers(force=True) if force else cups_service.get_detected_printers()
             payload = {
                 "printerState": printer_state,
                 "paperState": paper_state,
-                "printers": detected
+                "printers": detected,
+                "version": getattr(config, "VERSION", "1.0.0"),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
             }
             resp = self.session.post(url, json=payload, timeout=5)
             if resp.status_code == 200:

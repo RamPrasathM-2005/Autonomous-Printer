@@ -16,26 +16,25 @@ class AppScaffold extends StatelessWidget {
     this.appBar,
     this.body,
     this.bottomNavigationBar,
-    this.minimal = true,
+    this.minimal = false,
   });
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: minimal ? AppTheme.userCanvas : const Color(0xFFF3F7FE),
+    backgroundColor: const Color(0xFFF3F7FE),
     resizeToAvoidBottomInset: true,
     appBar: appBar,
     bottomNavigationBar: bottomNavigationBar,
     body: Stack(
       fit: StackFit.expand,
       children: [
-        if (!minimal)
-          const Positioned.fill(
-            child: IgnorePointer(
-              child: RepaintBoundary(
-                child: CustomPaint(painter: _BlueTilePainter()),
-              ),
+        const Positioned.fill(
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: CustomPaint(painter: _BlueTilePainter()),
             ),
           ),
+        ),
         if (body != null) SafeArea(top: false, bottom: false, child: body!),
       ],
     ),
@@ -47,8 +46,8 @@ class _BlueTilePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final fadeHeight = math.min(420.0, size.height);
-    final rect = Rect.fromLTWH(0, 0, size.width, fadeHeight);
+    final fadeHeight = math.max(size.height, 640.0);
+    final rect = Rect.fromLTWH(0, 0, size.width, size.height);
     canvas.drawRect(
       rect,
       Paint()
@@ -59,20 +58,20 @@ class _BlueTilePainter extends CustomPainter {
         ).createShader(rect),
     );
     const tile = 32.0;
-    for (var row = 0; row * tile < fadeHeight; row++) {
-      final fade = math.pow(1 - row * tile / fadeHeight, 2).toDouble();
+    for (var row = 0; row * tile < size.height; row++) {
+      final fade = math.max(0.25, math.pow(1 - row * tile / fadeHeight, 1.4).toDouble());
       for (var col = 0; col * tile < size.width; col++) {
         final cell = Rect.fromLTWH(col * tile, row * tile, tile, tile);
         if ((col * 7 + row * 11) % 9 < 2) {
           canvas.drawRect(
             cell,
-            Paint()..color = AppTheme.primary.withValues(alpha: 0.035 * fade),
+            Paint()..color = AppTheme.primary.withValues(alpha: 0.045 * fade),
           );
         }
         canvas.drawRect(
           cell,
           Paint()
-            ..color = AppTheme.primary.withValues(alpha: 0.055 * fade)
+            ..color = AppTheme.primary.withValues(alpha: 0.075 * fade)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 0.5,
         );

@@ -154,3 +154,17 @@ def test_journal_failure_after_submission_does_not_report_print_failure(tmp_path
     monkeypatch.setattr("app.services.print_service.backend_client.update_job_status", report)
     assert service._do_execute("job-42", "order-42", "document.pdf", {"cups_printer_name": "HP"})
     assert [call.kwargs["status"] for call in report.call_args_list] == ["PRINTING", "COMPLETED"]
+
+
+def test_resume_printer_queue_calls_pycups_enable():
+    service = CupsService()
+    service.has_pycups = True
+    service.mock_mode = False
+    service.cups = Mock()
+    mock_conn = Mock()
+    service.cups.Connection.return_value = mock_conn
+
+    assert service.resume_printer_queue("Test_USB_Printer") is True
+    mock_conn.enablePrinter.assert_called_once_with("Test_USB_Printer")
+    mock_conn.acceptJobs.assert_called_once_with("Test_USB_Printer")
+

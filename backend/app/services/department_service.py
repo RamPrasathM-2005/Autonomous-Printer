@@ -18,6 +18,7 @@ from app.schemas.department import (
     DepartmentUpdate,
 )
 from app.schemas.admin import RecentPrintJob
+from app.services.audit_service import audit_service
 from app.utils.errors import AppException
 from fastapi import status
 
@@ -117,7 +118,7 @@ class DepartmentService:
                 id=u.id,
                 full_name=u.full_name,
                 email=u.email,
-                phone=u.phone,
+                phone=getattr(u, "phone", None),
                 roll_number=u.roll_number,
                 role=u.role.value if hasattr(u.role, "value") else str(u.role),
                 is_active=u.is_active,
@@ -281,6 +282,14 @@ class DepartmentService:
         db.add(dept)
         db.commit()
         db.refresh(dept)
+        audit_service.log(
+            db,
+            action="DEPARTMENT_CREATED",
+            entity_type="Department",
+            entity_id=str(dept.id),
+            meta_data={"code": dept.code, "name": dept.name},
+            commit=True,
+        )
         return DepartmentListItem(
             id=dept.id,
             code=dept.code,
@@ -329,6 +338,14 @@ class DepartmentService:
 
         db.commit()
         db.refresh(dept)
+        audit_service.log(
+            db,
+            action="DEPARTMENT_UPDATED",
+            entity_type="Department",
+            entity_id=str(dept.id),
+            meta_data={"code": dept.code, "name": dept.name},
+            commit=True,
+        )
         return DepartmentService.get_departments(db, search=dept.code)[0]
 
     @staticmethod
@@ -347,9 +364,18 @@ class DepartmentService:
                 error_code="DEPARTMENT_HAS_PRINTERS",
                 message=f"Cannot delete department with {printers_count} assigned printer(s). Reassign them first."
             )
+        dept_name = dept.name
         db.query(User).filter(User.department_id == dept.id).update({User.department_id: None})
         db.delete(dept)
         db.commit()
-        return {"success": True, "message": f"Department '{dept.name}' deleted successfully."}
+        audit_service.log(
+            db,
+            action="DEPARTMENT_DELETED",
+            entity_type="Department",
+            entity_id=str(department_id),
+            meta_data={"name": dept_name},
+            commit=True,
+        )
+        return {"success": True, "message": f"Department '{dept_name}' deleted successfully."}
 
 department_service = DepartmentService()

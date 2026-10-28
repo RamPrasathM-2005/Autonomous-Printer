@@ -84,6 +84,16 @@ void main() {
               data = [{'id': 1, 'name': 'Engineering', 'code': 'ENG'}];
             case '/api/admin/printers':
               data = [{'id': 'audit-printer', 'display_name': 'Lab Printer'}];
+            case '/api/reports/analytics':
+              data = {
+                'summary': summary,
+                'volume_trend': [{'label': 'Oct 2026', 'pages': 4, 'jobs': 1, 'revenue': 8.0}],
+                'daily_activity': [{'date': '2026-10-23', 'pages': 4, 'jobs': 1}],
+                'department_performance': [{'department_id': 1, 'department_name': 'Engineering', 'jobs': 1, 'pages': 4, 'revenue': 8.0, 'color_pages': 0, 'bw_pages': 4}],
+                'printer_stats': [{'printer_id': 'audit-printer', 'printer_name': 'Lab Printer', 'jobs': 1, 'pages': 4, 'revenue': 8.0, 'utilization_percent': 100.0, 'success_rate': 100.0}],
+                'user_demographics': {'student_users': 1, 'faculty_users': 0, 'total_active_users': 1, 'avg_pages_per_user': 4.0, 'active_users_list': []},
+                'remarks': {'observations': [], 'recommendations': []},
+              };
             case '/api/reports/department':
               data = {'summary': summary, 'user_stats': [], 'printer_stats': []};
             case '/api/reports/jobs':

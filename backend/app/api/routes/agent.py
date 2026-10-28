@@ -36,6 +36,8 @@ def agent_heartbeat(
     server.last_seen = now
     server.printer_state = req.printerState
     server.paper_state = req.paperState
+    if req.version:
+        server.software_version = req.version.strip()
     if server.status not in (PrintServerStatus.DISABLED, PrintServerStatus.MAINTENANCE):
         server.status = PrintServerStatus.ONLINE
 
