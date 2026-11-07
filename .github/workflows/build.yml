@@ -16,6 +16,8 @@ jobs:
       ENVIRONMENT: development
       JWT_SECRET_KEY: ci-only-secret-for-isolated-tests-at-least-32-chars
       MOCK_CUPS: 'true'
+      AGENT_TOKEN: ci-agent-device-token-for-isolated-tests
+      INTERNAL_AGENT_TOKEN: ci-agent-device-token-for-isolated-tests
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
