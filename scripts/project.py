@@ -199,7 +199,7 @@ def serve(hot=False, force=False, with_agent=True, server=False):
 
 def main(server=False):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["setup", "build", "run"])
+    parser.add_argument("command", nargs="?", default="run", choices=["setup", "build", "run"])
     parser.add_argument("--build", action="store_true", help="Force rebuilding the web bundle")
     parser.add_argument("--hot", action="store_true")
     parser.add_argument("--no-agent", action="store_true", help="Do not run local print agent (use when agent runs on external Raspberry Pi)")

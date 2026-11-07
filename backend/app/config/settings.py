@@ -60,7 +60,8 @@ class Settings(BaseSettings):
     HEARTBEAT_TIMEOUT_SECONDS: int = 120
 
     # Initial Admin & Seed Credentials (loaded from .env)
-    ADMIN_EMAIL: str = "admin@example.com"
+    ALLOWED_STUDENT_EMAIL_DOMAINS: Union[List[str], str] = ["nec.edu.in"]
+    ADMIN_EMAIL: str = "achupporihelpdesk@gmail.com"
     ADMIN_PASSWORD: str = ""
     ADMIN_NAME: str = "Platform Administrator"
     INTERNAL_AGENT_TOKEN: str = ""
@@ -86,6 +87,19 @@ class Settings(BaseSettings):
                     self.ALLOWED_ORIGINS = [s.strip() for s in self.ALLOWED_ORIGINS.split(",") if s.strip()]
             except Exception:
                 self.ALLOWED_ORIGINS = [s.strip() for s in self.ALLOWED_ORIGINS.split(",") if s.strip()]
+
+        # Normalize ALLOWED_STUDENT_EMAIL_DOMAINS
+        if isinstance(self.ALLOWED_STUDENT_EMAIL_DOMAINS, str):
+            try:
+                parsed = json.loads(self.ALLOWED_STUDENT_EMAIL_DOMAINS)
+                if isinstance(parsed, list):
+                    self.ALLOWED_STUDENT_EMAIL_DOMAINS = [d.strip().lower().lstrip("@") for d in parsed if d.strip()]
+                else:
+                    self.ALLOWED_STUDENT_EMAIL_DOMAINS = [s.strip().lower().lstrip("@") for s in self.ALLOWED_STUDENT_EMAIL_DOMAINS.split(",") if s.strip()]
+            except Exception:
+                self.ALLOWED_STUDENT_EMAIL_DOMAINS = [s.strip().lower().lstrip("@") for s in self.ALLOWED_STUDENT_EMAIL_DOMAINS.split(",") if s.strip()]
+        elif isinstance(self.ALLOWED_STUDENT_EMAIL_DOMAINS, list):
+            self.ALLOWED_STUDENT_EMAIL_DOMAINS = [d.strip().lower().lstrip("@") for d in self.ALLOWED_STUDENT_EMAIL_DOMAINS if d.strip()]
 
         is_prod = self.ENVIRONMENT.lower() in ("production", "prod")
         if self.EMAIL_PROVIDER not in {"smtp", "mock"}:

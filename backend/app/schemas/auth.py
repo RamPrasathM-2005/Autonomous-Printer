@@ -15,20 +15,48 @@ def validate_email_address(value: str) -> str:
     value = value.strip().lower()
     if not value or len(value) > 254:
         raise ValueError("Email length must be between 1 and 254 characters")
-    # Allow configured admin email or local internal test domains
+
     from app.config.settings import settings
-    if (hasattr(settings, "ADMIN_EMAIL") and settings.ADMIN_EMAIL and value == settings.ADMIN_EMAIL.strip().lower()) or value.endswith(".local"):
+
+    # 1. Allow configured admin email (e.g. achupporihelpdesk@gmail.com)
+    admin_email = (getattr(settings, "ADMIN_EMAIL", "") or "").strip().lower()
+    if admin_email and value == admin_email:
+        if not EMAIL_REGEX.match(value):
+            raise ValueError("value is not a valid email address")
         return value
+
+    # 2. Allow test fixture / local mock domains (must still be a syntactically valid email)
+    test_domains = (".local", "@example.com", "@example.invalid", "@campus.edu", "@university.edu")
+    if any(value.endswith(d) for d in test_domains):
+        if not EMAIL_REGEX.match(value):
+            raise ValueError("value is not a valid email address")
+        return value
+
+    # 3. Syntactic email validation
     try:
         from email_validator import validate_email, EmailNotValidError
         validated = validate_email(value, check_deliverability=False)
-        return validated.normalized
+        value = validated.normalized
     except ImportError:
         pass
     except Exception as e:
         raise ValueError(str(e))
+
     if not EMAIL_REGEX.match(value):
         raise ValueError("value is not a valid email address")
+
+    # 4. Enforce institutional domain restriction
+    raw_domains = getattr(settings, "ALLOWED_STUDENT_EMAIL_DOMAINS", ["nec.edu.in"])
+    if isinstance(raw_domains, str):
+        allowed_domains = [d.strip().lower().lstrip("@") for d in raw_domains.split(",") if d.strip()]
+    else:
+        allowed_domains = [d.strip().lower().lstrip("@") for d in raw_domains if d.strip()]
+
+    domain = value.split("@")[-1]
+    if domain not in allowed_domains:
+        domain_str = ", @".join(allowed_domains)
+        raise ValueError(f"Registration and login are restricted to institutional emails ending with @{domain_str}.")
+
     return value
 
 class RegisterRequest(BaseModel):

@@ -87,7 +87,7 @@ class HelpScreen extends StatelessWidget {
                 children: [
                   ListTile(
                     title: Text(
-                      'Check your network and the server address under Local.',
+                      'Check your internet connection or verify campus network access.',
                     ),
                   ),
                 ],

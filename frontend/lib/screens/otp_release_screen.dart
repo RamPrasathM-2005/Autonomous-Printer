@@ -777,7 +777,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                         ),
                         const SizedBox(height: 4),
                         const Text(
-                          'Printers configured by the administrator in the Admin Panel will appear here dynamically.',
+                          'Printers assigned to this station will appear here dynamically.',
                           style: TextStyle(
                             fontSize: 11,
                             color: AppTheme.textMuted,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../config/api_config.dart';
 import '../config/theme.dart';
 import '../models/user_profile.dart';
 import '../services/customer_auth_service.dart';
@@ -124,6 +125,13 @@ class _AuthDialogState extends State<AuthDialog> {
       });
       return;
     }
+    if (!ApiConfig.isAllowedEmail(email)) {
+      setState(() {
+        _error = 'Only institutional email addresses ending with @${ApiConfig.allowedStudentDomain} are allowed';
+        _info = null;
+      });
+      return;
+    }
 
     setState(() {
       _isBusy = true;
@@ -169,6 +177,10 @@ class _AuthDialogState extends State<AuthDialog> {
     );
     if (email.length > 254 || !emailRegex.hasMatch(email)) {
       setState(() => _error = 'Enter a valid email address');
+      return;
+    }
+    if (!ApiConfig.isAllowedEmail(email)) {
+      setState(() => _error = 'Only institutional email addresses ending with @${ApiConfig.allowedStudentDomain} are allowed');
       return;
     }
     if (!RegExp(r'^\d{6}$').hasMatch(otp)) {
@@ -634,7 +646,7 @@ class _AuthDialogState extends State<AuthDialog> {
                           autocorrect: false,
                           enableSuggestions: false,
                           decoration: _googleStyleInputDecoration(
-                            label: 'Email address',
+                            label: 'Institutional Email (@nec.edu.in)',
                             prefixIcon: const Icon(
                               Icons.email_outlined,
                               size: 20,
@@ -736,28 +748,7 @@ class _AuthDialogState extends State<AuthDialog> {
                                   ),
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        Center(
-                          child: TextButton.icon(
-                            onPressed: () {
-                              Navigator.of(context).pop();
-                              Navigator.of(context).pushNamed('/admin/login');
-                            },
-                            icon: const Icon(
-                              Icons.admin_panel_settings_outlined,
-                              size: 16,
-                              color: AppTheme.textSecondary,
-                            ),
-                            label: const Text(
-                              'Administrator Portal',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.textSecondary,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ),
+
                       ],
                     ),
                   ),

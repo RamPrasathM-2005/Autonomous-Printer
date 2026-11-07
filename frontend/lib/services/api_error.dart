@@ -35,6 +35,8 @@ class ApiError implements Exception {
     'INCONSISTENT_LAYOUT' =>
       'Use the same paper size, orientation and sides for all files.',
     'UNSUPPORTED_OPTIONS' => 'These options are unavailable at this station.',
+    'INVALID_EMAIL_DOMAIN' =>
+      'Only institutional email addresses ending with @nec.edu.in are allowed.',
     'VALIDATION_ERROR' => 'Check your entries and try again.',
     'INVALID_OTP' ||
     'RELEASE_FAILED' => 'Code invalid, expired or already used.',
@@ -84,6 +86,9 @@ String userError(
       errStr.contains('failed host lookup') ||
       errStr.contains('network is unreachable')) {
     return 'Server unreachable. Check your Wi-Fi/cellular connection and server address.';
+  }
+  if (errStr.contains('nec.edu.in') || errStr.contains('institutional email')) {
+    return 'Only institutional email addresses ending with @nec.edu.in are allowed.';
   }
   return fallback;
 }

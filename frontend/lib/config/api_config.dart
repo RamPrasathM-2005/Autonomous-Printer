@@ -22,10 +22,17 @@ class ApiConfig {
       return normalizeBackendUrl(origin);
     }
     if (kBackendUrl.isNotEmpty) return normalizeBackendUrl(kBackendUrl);
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:8000';
-    }
-    return 'http://127.0.0.1:8000';
+    return 'https://nec.edu.in/achuppori';
+  }
+
+  static const String allowedStudentDomain = 'nec.edu.in';
+  static const String adminHelpdeskEmail = 'achupporihelpdesk@gmail.com';
+
+  static bool isAllowedEmail(String email) {
+    final clean = email.trim().toLowerCase();
+    if (clean.isEmpty) return false;
+    if (clean == adminHelpdeskEmail) return true;
+    return clean.endsWith('@$allowedStudentDomain');
   }
 
   static String backendUrl = defaultBackendUrl;

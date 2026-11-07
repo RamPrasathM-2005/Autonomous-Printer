@@ -321,9 +321,33 @@ class _UserProfileModalState extends State<_UserProfileModal> {
                           Expanded(
                             child: FilledButton.icon(
                               onPressed: () async {
-                                final nav = Navigator.of(context);
-                                await _auth.logout();
-                                nav.pop();
+                                final confirm = await showDialog<bool>(
+                                  context: context,
+                                  builder: (ctx) => AlertDialog(
+                                    title: const Text('Sign out'),
+                                    content: const Text(
+                                      'Are you sure you want to sign out from Achuppori?',
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.of(ctx).pop(false),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      FilledButton(
+                                        onPressed: () => Navigator.of(ctx).pop(true),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: AppTheme.danger,
+                                        ),
+                                        child: const Text('Sign out'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (confirm == true && context.mounted) {
+                                  final nav = Navigator.of(context);
+                                  await _auth.logout();
+                                  nav.pop();
+                                }
                               },
                               icon: const Icon(Icons.logout_rounded, size: 16),
                               label: const Text('Sign out'),

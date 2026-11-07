@@ -60,7 +60,7 @@ String? _validateFileBytes(String filename, List<int> bytes) {
   const allowed = ['pdf', 'jpg', 'jpeg', 'png'];
   if (!allowed.contains(ext)) {
     if (_kDangerousExtensions.contains(ext)) {
-      return '"$filename" is not allowed — potentially dangerous file type.';
+      return '"$filename" is not allowed: potentially dangerous file type.';
     }
     return '"$filename" must be a PDF, JPG, or PNG file.';
   }
@@ -139,6 +139,7 @@ class _UploadScreenState extends State<UploadScreen>
 
   final List<SelectedDocItem> _selectedFiles = [];
   bool _isUploading = false;
+  bool _showAppBanner = true;
   bool _isDragging = false;
   String _uploadStatusText = '';
   String? _uploadError;
@@ -294,7 +295,7 @@ class _UploadScreenState extends State<UploadScreen>
 
   void _processRawFile({required String name, required Uint8List rawBytes}) {
     if (rawBytes.isEmpty) {
-      setState(() => _uploadError = 'Cannot read "$name" — please try again.');
+      setState(() => _uploadError = 'Cannot read "$name": please try again.');
       return;
     }
 
@@ -332,7 +333,7 @@ class _UploadScreenState extends State<UploadScreen>
                 allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
               ));
 
-      // User cancelled the picker — nothing to do.
+      // User cancelled the picker: nothing to do.
       if (!mounted || files.isEmpty) return;
 
       for (final file in files) {
@@ -437,6 +438,55 @@ class _UploadScreenState extends State<UploadScreen>
     }
   }
 
+  Widget _buildAppBanner() {
+    return Container(
+      width: double.infinity,
+      color: const Color(0xFF1E293B),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          const Icon(Icons.phone_android_rounded, color: Colors.white, size: 20),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              'Achuppori Mobile App: Fast QR Printing',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () async {
+              final uri = Uri.parse('https://nec.edu.in/achuppori');
+              await launchUrl(uri, mode: LaunchMode.externalApplication);
+            },
+            style: TextButton.styleFrom(
+              backgroundColor: AppTheme.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text(
+              'Open App',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(width: 6),
+          IconButton(
+            onPressed: () => setState(() => _showAppBanner = false),
+            icon: const Icon(Icons.close, color: Colors.white70, size: 16),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
+            splashRadius: 16,
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AppScaffold(
@@ -448,6 +498,7 @@ class _UploadScreenState extends State<UploadScreen>
         progress: _uploadProgress,
         child: Column(
           children: [
+            if (kIsWeb && _showAppBanner) _buildAppBanner(),
             // Station status bar
             _buildStatusBar(),
             // Scrollable body
