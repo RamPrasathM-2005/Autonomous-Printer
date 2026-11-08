@@ -342,6 +342,8 @@ def trigger_scheduled_reports(
     Manually trigger or simulate automatic monthly report generation and dispatch
     to Principal, HODs, Accounts, and System Administrator.
     """
+    from app.utils.rate_limit import auth_limiter
+    auth_limiter.check(f"report-email:{admin.id}", limit=1, window=60)
     return schedule_service.trigger_scheduled_reports(db=db, period_preset=period)
 
 

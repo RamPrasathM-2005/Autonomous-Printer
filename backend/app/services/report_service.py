@@ -89,8 +89,8 @@ class ReportService:
                 if parsed_start.tzinfo is not None:
                     parsed_start = parsed_start.astimezone(timezone.utc).replace(tzinfo=None)
                 query = query.filter(PrintJob.created_at >= parsed_start)
-            except Exception:
-                pass
+            except ValueError:
+                raise AppException(422, "INVALID_REPORT_DATE", "Use an ISO date or timestamp.")
 
         if end_date:
             try:
@@ -98,8 +98,8 @@ class ReportService:
                 if parsed_end.tzinfo is not None:
                     parsed_end = parsed_end.astimezone(timezone.utc).replace(tzinfo=None)
                 query = query.filter(PrintJob.created_at <= parsed_end)
-            except Exception:
-                pass
+            except ValueError:
+                raise AppException(422, "INVALID_REPORT_DATE", "Use an ISO date or timestamp.")
 
         # User filter
         if user_id is not None:
@@ -426,8 +426,8 @@ class ReportService:
                 if parsed_start.tzinfo is not None:
                     parsed_start = parsed_start.astimezone(timezone.utc).replace(tzinfo=None)
                 query = query.filter(PrintJob.created_at >= parsed_start)
-            except Exception:
-                pass
+            except ValueError:
+                raise AppException(422, "INVALID_REPORT_DATE", "Use an ISO date or timestamp.")
 
         if end_date:
             try:
@@ -435,8 +435,8 @@ class ReportService:
                 if parsed_end.tzinfo is not None:
                     parsed_end = parsed_end.astimezone(timezone.utc).replace(tzinfo=None)
                 query = query.filter(PrintJob.created_at <= parsed_end)
-            except Exception:
-                pass
+            except ValueError:
+                raise AppException(422, "INVALID_REPORT_DATE", "Use an ISO date or timestamp.")
 
         if user_id is not None:
             query = query.filter(Order.user_id == user_id)
@@ -567,8 +567,8 @@ class ReportService:
                 if parsed_start.tzinfo is not None:
                     parsed_start = parsed_start.astimezone(timezone.utc).replace(tzinfo=None)
                 query = query.filter(PrintJob.created_at >= parsed_start)
-            except Exception:
-                pass
+            except ValueError:
+                raise AppException(422, "INVALID_REPORT_DATE", "Use an ISO date or timestamp.")
 
         if end_date:
             try:
@@ -576,8 +576,8 @@ class ReportService:
                 if parsed_end.tzinfo is not None:
                     parsed_end = parsed_end.astimezone(timezone.utc).replace(tzinfo=None)
                 query = query.filter(PrintJob.created_at <= parsed_end)
-            except Exception:
-                pass
+            except ValueError:
+                raise AppException(422, "INVALID_REPORT_DATE", "Use an ISO date or timestamp.")
 
         if job_status and job_status.strip():
             st_clean = job_status.strip().upper()
@@ -796,8 +796,8 @@ class ReportService:
                 if parsed_start.tzinfo is not None:
                     parsed_start = parsed_start.astimezone(timezone.utc).replace(tzinfo=None)
                 query = query.filter(PrintJob.created_at >= parsed_start)
-            except Exception:
-                pass
+            except ValueError:
+                raise AppException(422, "INVALID_REPORT_DATE", "Use an ISO date or timestamp.")
 
         if end_date:
             try:
@@ -805,8 +805,8 @@ class ReportService:
                 if parsed_end.tzinfo is not None:
                     parsed_end = parsed_end.astimezone(timezone.utc).replace(tzinfo=None)
                 query = query.filter(PrintJob.created_at <= parsed_end)
-            except Exception:
-                pass
+            except ValueError:
+                raise AppException(422, "INVALID_REPORT_DATE", "Use an ISO date or timestamp.")
 
         if job_status and job_status.strip():
             st_clean = job_status.strip().upper()
@@ -994,15 +994,15 @@ class ReportService:
                     parsed_start = datetime.fromisoformat(start_date.replace("Z", "+00:00"))
                     if parsed_start.tzinfo is not None:
                         parsed_start = parsed_start.astimezone(timezone.utc).replace(tzinfo=None)
-                except Exception:
-                    pass
+                except ValueError:
+                    raise AppException(422, "INVALID_REPORT_DATE", "Use an ISO date or timestamp.")
             if end_date:
                 try:
                     parsed_end = datetime.fromisoformat(end_date.replace("Z", "+00:00"))
                     if parsed_end.tzinfo is not None:
                         parsed_end = parsed_end.astimezone(timezone.utc).replace(tzinfo=None)
-                except Exception:
-                    pass
+                except ValueError:
+                    raise AppException(422, "INVALID_REPORT_DATE", "Use an ISO date or timestamp.")
             if parsed_start and parsed_end:
                 period_label = f"{parsed_start.strftime('%b %d, %Y')} to {parsed_end.strftime('%b %d, %Y')}"
             elif parsed_start:
@@ -1517,7 +1517,7 @@ class ReportService:
 
         decided_jobs = successful_jobs + failed_jobs
         success_rate = round(successful_jobs / decided_jobs * 100, 1) if decided_jobs > 0 else (100.0 if total_jobs > 0 else 0.0)
-        rev_obs = f"Total revenue of Rs {total_amount:.2f} collected digitally via UPI with a {success_rate}% job success rate across {total_jobs} submissions."
+        rev_obs = f"Total recorded order value of Rs {total_amount:.2f} with a {success_rate}% job success rate across {total_jobs} submissions."
 
         top_dept_obs = "Printing operations distributed evenly across all academic departments."
         if department_performance:

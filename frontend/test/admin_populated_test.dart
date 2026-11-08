@@ -70,11 +70,26 @@ void main() {
             await tester.pumpAndSettle();
             expect(requests.any((u) => u.path == '/achuppori/api/reports/department' && u.queryParameters['department_id'] == '1'), isTrue);
             expect(requests.any((u) => u.path == '/achuppori/api/reports/jobs' && u.queryParameters['department_id'] == '1'), isTrue);
+            if (width == 1440.0) {
+              await tester.ensureVisible(find.text('Email reports'));
+              await tester.tap(find.text('Email reports'));
+              await tester.pumpAndSettle();
+              await tester.tap(find.text('Send'));
+              await tester.pumpAndSettle();
+              expect(find.text('0 reports sent. Some deliveries failed.'), findsOneWidget);
+              expect(find.textContaining('Not configured'), findsWidgets);
+              expect(tester.takeException(), isNull);
+              await tester.tap(find.text('Close'));
+              await tester.pumpAndSettle();
+            }
           }
         }, () => MockClient((request) async {
           requests.add(request.url);
           dynamic data;
           switch (request.url.path.replaceFirst('/achuppori', '')) {
+            case '/api/reports/scheduled/trigger':
+              data = {'success': false, 'dispatched_count': 0,
+                'recipients': [{'role': 'PRINCIPAL', 'email': '', 'status': 'FAILED'}]};
             case '/api/admin/dashboard':
               data = {...summary, 'total_departments': 1, 'total_users': 1,
                 'total_printers': 1, 'total_print_jobs': 1, 'total_pages_printed': 4,

@@ -41,18 +41,23 @@ class RefundService:
 
     @staticmethod
     def process_refund(db: Session, order_id: str, reason: str = "Print failed") -> Refund:
-        # Check if refund already exists
-        existing = db.query(Refund).filter(Refund.order_id == order_id).first()
-        if existing and existing.status in (RefundStatus.COMPLETED, RefundStatus.PROCESSING):
-            return existing
-
-        order = db.query(Order).filter(Order.id == order_id).with_for_update().first()
+        # Callers can mark a job/order failed in this same transaction with
+        # autoflush disabled. Persist those changes before refreshing locks.
+        db.flush()
+        order = db.query(Order).filter(Order.id == order_id).with_for_update().populate_existing().first()
         if not order:
             raise AppException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 error_code="NOT_FOUND",
                 message="Order not found for refund."
             )
+
+        # Serialize against admin retry before checking refund/payment state.
+        existing = db.query(Refund).filter(Refund.order_id == order_id).with_for_update().populate_existing().first()
+        if existing and existing.status in (RefundStatus.COMPLETED, RefundStatus.PROCESSING):
+            return existing
+        if order.status not in (OrderStatus.FAILED, OrderStatus.CANCELLED, OrderStatus.EXPIRED):
+            raise AppException(409, "REFUND_NOT_ELIGIBLE", "This order is not eligible for a refund.")
 
         payment = db.query(Payment).filter(Payment.order_id == order_id).first()
         if not payment or payment.status != PaymentStatus.CAPTURED:
@@ -77,6 +82,12 @@ class RefundService:
             db.flush()
         else:
             refund = existing
+            if refund.status == RefundStatus.NOT_REQUIRED:
+                # An approved retry cancelled an unsubmitted refund. A later
+                # confirmed print failure can create a fresh refund attempt.
+                validate_refund_transition(refund.status, RefundStatus.PENDING)
+                refund.status = RefundStatus.PENDING
+                refund.reason = reason
 
         # Process with Razorpay if payment_id exists
         if refund.status == RefundStatus.FAILED:

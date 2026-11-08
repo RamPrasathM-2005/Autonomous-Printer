@@ -18,6 +18,12 @@ from app.utils.state_machine import validate_job_transition, validate_order_tran
 class JobService:
     @staticmethod
     def claim_job(db: Session, server_id: str, job_id: str) -> bool:
+        candidate = db.query(PrintJob).filter(PrintJob.id == job_id, PrintJob.server_id == server_id).first()
+        if not candidate:
+            return False
+        order = db.query(Order).filter(Order.id == candidate.order_id).with_for_update().populate_existing().first()
+        if not order:
+            return False
         # A conditional UPDATE arbitrates duplicate pollers, kiosk threads, and
         # restarted agents before any irreversible CUPS submission.
         result = db.execute(sql_update(PrintJob).where(
@@ -72,10 +78,16 @@ class JobService:
         job_id: str,
         update: AgentJobStatusUpdate
     ) -> PrintJob:
-        job = db.query(PrintJob).filter(
+        candidate = db.query(PrintJob).filter(
             PrintJob.id == job_id,
             PrintJob.server_id == server_id
-        ).with_for_update().first()
+        ).first()
+
+        if candidate:
+            db.query(Order).filter(Order.id == candidate.order_id).with_for_update().populate_existing().first()
+        job = db.query(PrintJob).filter(
+            PrintJob.id == job_id, PrintJob.server_id == server_id
+        ).with_for_update().populate_existing().first()
 
         if not job:
             raise AppException(

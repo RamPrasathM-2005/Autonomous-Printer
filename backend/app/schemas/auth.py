@@ -27,7 +27,7 @@ def validate_email_address(value: str) -> str:
 
     # 2. Allow test fixture / local mock domains (must still be a syntactically valid email)
     test_domains = (".local", "@example.com", "@example.invalid", "@campus.edu", "@university.edu")
-    if any(value.endswith(d) for d in test_domains):
+    if settings.ENVIRONMENT.lower() not in ("production", "prod") and any(value.endswith(d) for d in test_domains):
         if not EMAIL_REGEX.match(value):
             raise ValueError("value is not a valid email address")
         return value

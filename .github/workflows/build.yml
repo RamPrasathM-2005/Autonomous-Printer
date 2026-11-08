@@ -35,6 +35,7 @@ jobs:
         working-directory: backend
       - run: python -m pytest tests -q
         working-directory: print-agent
+      - run: python -m pytest scripts/tests -q
       - run: flutter pub get --enforce-lockfile
         working-directory: frontend
       - run: flutter analyze --no-pub

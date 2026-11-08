@@ -25,7 +25,7 @@ Department Print Agent (Raspberry Pi Node)
   - Hardware Print Engine
 ```
 
-The edge print agents communicate strictly outbound over HTTPS using hardware-bound SHA-256 tokens. The central server never requires inbound firewall openings to student labs or department subnets.
+The edge print agents communicate strictly outbound over HTTPS using per-station device tokens validated against SHA-256 hashes. The central server never requires inbound firewall openings to student labs or department subnets.
 
 ---
 
@@ -36,7 +36,7 @@ The edge print agents communicate strictly outbound over HTTPS using hardware-bo
 | **Frontend Web & Mobile** | Flutter / Dart | Responsive customer web app, Android APK, and administrative management dashboard. |
 | **Backend API** | FastAPI / Python 3.12+ | Document processing, OTP verification, Razorpay integration, role-based access control, and job routing. |
 | **Async Worker** | Python | Background email notification dispatch, order expiration, and automated refund processing. |
-| **Print Agent** | Python / CUPS / FastAPI | Edge daemon running on Raspberry Pi nodes managing local printer queues and touchscreen PIN release. |
+| **Print Agent** | Python / CUPS / Flask | Edge daemon running on Raspberry Pi nodes managing local printer queues and touchscreen PIN release. |
 
 ---
 
@@ -67,22 +67,20 @@ python scripts/package_deployment.py --release release-YYYYMMDD-v1 --url https:/
 
 This compiles Flutter web assets with the correct `/achuppori/` base href, packages backend sources and Docker configurations, excludes local development artifacts and secrets, and produces an integrity checksum (`.sha256`).
 
-### 2. Server Deployment
-Transferred archives are deployed on the Ubuntu server using the Docker management wrapper:
+### 2. Update an existing college server
+
+Follow [the existing-server upgrade guide](docs/UPGRADE_EXISTING_SERVER.md). It includes transfer/checksum commands, image loading, isolated candidate testing, backup setup, cutover and rollback. The new release uses the existing Apache route and backend port 8010.
+
+After installing the new release in its own directory and loading its versioned image, the maintenance-window cutover is:
 
 ```bash
-# Verify checksum and unpack
-sha256sum -c achuppori-release-YYYYMMDD-v1.zip.sha256
-unzip achuppori-release-YYYYMMDD-v1.zip -d ~/achuppori-release-YYYYMMDD-v1
-
-# Install and activate release
-cd ~/achuppori-release-YYYYMMDD-v1
-sudo bash deploy/docker/achuppori install-release ~/achuppori-release-YYYYMMDD-v1
-sudo bash deploy/docker/achuppori build
-sudo bash deploy/docker/achuppori exec -T api python -m app.db.migrate
-sudo bash deploy/docker/achuppori up -d
-sudo bash deploy/docker/achuppori switch-frontend release-YYYYMMDD-v1
+cd /opt/achuppori/releases/release-20261108
+sudo bash deploy/docker/upgrade.sh /opt/achuppori/releases/release-001
 ```
+
+Use the actual previous release directory. Keep `/etc/achuppori/backend.env`, the existing MySQL database, `/var/lib/achuppori/storage`, and device credentials. The script requires the checks and backup tools described in the guide. First installations use [the Docker/Apache setup guide](docs/DOCKER_APACHE_DEPLOYMENT.md).
+
+The wrapper forwards normal Compose commands and adds `backup`/`restore`. It does not implement `install-release` or `switch-frontend`; those previously documented commands were invalid.
 
 ---
 
@@ -90,7 +88,7 @@ sudo bash deploy/docker/achuppori switch-frontend release-YYYYMMDD-v1
 
 ### Prerequisites
 - Python 3.12+
-- Flutter SDK (3.19+)
+- Flutter SDK 3.47.5 / Dart 3.13.4 or a compatible SDK satisfying frontend/pubspec.yaml
 - MySQL Server (Local or Docker container)
 
 ### 1. Backend Configuration

@@ -1,6 +1,7 @@
 import os
 import logging
 import smtplib
+import ssl
 from datetime import datetime, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -28,16 +29,13 @@ class ScheduleService:
         attachment_bytes: bytes,
         attachment_filename: str,
     ) -> bool:
-        if (
-            not to_email
-            or "PYTEST_CURRENT_TEST" in os.environ
-            or settings.EMAIL_PROVIDER == "mock"
-            or not settings.SMTP_HOST
-            or not settings.SMTP_USER
-            or not settings.SMTP_PASSWORD
-        ):
-            logger.info(f"[Scheduled Reports] Simulated report dispatch to {to_email} with attachment {attachment_filename}")
+        if not to_email:
+            return False
+        if settings.EMAIL_PROVIDER == "mock" and settings.ENVIRONMENT not in ("production", "prod"):
             return True
+        if not settings.SMTP_HOST or not settings.SMTP_USER or not settings.SMTP_PASSWORD:
+            logger.warning("Scheduled report delivery is not configured")
+            return False
 
         try:
             msg = MIMEMultipart()
@@ -52,7 +50,7 @@ class ScheduleService:
             msg.attach(part)
 
             server = smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15)
-            server.starttls()
+            server.starttls(context=ssl.create_default_context())
             server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
             server.sendmail(settings.SMTP_FROM_EMAIL or settings.SMTP_USER, [to_email], msg.as_string())
             server.quit()
@@ -62,8 +60,8 @@ class ScheduleService:
             logger.warning(f"[Scheduled Reports] Failed to send email to {to_email}: {e}")
             return False
 
-    @staticmethod
     def trigger_scheduled_reports(
+        self,
         db: Session,
         period_preset: str = "last_month",
     ) -> ScheduledReportTriggerResponse:
@@ -78,8 +76,8 @@ class ScheduleService:
             department_id=None,
             period_preset=period_preset,
         )
-        principal_email = "principal@nec.edu.in"
-        ScheduleService._send_email_with_attachment(
+        principal_email = settings.REPORT_PRINCIPAL_EMAIL
+        sent = self._send_email_with_attachment(
             to_email=principal_email,
             subject="Achuppori - Monthly Institutional Printing Audit Report",
             body_text="Dear Principal,\n\nPlease find attached the comprehensive institutional printing and resource utilization audit report for the preceding academic reporting period.\n\nAchuppori Autonomous Cloud Print",
@@ -90,7 +88,7 @@ class ScheduleService:
             "role": "PRINCIPAL",
             "email": principal_email,
             "report_type": "Overall Institutional Report (PDF)",
-            "status": "DISPATCHED",
+            "status": "DISPATCHED" if sent else "FAILED",
         })
 
         # 2. Heads of Departments (HODs): Department-specific Reports (PDF)
@@ -100,8 +98,8 @@ class ScheduleService:
                 department_id=dept.id,
                 period_preset=period_preset,
             )
-            hod_email = f"hod.{dept.code.lower()}@nec.edu.in"
-            ScheduleService._send_email_with_attachment(
+            hod_email = settings.REPORT_DEPARTMENT_EMAILS.get(dept.code, "")
+            sent = self._send_email_with_attachment(
                 to_email=hod_email,
                 subject=f"Achuppori - {dept.name} Monthly Department Printing Report",
                 body_text=f"Dear Head of Department,\n\nPlease find attached the monthly departmental printing report and printer utilization summary for {dept.name}.\n\nAchuppori Autonomous Cloud Print",
@@ -113,7 +111,7 @@ class ScheduleService:
                 "department": dept.name,
                 "email": hod_email,
                 "report_type": "Department Printing Report (PDF)",
-                "status": "DISPATCHED",
+                "status": "DISPATCHED" if sent else "FAILED",
             })
 
         # 3. Accounts Office: Revenue Summary (Excel + PDF)
@@ -122,8 +120,8 @@ class ScheduleService:
             department_id=None,
             period_preset=period_preset,
         )
-        accounts_email = "accounts@nec.edu.in"
-        ScheduleService._send_email_with_attachment(
+        accounts_email = settings.REPORT_ACCOUNTS_EMAIL
+        sent = self._send_email_with_attachment(
             to_email=accounts_email,
             subject="Achuppori - Monthly Accounts & Revenue Reconciliation Report",
             body_text="Dear Accounts Officer,\n\nPlease find attached the complete digital revenue reconciliation workbook and printing fee audit for the past month.\n\nAchuppori Autonomous Cloud Print",
@@ -134,12 +132,12 @@ class ScheduleService:
             "role": "ACCOUNTS",
             "email": accounts_email,
             "report_type": "Financial Reconciliation Workbook (Excel)",
-            "status": "DISPATCHED",
+            "status": "DISPATCHED" if sent else "FAILED",
         })
 
         # 4. System Administrator: Printer Hardware Utilization & Health
-        sysadmin_email = "achupporihelpdesk@gmail.com"
-        ScheduleService._send_email_with_attachment(
+        sysadmin_email = settings.REPORT_SYSADMIN_EMAIL
+        sent = self._send_email_with_attachment(
             to_email=sysadmin_email,
             subject="Achuppori - Printer Fleet Hardware Health & Telemetry Audit",
             body_text="Dear System Administrator,\n\nPlease find attached the monthly hardware utilization, error metrics, and kiosk printer status report.\n\nAchuppori Autonomous Cloud Print",
@@ -150,12 +148,12 @@ class ScheduleService:
             "role": "SYSADMIN",
             "email": sysadmin_email,
             "report_type": "Fleet Utilization & Diagnostic Report (PDF)",
-            "status": "DISPATCHED",
+            "status": "DISPATCHED" if sent else "FAILED",
         })
 
         return ScheduledReportTriggerResponse(
-            success=True,
-            dispatched_count=len(dispatched_recipients),
+            success=bool(dispatched_recipients) and all(r["status"] == "DISPATCHED" for r in dispatched_recipients),
+            dispatched_count=sum(r["status"] == "DISPATCHED" for r in dispatched_recipients),
             recipients=dispatched_recipients,
             generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
         )

@@ -296,6 +296,10 @@ def update_admin_settings(
     from app.services.settings_service import save_platform_settings
     result = admin_service.update_settings(data, admin.email)
     save_platform_settings(db, data)
+    from app.services.audit_service import audit_service
+    audit_service.log(db, action="SETTINGS_UPDATED", user_id=admin.id,
+                      entity_type="Settings", entity_id="system",
+                      meta_data=data.model_dump(exclude_unset=True), commit=True)
     return result
  
 # ----------------- DATABASE & PRODUCTION DATA -----------------

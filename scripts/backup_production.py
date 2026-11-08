@@ -74,6 +74,7 @@ def dump_mysql_cli(parsed_url, output_gz: Path) -> bool:
         f"--user={user}",
         "--single-transaction",
         "--quick",
+        "--no-tablespaces",
         "--routines",
         "--triggers",
         db_name,
@@ -100,80 +101,10 @@ def dump_mysql_cli(parsed_url, output_gz: Path) -> bool:
         return False
 
 
-def dump_mysql_python(parsed_url, output_gz: Path) -> bool:
-    """Python fallback to dump MySQL database schemas and rows if mysqldump CLI is missing."""
-    try:
-        import pymysql
-    except ImportError:
-        sys.stderr.write("pymysql is required for python-based MySQL dump.\n")
-        return False
-
-    host = parsed_url.hostname or "127.0.0.1"
-    port = parsed_url.port or 3306
-    user = unquote(parsed_url.username or "root")
-    password = unquote(parsed_url.password or "")
-    db_name = parsed_url.path.lstrip("/").split("?")[0]
-
-    conn = pymysql.connect(
-        host=host,
-        port=port,
-        user=user,
-        password=password,
-        database=db_name,
-        charset="utf8mb4",
-        cursorclass=pymysql.cursors.SSCursor,
-    )
-
-    try:
-        with gzip.open(output_gz, "wt", encoding="utf-8", compresslevel=9) as gz:
-            gz.write(f"-- Achuppori MySQL Dump (Python Fallback)\n")
-            gz.write(f"-- Database: {db_name}\n")
-            gz.write(f"-- Date: {datetime.now(timezone.utc).isoformat()}\n\n")
-            gz.write("SET FOREIGN_KEY_CHECKS=0;\n")
-            gz.write("SET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n\n")
-
-            with conn.cursor() as cur:
-                cur.execute("SHOW TABLES")
-                tables = [row[0] for row in cur.fetchall()]
-
-                for table in tables:
-                    gz.write(f"-- Table structure for table `{table}`\n")
-                    gz.write(f"DROP TABLE IF EXISTS `{table}`;\n")
-                    with conn.cursor() as table_cur:
-                        table_cur.execute(f"SHOW CREATE TABLE `{table}`")
-                        create_stmt = table_cur.fetchone()[1]
-                        gz.write(f"{create_stmt};\n\n")
-
-                        # Dump data
-                        table_cur.execute(f"SELECT * FROM `{table}`")
-                        rows = table_cur.fetchall()
-                        if rows:
-                            gz.write(f"-- Dumping data for table `{table}`\n")
-                            for r in rows:
-                                values = []
-                                for val in r:
-                                    if val is None:
-                                        values.append("NULL")
-                                    elif isinstance(val, (int, float)):
-                                        values.append(str(val))
-                                    elif isinstance(val, (bytes, bytearray)):
-                                        values.append(f"0x{val.hex()}")
-                                    else:
-                                        escaped = str(val).replace("\\", "\\\\").replace("'", "\\'")
-                                        values.append(f"'{escaped}'")
-                                gz.write(f"INSERT INTO `{table}` VALUES ({', '.join(values)});\n")
-                            gz.write("\n")
-
-            gz.write("SET FOREIGN_KEY_CHECKS=1;\n")
-        return True
-    finally:
-        conn.close()
-
-
 def archive_storage(storage_dir: Path, output_tar_gz: Path) -> int:
     """Packages document storage into a compressed tarball, ignoring lock and temp files."""
-    if not storage_dir.exists():
-        storage_dir.mkdir(parents=True, exist_ok=True)
+    if not storage_dir.is_dir():
+        raise FileNotFoundError("Configured storage directory does not exist")
 
     with tarfile.open(output_tar_gz, "w:gz") as tar:
         for item in storage_dir.iterdir():
@@ -211,7 +142,13 @@ def perform_backup(
     dry_run: bool = False,
 ) -> Dict[str, Any]:
     """Orchestrates full database and document storage backup."""
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    if retention_days < 1:
+        raise ValueError('Retention must be at least one day.')
+    if not storage_root.is_dir():
+        raise FileNotFoundError('Configured storage directory does not exist.')
+    if backup_root.resolve().is_relative_to(storage_root.resolve()):
+        raise ValueError('Backup directory must be outside document storage.')
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
     backup_folder_name = f"achuppori-backup-{timestamp}"
     target_dir = backup_root / backup_folder_name
 
@@ -224,7 +161,7 @@ def perform_backup(
             "retention_days": retention_days,
         }
 
-    target_dir.mkdir(parents=True, exist_ok=True)
+    target_dir.mkdir(parents=True, exist_ok=False)
     if os.name != "nt":
         os.chmod(target_dir, 0o700)
 
@@ -246,9 +183,7 @@ def perform_backup(
         db_dump_file = target_dir / f"database-{timestamp}.sql.gz"
         success = dump_mysql_cli(parsed, db_dump_file)
         if not success:
-            success = dump_mysql_python(parsed, db_dump_file)
-        if not success:
-            raise RuntimeError(f"Failed to generate MySQL dump for {database_url}")
+            raise RuntimeError("MySQL dump failed. Check mysqldump installation and database permissions.")
     else:
         raise ValueError(f"Unsupported database scheme: {scheme}")
 
@@ -296,20 +231,15 @@ def main():
     parser.add_argument("--retention-days", help="Number of days to keep backups", type=int, default=7)
     parser.add_argument("--dry-run", action="store_true", help="Simulate backup without writing files")
 
+    parser.add_argument("--env-file", help="Private production dotenv file", default=None)
     args = parser.parse_args()
 
     # Load from settings if not passed
     db_url = args.database_url
     storage_dir = args.storage_dir
 
-    if not db_url or not storage_dir:
-        try:
-            from backend.app.config.settings import settings
-            db_url = db_url or settings.DATABASE_URL
-            storage_dir = storage_dir or settings.STORAGE_ROOT
-        except Exception:
-            db_url = db_url or os.getenv("DATABASE_URL", "sqlite:///./print_platform.db")
-            storage_dir = storage_dir or os.getenv("STORAGE_ROOT", "./storage")
+    from production_config import load_configuration
+    db_url, storage_dir = load_configuration(args.env_file, db_url, storage_dir)
 
     storage_path = Path(storage_dir).resolve()
     backup_path = Path(args.backup_dir).resolve()

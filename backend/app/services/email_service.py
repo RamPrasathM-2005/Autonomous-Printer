@@ -194,7 +194,7 @@ class EmailService:
                 "badge_color": "#B91C1C",
                 "badge_text": "Failed",
                 "subject": f"Print Failed - Order #{order_id}",
-                "message": f"Unfortunately, your print job could not be completed. {error_message or 'The printer reported an error.'} An automatic refund has been processed if payment was captured.",
+                "message": f"Your print job could not be completed. {error_message or 'The printer reported an error.'} Check your order for the current refund status.",
             },
             "REFUNDED": {
                 "title": "Refund Processed",

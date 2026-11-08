@@ -112,3 +112,62 @@ def test_backup_and_restore_cycle(tmp_path: Path):
     )
     assert res_rotate["pruned_old_backups"] >= 1
     assert not old_backup.exists()
+
+
+def test_mysql_restore_passes_decompressed_sql(tmp_path, monkeypatch):
+    import gzip
+    from urllib.parse import urlparse
+    from scripts import restore_production as restore
+    sql = b"CREATE TABLE sample (id INT);\nINSERT INTO sample VALUES (1);\n"
+    archive = tmp_path / 'backup.sql.gz'
+    with gzip.open(archive, 'wb') as out:
+        out.write(sql)
+    monkeypatch.setattr(restore.shutil, 'which', lambda name: '/usr/bin/mysql')
+    captured = []
+
+    class Process:
+        returncode = 0
+
+        def communicate(self):
+            return b'', b''
+
+    def start(command, stdin, **kwargs):
+        captured.append(stdin.read())
+        return Process()
+
+    monkeypatch.setattr(restore.subprocess, 'Popen', start)
+    assert restore.restore_mysql_cli(archive, urlparse('mysql://app:secret@127.0.0.1/app'))
+    assert captured == [sql]
+
+
+def test_backup_requires_existing_storage(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        perform_backup('sqlite:///missing.db', tmp_path / 'missing', tmp_path / 'backups')
+
+
+def test_restore_checks_archive_paths_before_writing(tmp_path):
+    import io
+    import tarfile
+    from scripts.restore_production import validate_storage_archive
+    archive = tmp_path / 'unsafe.tar.gz'
+    with tarfile.open(archive, 'w:gz') as tar:
+        member = tarfile.TarInfo('../outside.txt')
+        member.size = 1
+        tar.addfile(member, io.BytesIO(b'x'))
+    with pytest.raises(ValueError, match='unsafe path'):
+        validate_storage_archive(archive, tmp_path / 'storage')
+
+
+def test_host_config_does_not_guess_sqlite_or_container_storage(tmp_path, monkeypatch):
+    from scripts.production_config import load_configuration
+    monkeypatch.delenv('DATABASE_URL', raising=False)
+    monkeypatch.delenv('STORAGE_ROOT', raising=False)
+    with pytest.raises(ValueError):
+        load_configuration(None)
+    env = tmp_path / 'server.env'
+    env.write_text("DATABASE_URL='mysql+pymysql://app:literal$pass@127.0.0.1/app'\nSTORAGE_ROOT=/data/storage\n")
+    with pytest.raises(ValueError, match='storage-dir'):
+        load_configuration(env)
+    url, storage = load_configuration(env, storage_dir='/var/lib/achuppori/storage')
+    assert 'literal$pass' in url
+    assert storage == '/var/lib/achuppori/storage'

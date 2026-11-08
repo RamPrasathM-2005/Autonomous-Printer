@@ -102,23 +102,15 @@ def _ensure_default_station():
                 name=getattr(settings, 'DEFAULT_PRINT_SERVER_NAME', None) or "Central Library Station",
                 location=getattr(settings, 'DEFAULT_PRINT_SERVER_LOCATION', None) or "Main Campus Library Floor 1",
                 device_token_hash=token_hash,
-                status=PrintServerStatus.ONLINE,
+                status=PrintServerStatus.OFFLINE,
                 is_enabled=True,
             )
             db.add(server)
             db.commit()
             logger.info("Initialized default print server station: %s", station_id)
         else:
-            changed = False
-            if not server.is_enabled:
-                server.is_enabled = True
-                changed = True
-            if server.device_token_hash != token_hash:
-                server.device_token_hash = token_hash
-                changed = True
-            if changed:
-                db.commit()
-                logger.info("Synchronized default print server station: %s", station_id)
+            # Bootstrap only: preserve deliberate disablement and rotated tokens.
+            logger.info("Preserved existing print server station: %s", station_id)
     except Exception as e:
         logger.warning("Could not auto-sync default print server: %s", e)
     finally:

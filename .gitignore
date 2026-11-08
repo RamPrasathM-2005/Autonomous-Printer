@@ -69,6 +69,7 @@ print-agent/state/
 *.md
 **/*.md
 !/README.md
+!/docs/*.md
 
 # Downloads and local builds
 downloads/

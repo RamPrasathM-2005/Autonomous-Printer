@@ -180,7 +180,8 @@ def test_admin_manual_failed_job_retry(client: TestClient, admin_user: User, adm
         AuditLog.entity_id == job.id
     ).first()
     assert audit_log is not None
-    assert audit_log.meta_data.get("release_code") == new_release_code
+    assert "release_code" not in audit_log.meta_data
+    assert audit_log.meta_data["release_code_rotated"] is True
 
     # 2. Agent claims the newly issued OTP release code at station
     release_res = client.post("/api/agent/release", headers=agent_headers, json={"otp": new_release_code})
@@ -216,3 +217,10 @@ def test_admin_manual_failed_job_retry(client: TestClient, admin_user: User, adm
     refunded_retry = client.post(f"/api/admin/jobs/{job.id}/retry", headers=admin_headers)
     assert refunded_retry.status_code == 400
     assert "already been refunded" in refunded_retry.json()["message"]
+
+    for uncertain_status in (RefundStatus.PROCESSING, RefundStatus.FAILED):
+        refund.status = uncertain_status
+        db_session.commit()
+        uncertain_retry = client.post(f"/api/admin/jobs/{job.id}/retry", headers=admin_headers)
+        assert uncertain_retry.status_code == 409
+        assert uncertain_retry.json()["error"] == "REFUND_REVIEW_REQUIRED"

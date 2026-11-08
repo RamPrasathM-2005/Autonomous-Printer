@@ -1127,15 +1127,6 @@ class AdminService:
                 raise AppException("Heartbeat timeout must be at least 5 seconds", status_code=400)
             settings.HEARTBEAT_TIMEOUT_SECONDS = int(data.heartbeat_timeout_seconds)
 
-        audit_service.log(
-            None,
-            action="SETTINGS_UPDATED",
-            actor_type="ADMIN",
-            entity_type="Settings",
-            entity_id="system",
-            meta_data=data.model_dump(exclude_unset=True),
-        )
-
         return AdminService.get_settings(current_admin_email)
 
     @staticmethod
@@ -1326,9 +1317,12 @@ class AdminService:
         Manually re-queues a failed or cancelled print job and issues a fresh 6-digit release OTP.
         Atomically updates job and order states, cancels any pending refunds, and records an audit log.
         """
-        job = db.query(PrintJob).filter(PrintJob.id == job_id).with_for_update().first()
+        job = db.query(PrintJob).filter(PrintJob.id == job_id).first()
         if not job:
             raise AppException(f"Print job '{job_id}' not found.", status_code=404)
+
+        order = db.query(Order).filter(Order.id == job.order_id).with_for_update().populate_existing().first()
+        job = db.query(PrintJob).filter(PrintJob.id == job_id).with_for_update().populate_existing().first()
 
         if job.status == PrintJobStatus.COMPLETED:
             raise AppException("Cannot retry a job that has already completed successfully.", status_code=400)
@@ -1339,21 +1333,28 @@ class AdminService:
                 status_code=400
             )
 
-        order = db.query(Order).filter(Order.id == job.order_id).with_for_update().first()
         if not order:
             raise AppException("Associated order not found.", status_code=404)
 
         # Ensure payment was captured and not already refunded
-        payment = db.query(Payment).filter(Payment.order_id == order.id).first()
+        payment = db.query(Payment).filter(Payment.order_id == order.id).with_for_update().populate_existing().first()
         if not payment or payment.status != PaymentStatus.CAPTURED:
             raise AppException("Cannot retry print job: payment has not been captured for this order.", status_code=400)
 
         completed_refund = db.query(Refund).filter(
             Refund.order_id == order.id,
             Refund.status == RefundStatus.COMPLETED
-        ).first()
+        ).with_for_update().populate_existing().first()
         if completed_refund:
             raise AppException("Cannot retry print job: payment has already been refunded to the user.", status_code=400)
+
+        uncertain_refund = db.query(Refund).filter(
+            Refund.order_id == order.id,
+            Refund.status.in_((RefundStatus.PROCESSING, RefundStatus.FAILED)),
+        ).with_for_update().populate_existing().first()
+        if uncertain_refund:
+            raise AppException(409, "REFUND_REVIEW_REQUIRED",
+                               "Verify the refund outcome before retrying this job.")
 
         now = datetime.now(timezone.utc)
         validate_job_transition(job.status, PrintJobStatus.QUEUED)
@@ -1362,6 +1363,7 @@ class AdminService:
         job.error_code = None
         job.error_message = None
         job.cups_job_id = None
+        job.last_status_event = None
         job.completed_at = None
         job.updated_at = now
 
@@ -1373,7 +1375,7 @@ class AdminService:
         pending_refund = db.query(Refund).filter(
             Refund.order_id == order.id,
             Refund.status == RefundStatus.PENDING
-        ).first()
+        ).with_for_update().populate_existing().first()
         if pending_refund:
             pending_refund.status = RefundStatus.NOT_REQUIRED
             pending_refund.updated_at = now
@@ -1395,7 +1397,7 @@ class AdminService:
             meta_data={
                 "order_id": order.id,
                 "admin_email": admin_user.email if admin_user else "admin",
-                "release_code": new_otp,
+                "release_code_rotated": True,
             },
             commit=True,
         )

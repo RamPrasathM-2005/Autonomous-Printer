@@ -242,3 +242,7 @@ def test_resend_order_email_endpoint(client, test_user, test_print_server, db_se
     assert res.json()["status"] == "SUCCESS"
     assert res.json()["sent"] is True
     assert called == ["ORD-RESEND-01"]
+    repeated = client.post(f"/api/orders/{order.id}/resend-email",
+                           headers={"Authorization": f"Bearer {token}"})
+    assert repeated.status_code == 429
+    assert called == ["ORD-RESEND-01"]

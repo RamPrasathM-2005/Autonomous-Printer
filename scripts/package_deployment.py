@@ -39,9 +39,9 @@ def main():
     args = parser.parse_args()
     url = args.url.rstrip('/')
     parsed = urlsplit(url)
-    if (parsed.scheme not in ('https', 'http') or not parsed.hostname or parsed.username or parsed.password
+    if (parsed.scheme != 'https' or parsed.path != '/achuppori' or not parsed.hostname or parsed.username or parsed.password
             or parsed.query or parsed.fragment):
-        parser.error('Use a valid HTTP or HTTPS URL without credentials/query/fragment.')
+        parser.error('This Apache package requires HTTPS and /achuppori, without credentials/query/fragment.')
     if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}', args.release):
         parser.error('Invalid release name.')
     base_href = parsed.path.rstrip('/') + '/' if parsed.path and parsed.path != '/' else '/'
@@ -70,7 +70,7 @@ def main():
         copy_tree(ROOT / 'deploy/docker', stage / 'deploy/docker')
         copy_tree(ROOT / 'deploy/apache', stage / 'deploy/apache')
         (stage / 'scripts').mkdir(exist_ok=True)
-        for name in ('backup_production.py', 'restore_production.py'):
+        for name in ('backup_production.py', 'restore_production.py', 'production_config.py', 'verify_docker_release.py'):
             if (ROOT / 'scripts' / name).exists():
                 shutil.copyfile(ROOT / 'scripts' / name, stage / 'scripts' / name)
         for folder in ('app', 'deploy', 'scripts'):
@@ -85,8 +85,15 @@ def main():
             if path.exists():
                 path.write_text(path.read_text(encoding='utf-8').replace('https://nec.edu.in/achuppori', url).replace('https://nec.edu.in', f'{parsed.scheme}://{parsed.netloc}'), encoding='utf-8', newline='\n')
         shutil.copyfile(ROOT / 'docs/DOCKER_APACHE_DEPLOYMENT.md', stage / 'DEPLOYMENT.md')
+        shutil.copyfile(ROOT / 'docs/UPGRADE_EXISTING_SERVER.md', stage / 'UPGRADE.md')
+        shutil.copyfile(ROOT / 'docs/RELEASE_REVIEW_2026-11-08.md', stage / 'REVIEW.md')
         (stage / 'release.env').write_text(f'ACHUPPORI_IMAGE=achuppori-backend:{args.release}\n', encoding='utf-8')
-        (stage / 'release.json').write_text(json.dumps({'release': args.release, 'public_url': url}, indent=2), encoding='utf-8')
+        commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+        dirty = bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip())
+        (stage / 'release.json').write_text(json.dumps({
+            'release': args.release, 'public_url': url,
+            'source_commit': commit, 'includes_local_changes': dirty,
+        }, indent=2), encoding='utf-8')
         files = sorted(path for path in stage.rglob('*') if path.is_file())
         manifest = ''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(stage).as_posix()}\n' for p in files)
         (stage / 'SHA256SUMS').write_text(manifest, encoding='utf-8', newline='\n')

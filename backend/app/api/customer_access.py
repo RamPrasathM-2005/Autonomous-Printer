@@ -58,7 +58,8 @@ async def customer_access(request: Request, db: Session = Depends(get_db)):
     session, user = identity(request, db)
     order_id = request.path_params.get("order_id") or request.query_params.get("order_id")
     document_id = request.path_params.get("document_id")
-    if request.method == "POST" and request.url.path != "/api/documents/upload":
+    route_path = getattr(request.scope.get("route"), "path", request.url.path)
+    if request.method == "POST" and route_path != "/api/documents/upload":
         raw_body = await request.body()
         if not raw_body:
             payload = {}

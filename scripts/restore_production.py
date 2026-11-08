@@ -14,6 +14,7 @@ import tarfile
 import hashlib
 import argparse
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Dict, Any
 from urllib.parse import urlparse, unquote
@@ -72,8 +73,12 @@ def restore_mysql_cli(gz_path: Path, parsed_url) -> bool:
         env["MYSQL_PWD"] = password
 
     try:
-        with gzip.open(gz_path, "rb") as f_in:
-            proc = subprocess.Popen(cmd, stdin=f_in, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+        # A GzipFile fileno refers to compressed bytes. Feed decompressed SQL.
+        with tempfile.TemporaryFile() as sql_input:
+            with gzip.open(gz_path, "rb") as f_in:
+                shutil.copyfileobj(f_in, sql_input)
+            sql_input.seek(0)
+            proc = subprocess.Popen(cmd, stdin=sql_input, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
             _, stderr = proc.communicate()
             if proc.returncode != 0:
                 sys.stderr.write(f"mysql restore error: {stderr.decode('utf-8', errors='replace')}\n")
@@ -84,49 +89,6 @@ def restore_mysql_cli(gz_path: Path, parsed_url) -> bool:
         return False
 
 
-def restore_mysql_python(gz_path: Path, parsed_url) -> bool:
-    """Restores MySQL database via pymysql fallback."""
-    try:
-        import pymysql
-    except ImportError:
-        sys.stderr.write("pymysql is required for python-based MySQL restore.\n")
-        return False
-
-    host = parsed_url.hostname or "127.0.0.1"
-    port = parsed_url.port or 3306
-    user = unquote(parsed_url.username or "root")
-    password = unquote(parsed_url.password or "")
-    db_name = parsed_url.path.lstrip("/").split("?")[0]
-
-    conn = pymysql.connect(
-        host=host,
-        port=port,
-        user=user,
-        password=password,
-        database=db_name,
-        charset="utf8mb4",
-        autocommit=True,
-    )
-
-    try:
-        with gzip.open(gz_path, "rt", encoding="utf-8") as f_in, conn.cursor() as cur:
-            statements = []
-            current_stmt = []
-            for line in f_in:
-                stripped = line.strip()
-                if not stripped or stripped.startswith("--") or stripped.startswith("/*"):
-                    continue
-                current_stmt.append(line)
-                if stripped.endswith(";"):
-                    sql = "".join(current_stmt).strip()
-                    if sql:
-                        cur.execute(sql)
-                    current_stmt = []
-        return True
-    finally:
-        conn.close()
-
-
 def restore_storage(tar_gz_path: Path, target_storage: Path) -> None:
     """Restores storage directory from tarball."""
     target_storage.mkdir(parents=True, exist_ok=True)
@@ -134,7 +96,17 @@ def restore_storage(tar_gz_path: Path, target_storage: Path) -> None:
         if hasattr(tarfile, "data_filter"):
             tar.extractall(path=target_storage, filter="data")
         else:
-            tar.extractall(path=target_storage)
+            raise RuntimeError("Safe extraction requires Python with tarfile.data_filter support.")
+
+
+def validate_storage_archive(archive: Path, target_storage: Path):
+    with tarfile.open(archive, 'r:gz') as tar:
+        for member in tar:
+            if not member.isdir() and not member.isfile():
+                raise ValueError('Storage backup contains a link or special file.')
+            candidate = (target_storage / member.name).resolve()
+            if not candidate.is_relative_to(target_storage.resolve()):
+                raise ValueError('Storage backup contains an unsafe path.')
 
 
 def perform_restore(
@@ -158,6 +130,9 @@ def perform_restore(
     db_info = manifest["database_dump"]
     storage_info = manifest["storage_archive"]
 
+    for info in (db_info, storage_info):
+        if Path(info['filename']).name != info['filename']:
+            raise ValueError('Backup manifest filenames must be local basenames.')
     db_file = backup_dir / db_info["filename"]
     storage_file = backup_dir / storage_info["filename"]
 
@@ -178,6 +153,12 @@ def perform_restore(
         raise ValueError(
             f"Storage archive checksum mismatch! Expected {storage_info['sha256']}, got {actual_storage_sha}"
         )
+
+    validate_storage_archive(storage_file, target_storage)
+    target_scheme = urlparse(database_url).scheme.lower()
+    expected_type = 'mysql' if 'mysql' in target_scheme else 'sqlite' if 'sqlite' in target_scheme else None
+    if not expected_type or manifest.get('database_type') != expected_type:
+        raise ValueError('Backup database type does not match the restore target.')
 
     if dry_run:
         return {
@@ -204,8 +185,6 @@ def perform_restore(
     elif "mysql" in scheme:
         success = restore_mysql_cli(db_file, parsed)
         if not success:
-            success = restore_mysql_python(db_file, parsed)
-        if not success:
             raise RuntimeError(f"Failed to restore MySQL database from {db_file}")
     else:
         raise ValueError(f"Unsupported database scheme: {scheme}")
@@ -229,19 +208,14 @@ def main():
     parser.add_argument("--confirm", action="store_true", help="Confirm destructive overwrite of existing data")
     parser.add_argument("--dry-run", action="store_true", help="Verify integrity without modifying data")
 
+    parser.add_argument("--env-file", help="Private production dotenv file", default=None)
     args = parser.parse_args()
 
     db_url = args.database_url
     storage_dir = args.storage_dir
 
-    if not db_url or not storage_dir:
-        try:
-            from backend.app.config.settings import settings
-            db_url = db_url or settings.DATABASE_URL
-            storage_dir = storage_dir or settings.STORAGE_ROOT
-        except Exception:
-            db_url = db_url or os.getenv("DATABASE_URL", "sqlite:///./print_platform.db")
-            storage_dir = storage_dir or os.getenv("STORAGE_ROOT", "./storage")
+    from production_config import load_configuration
+    db_url, storage_dir = load_configuration(args.env_file, db_url, storage_dir)
 
     backup_path = Path(args.backup_dir).resolve()
     storage_path = Path(storage_dir).resolve()

@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     SMTP_FROM_EMAIL: str = ""
     SMTP_FROM_NAME: str = "Achuppori Cloud Print"
     ENABLE_EMAIL_STATUS_NOTIFICATIONS: bool = True
+    REPORT_PRINCIPAL_EMAIL: str = ""
+    REPORT_ACCOUNTS_EMAIL: str = ""
+    REPORT_SYSADMIN_EMAIL: str = ""
+    REPORT_DEPARTMENT_EMAILS: dict[str, str] = {}
 
 
     # Razorpay Secrets (Loaded strictly from environment variables)

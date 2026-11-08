@@ -191,7 +191,7 @@ class AuthService:
 
     @staticmethod
     def _issue_tokens(db: Session, user: User) -> Tuple[User, str, str, int]:
-        is_admin = user.role.value in ("admin", "super_admin")
+        is_admin = user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN)
 
         # Admin sessions: 6 h access token + 1 day refresh (shorter, safer).
         # Student sessions: 60 min access token + 30 day refresh.
@@ -447,7 +447,7 @@ class AuthService:
                 message="User not found or inactive."
             )
 
-        is_admin = user.role.value in ("admin", "super_admin")
+        is_admin = user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN)
         if is_admin:
             access_expire = timedelta(minutes=settings.JWT_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES)
         else:

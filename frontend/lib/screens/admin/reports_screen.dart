@@ -339,157 +339,78 @@ class _ReportsScreenState extends State<ReportsScreen>
 
     await showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) {
-          return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: const Row(
-              children: [
-                Icon(Icons.schedule_send_rounded, color: AppTheme.primary, size: 26),
-                SizedBox(width: 10),
-                Text('Scheduled Report Delivery', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              ],
-            ),
-            content: SizedBox(
-              width: 520,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Automatic role-targeted report dispatch delivers tailored PDF and Excel reports to key college stakeholders:',
-                    style: TextStyle(color: AppTheme.textSecondary, fontSize: 13, height: 1.5),
-                  ),
-                  const SizedBox(height: 12),
-                  _buildRecipientRoleCard(
-                    role: 'Principal',
-                    desc: 'Complete College Printing Audit (PDF)',
-                    email: 'principal@nec.edu.in',
-                  ),
-                  const SizedBox(height: 6),
-                  _buildRecipientRoleCard(
-                    role: 'Department HODs',
-                    desc: 'Department Printing & Telemetry Reports (PDF)',
-                    email: 'All registered department heads',
-                  ),
-                  const SizedBox(height: 6),
-                  _buildRecipientRoleCard(
-                    role: 'Accounts Office',
-                    desc: 'Revenue & Digital Reconciliation Workbook (Excel)',
-                    email: 'accounts@nec.edu.in',
-                  ),
-                  const SizedBox(height: 6),
-                  _buildRecipientRoleCard(
-                    role: 'System Administrator',
-                    desc: 'Fleet Health & Hardware Diagnostic Telemetry (PDF)',
-                    email: 'achupporihelpdesk@gmail.com',
-                  ),
-                  const SizedBox(height: 16),
-                  if (isTriggering) ...[
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
-                        child: CircularProgressIndicator(),
-                      ),
-                    ),
-                    const Center(
-                      child: Text('Generating and dispatching reports to role inboxes...', style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
-                    ),
-                  ] else if (dispatchResult != null) ...[
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppTheme.success.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppTheme.success.withValues(alpha: 0.3)),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.check_circle_rounded, color: AppTheme.success, size: 20),
-                          const SizedBox(width: 8),
-                          Expanded(
+          final succeeded = dispatchResult?['success'] == true;
+          final recipients = (dispatchResult?['recipients'] as List?) ?? [];
+          return PopScope(
+            canPop: !isTriggering,
+            child: AlertDialog(
+              title: const Text('Email reports'),
+              content: SizedBox(
+                width: 520,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Reporting period: Last month'),
+                      const SizedBox(height: 16),
+                      if (isTriggering)
+                        const Center(child: CircularProgressIndicator())
+                      else if (dispatchResult != null) ...[
+                        Text(
+                          '${dispatchResult!['dispatched_count']} reports sent.${succeeded ? '' : ' Some deliveries failed.'}',
+                          style: TextStyle(color: succeeded ? AppTheme.success : AppTheme.danger),
+                        ),
+                        for (final recipient in recipients)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
                             child: Text(
-                              'Successfully generated and dispatched ${dispatchResult!['dispatched_count']} role reports at ${dispatchResult!['generated_at']}.',
-                              style: const TextStyle(fontSize: 12, color: AppTheme.success, fontWeight: FontWeight.w600),
+                              '${recipient['role']}: ${(recipient['email']?.toString().isNotEmpty ?? false) ? recipient['email'] : 'Not configured'}'
+                              ' ? ${recipient['status'] == 'DISPATCHED' ? 'Sent' : 'Failed'}',
+                              style: const TextStyle(fontSize: 12),
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                  ] else if (dispatchError != null) ...[
-                    Text(
-                      'Dispatch error: $dispatchError',
-                      style: const TextStyle(color: AppTheme.danger, fontSize: 12),
-                    ),
-                  ],
-                ],
+                      ] else if (dispatchError != null)
+                        Text(dispatchError!, style: const TextStyle(color: AppTheme.danger)),
+                    ],
+                  ),
+                ),
               ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: isTriggering ? null : () => Navigator.of(ctx).pop(),
-                child: const Text('Close'),
-              ),
-              FilledButton.icon(
-                icon: const Icon(Icons.send_rounded, size: 16),
-                label: const Text('Run Dispatch Now'),
-                onPressed: isTriggering
-                    ? null
-                    : () async {
-                        setDialogState(() {
-                          isTriggering = true;
-                          dispatchError = null;
-                        });
-                        try {
-                          final res = await AdminApiService.triggerScheduledReports(period: 'last_month');
-                          setDialogState(() {
-                            isTriggering = false;
-                            dispatchResult = res;
-                          });
-                        } catch (e) {
-                          setDialogState(() {
-                            isTriggering = false;
-                            dispatchError = e.toString();
-                          });
-                        }
-                      },
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildRecipientRoleCard({required String role, required String desc, required String email}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: AppTheme.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: const Icon(Icons.mail_outline_rounded, color: AppTheme.primary, size: 16),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(role, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                Text('$desc : $email', style: const TextStyle(color: AppTheme.textSecondary, fontSize: 11)),
+              actions: [
+                TextButton(
+                  onPressed: isTriggering ? null : () => Navigator.of(ctx).pop(),
+                  child: const Text('Close'),
+                ),
+                FilledButton(
+                  onPressed: isTriggering || dispatchResult != null ? null : () async {
+                    setDialogState(() {
+                      isTriggering = true;
+                      dispatchError = null;
+                    });
+                    try {
+                      final result = await AdminApiService.triggerScheduledReports(period: 'last_month');
+                      if (!ctx.mounted) return;
+                      setDialogState(() {
+                        isTriggering = false;
+                        dispatchResult = result;
+                      });
+                    } catch (error) {
+                      if (!ctx.mounted) return;
+                      setDialogState(() {
+                        isTriggering = false;
+                        dispatchError = error.toString();
+                      });
+                    }
+                  },
+                  child: const Text('Send'),
+                ),
               ],
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -670,7 +591,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                 ),
                 FilledButton.icon(
                   icon: const Icon(Icons.schedule_send_rounded, size: 16),
-                  label: const Text('Scheduled'),
+                  label: const Text('Email reports'),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppTheme.primary,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
