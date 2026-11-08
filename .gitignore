@@ -68,6 +68,7 @@ print-agent/state/
 # Markdown documentation: only root README.md is tracked
 *.md
 **/*.md
+!/AGENTS.md
 !/README.md
 !/docs/*.md
 
