@@ -21,6 +21,7 @@ import '../services/document_bytes_cache.dart';
 import 'print_options_screen.dart';
 import '../widgets/ui_state.dart';
 import '../services/web_drag_drop_service.dart';
+import '../services/web_app_prompt_service.dart';
 
 // ---------------------------------------------------------------------------
 // Security: dangerous extensions that must never be uploaded
@@ -155,6 +156,11 @@ class _UploadScreenState extends State<UploadScreen>
   void initState() {
     super.initState();
     _loadDepartmentsAndStations();
+    if (kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _checkAppPrompt();
+      });
+    }
     WebDragDropService.register(
       onDragStateChange: (dragging) {
         if (mounted && _isDragging != dragging) {
@@ -267,6 +273,100 @@ class _UploadScreenState extends State<UploadScreen>
       if (!mounted) return;
       setState(() => _isLoadingStations = false);
     }
+  }
+
+  Future<void> _openMobileApp() async {
+    final uri = Uri.parse('https://nec.edu.in/achuppori');
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalNonBrowserApplication,
+      );
+      if (!launched) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
+    } catch (_) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  void _checkAppPrompt() {
+    if (!mounted || !kIsWeb) return;
+    if (WebAppPromptService.hasSeenPromptThisSession()) return;
+    if (!WebAppPromptService.isMobileBrowser()) return;
+
+    WebAppPromptService.markPromptSeenThisSession();
+    _showAppPromptDialog();
+  }
+
+  void _showAppPromptDialog() {
+    if (!mounted) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Mobile App Available',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'The Achuppori mobile app is available on your device. Would you like to open the app or continue on the website?',
+                style: TextStyle(fontSize: 14, color: Color(0xFF475569), height: 1.4),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: const Text('Continue on website'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        _openMobileApp();
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primary,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: const Text('Open app'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _downloadApk() async {
@@ -475,10 +575,7 @@ class _UploadScreenState extends State<UploadScreen>
             ),
           ),
           TextButton(
-            onPressed: () async {
-              final uri = Uri.parse('https://nec.edu.in/achuppori');
-              await launchUrl(uri, mode: LaunchMode.externalApplication);
-            },
+            onPressed: _openMobileApp,
             style: TextButton.styleFrom(
               backgroundColor: AppTheme.primary,
               foregroundColor: Colors.white,

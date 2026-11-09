@@ -119,7 +119,15 @@ def sync_dependencies(with_agent=True):
     stamp_file.write_text(current_hash)
 
 
-def serve(hot=False, force=False, with_agent=True, server=False):
+def find_available_port(start_port=3000, max_attempts=10):
+    for p in range(start_port, start_port + max_attempts):
+        with socket.socket() as sock:
+            if sock.connect_ex(("127.0.0.1", p)) != 0:
+                return p
+    return start_port
+
+
+def serve(hot=False, force=False, with_agent=True, server=False, port=None):
     if not PYTHON.exists():
         raise RuntimeError("Run python scripts/project.py setup first.")
     sync_dependencies(with_agent)
@@ -131,11 +139,26 @@ def serve(hot=False, force=False, with_agent=True, server=False):
         if (backend_values.get('ENVIRONMENT', '').lower() in {'production', 'prod'} or
                 backend_values.get('RAZORPAY_KEY_ID', '').startswith('rzp_live_')):
             raise RuntimeError('Local simulation requires development mode and Razorpay test keys, never live payments.')
-    ports_to_check = (8000, 3000) if not with_agent else (8000, agent_port, 3000)
-    for port in ports_to_check:
+
+    frontend_port = port or int(os.environ.get("FRONTEND_PORT", 0))
+    if not frontend_port:
+        frontend_port = find_available_port(3000)
+    os.environ["FRONTEND_PORT"] = str(frontend_port)
+
+    ports_to_check = (8000, frontend_port) if not with_agent else (8000, agent_port, frontend_port)
+    for p in ports_to_check:
         with socket.socket() as sock:
-            if sock.connect_ex(("127.0.0.1", port)) == 0:
-                raise RuntimeError(f"Port {port} is occupied. Stop its service first.")
+            if sock.connect_ex(("127.0.0.1", p)) == 0:
+                raise RuntimeError(f"Port {p} is occupied. Stop its service first.")
+
+    db_url = backend_values.get("DATABASE_URL", "")
+    if ("127.0.0.1:3306" in db_url or "localhost:3306" in db_url) and not os.environ.get("PYTEST_CURRENT_TEST"):
+        with socket.socket() as sock:
+            if sock.connect_ex(("127.0.0.1", 3306)) != 0:
+                raise RuntimeError(
+                    "Cannot connect to MySQL database on 127.0.0.1:3306. "
+                    "The MySQL80 service is stopped. Please start MySQL (e.g., run 'net start MySQL80' as Administrator or via Services) and try again."
+                )
     if hot:
         run([flutter(), "pub", "get", "--enforce-lockfile"], FRONTEND)
     else:
@@ -174,14 +197,14 @@ def serve(hot=False, force=False, with_agent=True, server=False):
         start("reconciliation", ROOT / "backend", ["-m", "app.worker"])
         if with_agent:
             start("agent", ROOT / "print-agent", ["-m", "app.main"], f"http://127.0.0.1:{agent_port}/health")
-        args = ["scripts/flutter_hot_watcher.py", "--serve", "--port", "3000"] if hot else ["scripts/serve_frontend.py"]
-        start("frontend", ROOT, args, "http://127.0.0.1:3000/", 180 if hot else 45)
+        args = ["scripts/flutter_hot_watcher.py", "--serve", "--port", str(frontend_port)] if hot else ["scripts/serve_frontend.py", "--port", str(frontend_port)]
+        start("frontend", ROOT, args, f"http://127.0.0.1:{frontend_port}/", 180 if hot else 45)
         active_services = ["backend", "reconciliation", "frontend"]
         if with_agent:
             active_services.insert(2, "agent")
-            print(f"App: http://127.0.0.1:3000/ | Keypad: http://127.0.0.1:{agent_port}/kiosk", flush=True)
+            print(f"App: http://127.0.0.1:{frontend_port}/ | Keypad: http://127.0.0.1:{agent_port}/kiosk", flush=True)
         else:
-            print("App: http://127.0.0.1:3000/ (Print Agent running on external Raspberry Pi)", flush=True)
+            print(f"App: http://127.0.0.1:{frontend_port}/ (Print Agent running on external Raspberry Pi)", flush=True)
         print("Logs: .runtime/ | Ctrl+C to stop", flush=True)
         while True:
             for child, name in zip(children, active_services):
@@ -203,6 +226,7 @@ def main(server=False):
     parser.add_argument("--build", action="store_true", help="Force rebuilding the web bundle")
     parser.add_argument("--hot", action="store_true")
     parser.add_argument("--no-agent", action="store_true", help="Do not run local print agent (use when agent runs on external Raspberry Pi)")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("FRONTEND_PORT", 0)), help="Port for the frontend web server (default: 3000 or auto-fallback)")
     args = parser.parse_args()
     if args.command != "setup" and PYTHON.exists() and Path(sys.executable).resolve() != PYTHON.resolve():
         entry = ROOT / ("run-server.py" if server else "run-local.py")
@@ -212,7 +236,7 @@ def main(server=False):
     elif args.command == "build":
         build(args.build)
     else:
-        serve(hot=args.hot, force=args.build, with_agent=not server and not args.no_agent, server=server)
+        serve(hot=args.hot, force=args.build, with_agent=not server and not args.no_agent, server=server, port=args.port)
 
 
 if __name__ == "__main__":

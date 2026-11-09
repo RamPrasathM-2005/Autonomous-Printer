@@ -166,5 +166,9 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
 if __name__ == '__main__':
+    import argparse
+    parser = argparse.ArgumentParser(description="Serve Flutter web frontend")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("FRONTEND_PORT", 3000)), help="Port to serve on (default: 3000 or FRONTEND_PORT)")
+    args = parser.parse_args()
     root = Path(__file__).resolve().parents[1] / 'frontend' / 'build' / 'web'
-    ThreadingHTTPServer(('0.0.0.0', 3000), partial(Handler, directory=str(root))).serve_forever()
+    ThreadingHTTPServer(('0.0.0.0', args.port), partial(Handler, directory=str(root))).serve_forever()
