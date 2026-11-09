@@ -9,15 +9,23 @@ import 'package:frontend/screens/admin/reports_screen.dart';
 import 'package:frontend/screens/admin/admin_dashboard_screen.dart';
 import 'package:frontend/services/session_store.dart';
 import 'package:frontend/config/theme.dart';
+import 'ui_review_capture.dart';
 
 void main() {
   setUpAll(() async {
     // Use real fallback glyph widths rather than Flutter's square Ahem test font.
-    for (final family in ['Inter', 'Roboto']) {
+    for (final family in ['Inter', 'Roboto', 'Ahem']) {
       final loader = FontLoader(family);
       loader.addFont(File('assets/fonts/Manrope-Regular.ttf')
           .readAsBytes().then((bytes) => ByteData.sublistView(bytes)));
       await loader.load();
+    }
+    final sdk = Platform.environment['UI_REVIEW_FLUTTER_ROOT'];
+    if (sdk != null) {
+      final icons = FontLoader('MaterialIcons');
+      icons.addFont(File('$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
+          .readAsBytes().then((bytes) => ByteData.sublistView(bytes)));
+      await icons.load();
     }
   });
   for (final width in [1440.0, 800.0, 390.0]) {
@@ -43,13 +51,15 @@ void main() {
           'color_pages': 0, 'bw_pages': 4, 'color_jobs': 0, 'bw_jobs': 1,
           'avg_pages_per_job': 4.0, 'total_amount': 8.0,
         };
+        final boundary = GlobalKey();
         await http.runWithClient(() async {
-          await tester.pumpWidget(MaterialApp(theme: AppTheme.lightTheme, home: dashboard
-              ? const AdminDashboardScreen() : const ReportsScreen()));
+          await tester.pumpWidget(RepaintBoundary(key: boundary, child: MaterialApp(debugShowCheckedModeBanner: false, theme: AppTheme.lightTheme, home: dashboard
+              ? const AdminDashboardScreen() : const ReportsScreen())));
           await tester.pumpAndSettle();
           expect(requests.any((u) => u.path == (dashboard ? '/achuppori/api/admin/dashboard' : '/achuppori/api/reports/department')), isTrue);
           expect(find.textContaining('Admin authentication token missing'), findsNothing);
           expect(tester.takeException(), isNull);
+          await capture(tester, boundary, '${dashboard ? "dashboard" : "reports"}-${width.toInt()}');
           if (dashboard) {
             expect(find.text('Audit.pdf'), findsOneWidget);
             final search = find.byType(TextField).last;
@@ -71,6 +81,14 @@ void main() {
             expect(requests.any((u) => u.path == '/achuppori/api/reports/department' && u.queryParameters['department_id'] == '1'), isTrue);
             expect(requests.any((u) => u.path == '/achuppori/api/reports/jobs' && u.queryParameters['department_id'] == '1'), isTrue);
             if (width == 1440.0) {
+              await tester.ensureVisible(find.text('Custom Range'));
+              await tester.tap(find.text('Custom Range'));
+              await tester.pumpAndSettle();
+              expect(find.byType(DateRangePickerDialog), findsOneWidget);
+              await capture(tester, boundary, 'report-calendar-1440');
+              await tester.tap(find.byTooltip('Close'));
+              await tester.pumpAndSettle();
+              expect(find.byType(DateRangePickerDialog), findsNothing);
               await tester.ensureVisible(find.text('Email reports'));
               await tester.tap(find.text('Email reports'));
               await tester.pumpAndSettle();
@@ -81,6 +99,11 @@ void main() {
               expect(tester.takeException(), isNull);
               await tester.tap(find.text('Close'));
               await tester.pumpAndSettle();
+              await tester.ensureVisible(find.text('Jobs (1)'));
+              await tester.tap(find.text('Jobs (1)'));
+              await tester.pumpAndSettle();
+              expect(find.text('Audit.pdf'), findsOneWidget);
+              await capture(tester, boundary, 'report-jobs-1440');
             }
           }
         }, () => MockClient((request) async {

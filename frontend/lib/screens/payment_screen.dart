@@ -300,8 +300,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
       ),
       body: UiProcessingOverlay(
         isProcessing: _busy,
-        title: 'Processing Payment',
-        message: 'Verifying payment with gateway...',
+        title: 'Processing payment',
+        message: 'Confirming payment',
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           child: Center(

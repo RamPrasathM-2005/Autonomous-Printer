@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../config/theme.dart';
+import 'ui_feedback.dart';
 
 /// Core UI state types for screens across the application.
 enum UiStateType {
@@ -44,10 +46,8 @@ class UiStateView extends StatelessWidget {
   });
 
   /// Factory for Loading state
-  const factory UiStateView.loading({
-    Key? key,
-    String? message,
-  }) = _UiStateViewLoading;
+  const factory UiStateView.loading({Key? key, String? message}) =
+      _UiStateViewLoading;
 
   /// Factory for Processing state
   const factory UiStateView.processing({
@@ -164,7 +164,7 @@ class UiStateView extends StatelessWidget {
 
 class _UiStateViewLoading extends UiStateView {
   const _UiStateViewLoading({super.key, super.message})
-      : super(state: UiStateType.loading);
+    : super(state: UiStateType.loading);
 }
 
 class _UiStateViewProcessing extends UiStateView {
@@ -246,14 +246,7 @@ class UiLoadingView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(
-              width: 36,
-              height: 36,
-              child: CircularProgressIndicator(
-                strokeWidth: 3,
-                valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primary),
-              ),
-            ),
+            const UiSpinner(size: 24),
             if (message != null && message!.isNotEmpty) ...[
               const SizedBox(height: 14),
               Text(
@@ -293,78 +286,82 @@ class UiProcessingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fraction = progress?.clamp(0.0, 1.0);
     return Center(
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 420),
-        margin: const EdgeInsets.all(24),
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: AppTheme.surfaceWhite,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppTheme.border),
-          boxShadow: AppTheme.cardShadow,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(
-              width: 40,
-              height: 40,
-              child: CircularProgressIndicator(
-                strokeWidth: 3,
-                valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primary),
+      child: Semantics(
+        scopesRoute: true,
+        explicitChildNodes: true,
+        liveRegion: true,
+        label: title ?? 'Processing',
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 380),
+          margin: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: AppTheme.surfaceWhite,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.border),
+            boxShadow: AppTheme.cardShadow,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const UiSpinner(),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      title ?? 'Processing',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (fraction != null)
+                    Text(
+                      '${(fraction * 100).toInt()}%',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.primaryDark,
+                      ),
+                    ),
+                ],
               ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              title ?? 'Processing',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textPrimary,
-              ),
-            ),
-            if (message != null && message!.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                message!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppTheme.textSecondary,
+              if (message != null && message!.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  message!,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color: AppTheme.textSecondary,
+                  ),
                 ),
-              ),
-            ],
-            if (progress != null) ...[
-              const SizedBox(height: 16),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  value: progress!.clamp(0.0, 1.0),
-                  minHeight: 6,
-                  backgroundColor: AppTheme.surfaceLight,
-                  valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primary),
+              ],
+              if (fraction != null) ...[
+                const SizedBox(height: 16),
+                LinearProgressIndicator(
+                  value: fraction,
+                  minHeight: 4,
+                  borderRadius: BorderRadius.circular(4),
+                  semanticsLabel: 'Progress',
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '${(progress! * 100).toInt()}%',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textMuted,
+              ],
+              if (onCancel != null) ...[
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: onCancel,
+                    child: const Text('Cancel'),
+                  ),
                 ),
-              ),
+              ],
             ],
-            if (onCancel != null) ...[
-              const SizedBox(height: 16),
-              OutlinedButton(
-                onPressed: onCancel,
-                child: const Text('Cancel'),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -393,22 +390,28 @@ class UiProcessingOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        child,
-        if (isProcessing) ...[
-          const ModalBarrier(
-            dismissible: false,
-            color: Color(0x55000000),
+    return PopScope(
+      canPop: !isProcessing,
+      child: Stack(
+        children: [
+          ExcludeFocus(
+            excluding: isProcessing,
+            child: ExcludeSemantics(
+              excluding: isProcessing,
+              child: AbsorbPointer(absorbing: isProcessing, child: child),
+            ),
           ),
-          UiProcessingView(
-            title: title,
-            message: message,
-            progress: progress,
-            onCancel: onCancel,
-          ),
+          if (isProcessing) ...[
+            const ModalBarrier(dismissible: false, color: Color(0x330D1C35)),
+            UiProcessingView(
+              title: title,
+              message: message,
+              progress: progress,
+              onCancel: onCancel,
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -489,7 +492,10 @@ class UiErrorView extends StatelessWidget {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.danger,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 10,
+                  ),
                   minimumSize: Size.zero,
                 ),
               ),
@@ -658,7 +664,10 @@ class UiSuccessView extends StatelessWidget {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.success,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
                 ),
                 child: Text(actionLabel ?? 'Continue'),
               ),
@@ -824,7 +833,10 @@ class UiOfflineView extends StatelessWidget {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.warning,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 10,
+                  ),
                   minimumSize: Size.zero,
                 ),
               ),

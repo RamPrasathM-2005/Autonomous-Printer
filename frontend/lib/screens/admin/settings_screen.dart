@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../config/theme.dart';
+import '../../widgets/ui_feedback.dart';
 import '../../services/admin_api_service.dart';
 import 'admin_shell.dart';
 
@@ -147,7 +148,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildBody() {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const AdminContentSkeleton();
     }
 
     return SingleChildScrollView(

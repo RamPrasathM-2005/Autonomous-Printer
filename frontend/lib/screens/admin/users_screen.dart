@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../config/theme.dart';
+import '../../widgets/ui_feedback.dart';
 import '../../services/admin_api_service.dart';
 import '../../services/api_error.dart';
 import '../../utils/download_helper.dart';
@@ -160,6 +161,9 @@ class _UsersScreenState extends State<UsersScreen> {
                   ),
                   const SizedBox(height: 14),
                   DropdownButtonFormField<int?>(
+                    isExpanded: true,
+                    menuMaxHeight: 300,
+                    dropdownColor: AppTheme.surfaceWhite,
                     value: selectedDept,
                     decoration: InputDecoration(
                       labelText: 'Department',
@@ -182,6 +186,9 @@ class _UsersScreenState extends State<UsersScreen> {
                   ),
                   const SizedBox(height: 14),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    menuMaxHeight: 300,
+                    dropdownColor: AppTheme.surfaceWhite,
                     value: selectedRole,
                     decoration: InputDecoration(
                       labelText: 'System Role',
@@ -352,6 +359,9 @@ class _UsersScreenState extends State<UsersScreen> {
                   ),
                   const SizedBox(height: 14),
                   DropdownButtonFormField<int?>(
+                    isExpanded: true,
+                    menuMaxHeight: 300,
+                    dropdownColor: AppTheme.surfaceWhite,
                     value: selectedDept,
                     decoration: InputDecoration(
                       labelText: 'Department',
@@ -374,6 +384,9 @@ class _UsersScreenState extends State<UsersScreen> {
                   ),
                   const SizedBox(height: 14),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    menuMaxHeight: 300,
+                    dropdownColor: AppTheme.surfaceWhite,
                     value: selectedRole,
                     decoration: InputDecoration(
                       labelText: 'System Role',
@@ -883,6 +896,7 @@ class _UsersScreenState extends State<UsersScreen> {
 
                     // Department Filter
                     Container(
+                      width: 220,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
                         border: Border.all(color: AppTheme.border),
@@ -890,6 +904,10 @@ class _UsersScreenState extends State<UsersScreen> {
                       ),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<int?>(
+                                  isExpanded: true,
+                          menuMaxHeight: 300,
+                          borderRadius: BorderRadius.circular(10),
+                          dropdownColor: AppTheme.surfaceWhite,
                           value: _selectedDeptId,
                           isDense: true,
                           style: const TextStyle(fontSize: 13, color: AppTheme.textPrimary),
@@ -913,6 +931,7 @@ class _UsersScreenState extends State<UsersScreen> {
 
                     // Role Filter
                     Container(
+                      width: 180,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
                         border: Border.all(color: AppTheme.border),
@@ -920,6 +939,10 @@ class _UsersScreenState extends State<UsersScreen> {
                       ),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String?>(
+                                  isExpanded: true,
+                          menuMaxHeight: 300,
+                          borderRadius: BorderRadius.circular(10),
+                          dropdownColor: AppTheme.surfaceWhite,
                           value: _selectedRole,
                           isDense: true,
                           style: const TextStyle(fontSize: 13, color: AppTheme.textPrimary),
@@ -941,6 +964,7 @@ class _UsersScreenState extends State<UsersScreen> {
 
                     // Status Filter
                     Container(
+                      width: 180,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
                         border: Border.all(color: AppTheme.border),
@@ -948,6 +972,10 @@ class _UsersScreenState extends State<UsersScreen> {
                       ),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<bool?>(
+                                  isExpanded: true,
+                          menuMaxHeight: 300,
+                          borderRadius: BorderRadius.circular(10),
+                          dropdownColor: AppTheme.surfaceWhite,
                           value: _selectedIsActive,
                           isDense: true,
                           style: const TextStyle(fontSize: 13, color: AppTheme.textPrimary),
@@ -1041,7 +1069,7 @@ class _UsersScreenState extends State<UsersScreen> {
                     ),
                     const SizedBox(height: 16),
                     if (_isLoading)
-                      const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
+                      const AdminContentSkeleton()
                     else if (_error != null)
                       Padding(
                         padding: const EdgeInsets.all(24),

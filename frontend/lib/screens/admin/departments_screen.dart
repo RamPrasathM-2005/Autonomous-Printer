@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../config/theme.dart';
+import '../../widgets/ui_feedback.dart';
 import '../../services/admin_api_service.dart';
 import '../../widgets/admin/stat_card.dart';
 import 'admin_shell.dart';
@@ -370,16 +371,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
       title: 'Department Management',
       onRefresh: _loadDepartments,
       body: _isLoading
-          ? const Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(strokeWidth: 2),
-                  SizedBox(height: 16),
-                  Text('Loading department directory...'),
-                ],
-              ),
-            )
+          ? const AdminContentSkeleton(showMetrics: false)
           : _errorMessage != null
               ? Center(
                   child: Card(
@@ -505,6 +497,9 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                                 ),
                                 child: DropdownButtonHideUnderline(
                                   child: DropdownButton<String>(
+                                    menuMaxHeight: 300,
+                                    borderRadius: BorderRadius.circular(10),
+                                    dropdownColor: AppTheme.surfaceWhite,
                                     value: _sortBy,
                                     icon: Icon(_sortAsc ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, size: 16),
                                     items: const [

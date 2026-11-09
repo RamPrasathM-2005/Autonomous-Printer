@@ -26,7 +26,7 @@ class StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = iconBgColor ?? iconColor.withValues(alpha: 0.12);
+    final bg = iconBgColor ?? iconColor.withValues(alpha: 0.08);
 
     return Card(
       elevation: 0,
@@ -46,13 +46,13 @@ class StatCard extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Container(
-                    width: 38,
-                    height: 38,
+                    width: 32,
+                    height: 32,
                     decoration: BoxDecoration(
                       color: bg,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Icon(icon, color: iconColor, size: 20),
+                    child: Icon(icon, color: iconColor, size: 18),
                   ),
                   ?badge,
                 ],

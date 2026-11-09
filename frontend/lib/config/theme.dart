@@ -40,6 +40,28 @@ class AppTheme {
         headlineSmall: heading(text.headlineSmall),
       ),
       primaryTextTheme: base.primaryTextTheme.apply(fontFamily: userFont),
+      filledButtonTheme: FilledButtonThemeData(
+        style: base.filledButtonTheme.style?.copyWith(
+          textStyle: const WidgetStatePropertyAll(
+            TextStyle(
+              fontFamily: userFont,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: base.textButtonTheme.style?.copyWith(
+          textStyle: const WidgetStatePropertyAll(
+            TextStyle(
+              fontFamily: userFont,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
       appBarTheme: base.appBarTheme.copyWith(
         titleTextStyle: base.appBarTheme.titleTextStyle?.copyWith(
           fontFamily: userFont,
@@ -216,6 +238,132 @@ class AppTheme {
         onSecondary: Colors.white,
         onSurface: textPrimary,
       ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: primary,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(44, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          textStyle: const TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: primaryDark,
+          minimumSize: const Size(44, 40),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          textStyle: const TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: surfaceWhite,
+        surfaceTintColor: Colors.transparent,
+        elevation: 4,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: border),
+        ),
+        titleTextStyle: const TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: textPrimary,
+        ),
+        contentTextStyle: const TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 14,
+          height: 1.5,
+          color: textSecondary,
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: surfaceWhite,
+        surfaceTintColor: Colors.transparent,
+        elevation: 3,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: border),
+        ),
+        textStyle: const TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 13,
+          color: textPrimary,
+        ),
+      ),
+      dropdownMenuTheme: DropdownMenuThemeData(
+        menuStyle: MenuStyle(
+          backgroundColor: const WidgetStatePropertyAll(surfaceWhite),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          elevation: const WidgetStatePropertyAll(3),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: const BorderSide(color: border),
+            ),
+          ),
+        ),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: primaryDark,
+        unselectedLabelColor: textSecondary,
+        labelStyle: const TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: const TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+        ),
+        dividerColor: Colors.transparent,
+        indicatorSize: TabBarIndicatorSize.tab,
+        indicator: BoxDecoration(
+          color: primarySurface,
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(color: primaryBorder),
+        ),
+        indicatorAnimation: TabIndicatorAnimation.linear,
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: primary,
+        linearTrackColor: primarySurface,
+        linearMinHeight: 4,
+      ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: surfaceWhite,
+        surfaceTintColor: Colors.transparent,
+        headerBackgroundColor: surfaceWhite,
+        headerForegroundColor: textPrimary,
+        rangePickerBackgroundColor: surfaceWhite,
+        rangePickerSurfaceTintColor: Colors.transparent,
+        rangePickerHeaderBackgroundColor: surfaceWhite,
+        rangePickerHeaderForegroundColor: textPrimary,
+        rangeSelectionBackgroundColor: primarySurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: border),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: surfaceDark,
+        contentTextStyle: const TextStyle(
+          fontFamily: 'Inter',
+          color: Colors.white,
+          fontSize: 13,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
       cardTheme: CardThemeData(
         color: surfaceWhite,
         elevation: 0,
@@ -232,6 +380,7 @@ class AppTheme {
         centerTitle: false,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(
+          fontFamily: 'Inter',
           color: textPrimary,
           fontSize: 16,
           fontWeight: FontWeight.w600,
@@ -248,6 +397,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(10),
           ),
           textStyle: const TextStyle(
+            fontFamily: 'Inter',
             fontSize: 14,
             fontWeight: FontWeight.w600,
             letterSpacing: 0,
@@ -263,7 +413,11 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -285,8 +439,16 @@ class AppTheme {
           borderRadius: BorderRadius.circular(10),
           borderSide: const BorderSide(color: primary, width: 1.5),
         ),
-        hintStyle: const TextStyle(color: textMuted, fontSize: 14),
-        labelStyle: const TextStyle(color: textSecondary, fontSize: 13),
+        hintStyle: const TextStyle(
+          fontFamily: 'Inter',
+          color: textMuted,
+          fontSize: 14,
+        ),
+        labelStyle: const TextStyle(
+          fontFamily: 'Inter',
+          color: textSecondary,
+          fontSize: 13,
+        ),
       ),
       dividerTheme: const DividerThemeData(
         color: border,
@@ -321,4 +483,3 @@ class NoAnimationPageTransitionsBuilder extends PageTransitionsBuilder {
     return child;
   }
 }
-

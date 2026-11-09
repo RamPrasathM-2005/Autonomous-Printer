@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../config/theme.dart';
+import '../../widgets/ui_feedback.dart';
 import '../../services/admin_api_service.dart';
 import '../../utils/download_helper.dart';
 import '../../widgets/admin/stat_card.dart';
@@ -235,12 +236,20 @@ class _ReportsScreenState extends State<ReportsScreen>
               onSurface: AppTheme.textPrimary,
             ),
           ),
-          child: child!,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480, maxHeight: 620),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: child!,
+              ),
+            ),
+          ),
         );
       },
     );
 
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _periodPreset = 'custom';
         _customStartDate = picked.start;
@@ -424,7 +433,7 @@ class _ReportsScreenState extends State<ReportsScreen>
       title: 'Department Reports',
       onRefresh: _fetchAnalyticsReport,
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const AdminContentSkeleton(showMetrics: true)
           : _errorMessage != null
               ? _buildErrorView()
               : SingleChildScrollView(
@@ -482,6 +491,8 @@ class _ReportsScreenState extends State<ReportsScreen>
             final isMobile = constraints.maxWidth < 600;
 
             final scopeDropdown = DropdownButtonFormField<int?>(
+              menuMaxHeight: 300,
+              dropdownColor: AppTheme.surfaceWhite,
               isExpanded: true,
               value: _selectedDepartmentId,
               decoration: InputDecoration(
@@ -510,6 +521,8 @@ class _ReportsScreenState extends State<ReportsScreen>
             );
 
             final printerDropdown = DropdownButtonFormField<String?>(
+              menuMaxHeight: 300,
+              dropdownColor: AppTheme.surfaceWhite,
               isExpanded: true,
               value: _selectedPrinterId,
               decoration: InputDecoration(
@@ -538,6 +551,8 @@ class _ReportsScreenState extends State<ReportsScreen>
             );
 
             final colorDropdown = DropdownButtonFormField<bool?>(
+              menuMaxHeight: 300,
+              dropdownColor: AppTheme.surfaceWhite,
               isExpanded: true,
               value: _selectedColorMode,
               decoration: InputDecoration(
@@ -672,13 +687,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                         side: BorderSide(color: _periodPreset == 'custom' ? AppTheme.primary : AppTheme.border),
                         onPressed: _pickCustomDateRange,
                       ),
-                      if (_reportData != null) ...[
-                        const SizedBox(width: 16),
-                        Text(
-                          'Scope: ${_reportData!['period_label']}',
-                          style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary, fontStyle: FontStyle.italic),
-                        ),
-                      ],
+
                     ],
                   ),
                 ),
@@ -749,53 +758,53 @@ class _ReportsScreenState extends State<ReportsScreen>
                   iconColor: AppTheme.primary,
                 ),
                 StatCard(
-                  title: 'PAGES PRINTED',
+                  title: 'Pages printed',
                   value: '$totalPages',
                   subtitle: '${s['color_pages'] ?? 0} color, ${s['bw_pages'] ?? 0} B&W pages',
                   icon: Icons.description_rounded,
-                  iconColor: const Color(0xFF6366F1),
+                  iconColor: AppTheme.primary,
                 ),
                 StatCard(
-                  title: 'PRINTING EXPENSE',
+                  title: 'Order value',
                   value: 'Rs. ${totalAmount.toStringAsFixed(2)}',
                   subtitle: 'Average Rs. ${(totalJobs > 0 ? totalAmount / totalJobs : 0.0).toStringAsFixed(2)} per job',
                   icon: Icons.currency_rupee_rounded,
                   iconColor: const Color(0xFF10B981),
                 ),
                 StatCard(
-                  title: 'JOB SUCCESS RATE',
+                  title: 'Success rate',
                   value: '$successRate%',
                   subtitle: '$successJobs completed, $failedJobs failed',
                   icon: Icons.insights_rounded,
                   iconColor: AppTheme.success,
                 ),
                 StatCard(
-                  title: 'ACTIVE PARTICIPANTS',
+                  title: 'Active users',
                   value: '${uDemo['total_active_users'] ?? 0}',
                   subtitle: '${uDemo['faculty_count'] ?? 0} faculty, ${uDemo['student_count'] ?? 0} students',
                   icon: Icons.people_alt_rounded,
                   iconColor: const Color(0xFFF59E0B),
                 ),
                 StatCard(
-                  title: 'AVG PAGES / USER',
+                  title: 'Pages per user',
                   value: '${uDemo['avg_pages_per_user'] ?? 0.0}',
                   subtitle: 'Campus average usage',
                   icon: Icons.auto_stories_rounded,
-                  iconColor: const Color(0xFF8B5CF6),
+                  iconColor: AppTheme.primaryDark,
                 ),
                 StatCard(
-                  title: 'ACTIVE PRINTERS',
+                  title: 'Active printers',
                   value: '${(_reportData!['printer_stats'] as List? ?? []).length}',
                   subtitle: 'Department assigned kiosks',
                   icon: Icons.dns_rounded,
                   iconColor: const Color(0xFF0EA5E9),
                 ),
                 StatCard(
-                  title: 'COLOR UTILIZATION',
+                  title: 'Color pages',
                   value: '${totalPages > 0 ? ((s['color_pages'] ?? 0) / totalPages * 100).toStringAsFixed(1) : 0.0}%',
                   subtitle: '${s['color_pages'] ?? 0} full color pages',
                   icon: Icons.palette_rounded,
-                  iconColor: const Color(0xFFEC4899),
+                  iconColor: AppTheme.primary,
                 ),
               ]
             : [
@@ -807,53 +816,52 @@ class _ReportsScreenState extends State<ReportsScreen>
                   iconColor: AppTheme.primary,
                 ),
                 StatCard(
-                  title: 'TOTAL PAGES PRINTED',
+                  title: 'Pages printed',
                   value: '$totalPages',
                   subtitle: '${s['color_pages'] ?? 0} color, ${s['bw_pages'] ?? 0} B&W pages',
                   icon: Icons.description_rounded,
-                  iconColor: const Color(0xFF6366F1),
+                  iconColor: AppTheme.primary,
                 ),
                 StatCard(
-                  title: 'TOTAL REVENUE (UPI)',
+                  title: 'Order value',
                   value: 'Rs. ${totalAmount.toStringAsFixed(2)}',
-                  subtitle: 'Reconciled digital payments',
                   icon: Icons.currency_rupee_rounded,
                   iconColor: const Color(0xFF10B981),
                 ),
                 StatCard(
-                  title: 'SUCCESS RATE',
+                  title: 'Success rate',
                   value: '$successRate%',
                   subtitle: '$successJobs successful, $failedJobs failed',
                   icon: Icons.check_circle_rounded,
                   iconColor: AppTheme.success,
                 ),
                 StatCard(
-                  title: 'ACTIVE PRINTERS',
+                  title: 'Active printers',
                   value: '$activePrinters',
                   subtitle: 'Online hardware stations',
                   icon: Icons.dns_rounded,
                   iconColor: const Color(0xFF0EA5E9),
                 ),
                 StatCard(
-                  title: 'ACTIVE DEPARTMENTS',
+                  title: 'Active departments',
                   value: '$activeDepts',
                   subtitle: 'Institutional branches',
                   icon: Icons.account_balance_rounded,
                   iconColor: const Color(0xFFF59E0B),
                 ),
                 StatCard(
-                  title: 'TOTAL ACTIVE USERS',
+                  title: 'Active users',
                   value: '${uDemo['total_active_users'] ?? 0}',
                   subtitle: '${uDemo['student_count'] ?? 0} students, ${uDemo['faculty_count'] ?? 0} faculty',
                   icon: Icons.people_outline_rounded,
-                  iconColor: const Color(0xFF8B5CF6),
+                  iconColor: AppTheme.primaryDark,
                 ),
                 StatCard(
-                  title: 'AVERAGE VOLUME / USER',
+                  title: 'Pages per user',
                   value: '${uDemo['avg_pages_per_user'] ?? 0.0} pgs',
                   subtitle: '${uDemo['avg_jobs_per_user'] ?? 0.0} print jobs per user',
                   icon: Icons.analytics_rounded,
-                  iconColor: const Color(0xFFEC4899),
+                  iconColor: AppTheme.primary,
                 ),
               ];
 
@@ -864,7 +872,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             crossAxisCount: crossAxisCount,
             mainAxisSpacing: 16,
             crossAxisSpacing: 16,
-            mainAxisExtent: 180,
+            mainAxisExtent: 154,
           ),
           itemCount: cards.length,
           itemBuilder: (context, i) => cards[i],
@@ -1045,7 +1053,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                     if (colorPages > 0)
                       Expanded(
                         flex: colorPages,
-                        child: Container(color: const Color(0xFFEC4899)),
+                        child: Container(color: AppTheme.primary),
                       ),
                   ],
                 ),
@@ -1073,7 +1081,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                   children: [
                     const Row(
                       children: [
-                        CircleAvatar(radius: 5, backgroundColor: Color(0xFFEC4899)),
+                        CircleAvatar(radius: 5, backgroundColor: AppTheme.primary),
                         SizedBox(width: 6),
                         Text('Color Pages', style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
                       ],
@@ -1135,7 +1143,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                         child: LinearProgressIndicator(
                           value: (share / 100.0).clamp(0.0, 1.0),
                           backgroundColor: const Color(0xFFF1F5F9),
-                          valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF6366F1)),
+                          valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primary),
                           minHeight: 8,
                         ),
                       ),
@@ -1292,25 +1300,28 @@ class _ReportsScreenState extends State<ReportsScreen>
           children: [
             TabBar(
               controller: _tabController,
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              padding: const EdgeInsets.all(4),
               labelColor: AppTheme.primary,
               unselectedLabelColor: AppTheme.textSecondary,
               indicatorColor: AppTheme.primary,
               tabs: [
                 Tab(
                   icon: const Icon(Icons.table_chart_rounded, size: 18),
-                  text: 'Department Summary (${(_reportData!['department_performance'] as List? ?? []).length})',
+                  text: 'Departments (${(_reportData!['department_performance'] as List? ?? []).length})',
                 ),
                 Tab(
                   icon: const Icon(Icons.dns_rounded, size: 18),
-                  text: 'Printer Telemetry (${(_reportData!['printer_stats'] as List? ?? []).length})',
+                  text: 'Printers (${(_reportData!['printer_stats'] as List? ?? []).length})',
                 ),
                 Tab(
                   icon: const Icon(Icons.receipt_long_rounded, size: 18),
-                  text: 'Audit Job Logs ($_jobsTotal)',
+                  text: 'Jobs ($_jobsTotal)',
                 ),
                 Tab(
                   icon: const Icon(Icons.groups_rounded, size: 18),
-                  text: 'User Demographics',
+                  text: 'Users',
                 ),
               ],
             ),
@@ -1813,7 +1824,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    _buildDemographicPill('Faculty Users', '${ud['faculty_count'] ?? 0}', const Color(0xFF6366F1)),
+                    _buildDemographicPill('Faculty Users', '${ud['faculty_count'] ?? 0}', AppTheme.primary),
                     _buildDemographicPill('Student Users', '${ud['student_count'] ?? 0}', const Color(0xFF10B981)),
                     _buildDemographicPill('Guest / Walk-in Orders', '${ud['guest_count'] ?? 0}', const Color(0xFFF59E0B)),
                     _buildDemographicPill('Total Active Users', '${ud['total_active_users'] ?? 0}', AppTheme.primary),

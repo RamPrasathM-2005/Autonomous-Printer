@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/config/theme.dart';
+import 'package:frontend/widgets/ui_feedback.dart';
 import 'package:frontend/screens/admin/reports_screen.dart';
 import 'package:frontend/screens/admin/job_detail_dialog.dart';
 
@@ -18,8 +19,8 @@ void main() {
       ),
     );
 
-    // Initial state: loading indicator
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    // Initial state retains the layout while data loads.
+    expect(find.byType(AdminContentSkeleton), findsOneWidget);
 
     await tester.pumpAndSettle();
 

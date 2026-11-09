@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../config/theme.dart';
+import '../../widgets/ui_feedback.dart';
 import '../../services/admin_api_service.dart';
 import '../../widgets/admin/stat_card.dart';
 import 'admin_shell.dart';
@@ -120,7 +121,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         children: [
           CircleAvatar(
             radius: 3,
-            backgroundColor: isColor ? const Color(0xFF9333EA) : AppTheme.textSecondary,
+            backgroundColor: isColor ? AppTheme.primary : AppTheme.textSecondary,
           ),
           const SizedBox(width: 5),
           Text(
@@ -163,35 +164,30 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             value: depts,
             icon: Icons.business_rounded,
             iconColor: const Color(0xFF2563EB),
-            subtitle: 'Configured business units',
           ),
           StatCard(
             title: 'Registered Users',
             value: users,
             icon: Icons.people_alt_rounded,
             iconColor: const Color(0xFF7C3AED),
-            subtitle: 'Staff & students',
           ),
           StatCard(
             title: 'Station Printers',
             value: printers,
             icon: Icons.print_rounded,
             iconColor: const Color(0xFF059669),
-            subtitle: 'Active print hardware',
           ),
           StatCard(
             title: 'Total Print Jobs',
             value: jobs,
             icon: Icons.receipt_long_rounded,
             iconColor: const Color(0xFFD97706),
-            subtitle: 'Lifetime processed',
           ),
           StatCard(
             title: 'Total Pages Printed',
             value: pages,
             icon: Icons.file_copy_rounded,
             iconColor: const Color(0xFF0891B2),
-            subtitle: 'Physical paper count',
           ),
           StatCard(
             title: 'Successful Print Jobs',
@@ -214,14 +210,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
               ),
             ),
-            subtitle: 'Reliability rate',
           ),
           StatCard(
             title: 'Failed / Cancelled',
             value: failed,
             icon: Icons.cancel_rounded,
             iconColor: AppTheme.danger,
-            subtitle: 'Requires maintenance',
           ),
         ];
 
@@ -232,7 +226,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             crossAxisCount: crossAxisCount,
             mainAxisSpacing: 16,
             crossAxisSpacing: 16,
-            mainAxisExtent: 180,
+            mainAxisExtent: 140,
           ),
           itemCount: cards.length,
           itemBuilder: (context, i) => cards[i],
@@ -287,7 +281,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       children: [
                         Expanded(
                           flex: totalPages > 0 ? colorPages : 0,
-                          child: Container(color: const Color(0xFF9333EA)),
+                          child: Container(color: AppTheme.primary),
                         ),
                         Expanded(
                           flex: totalPages > 0 ? bwPages : 1,
@@ -304,7 +298,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const CircleAvatar(radius: 5, backgroundColor: Color(0xFF9333EA)),
+                        const CircleAvatar(radius: 5, backgroundColor: AppTheme.primary),
                         const SizedBox(width: 8),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -675,6 +669,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       ),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String>(
+                          menuMaxHeight: 300,
+                          borderRadius: BorderRadius.circular(10),
+                          dropdownColor: AppTheme.surfaceWhite,
                           value: deptNames.contains(_selectedDepartmentFilter) ? _selectedDepartmentFilter : 'ALL',
                           icon: const Icon(Icons.arrow_drop_down, size: 20),
                           items: deptNames.map((name) {
@@ -868,19 +865,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   Widget build(BuildContext context) {
     return AdminShell(
       currentSection: AdminNavSection.dashboard,
-      title: 'Infrastructure Dashboard',
+      title: 'Dashboard',
       onRefresh: _loadMetrics,
       body: _isLoading
-          ? const Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(strokeWidth: 2),
-                  SizedBox(height: 16),
-                  Text('Loading admin metrics...', style: TextStyle(color: AppTheme.textSecondary)),
-                ],
-              ),
-            )
+          ? const AdminContentSkeleton(showMetrics: true)
           : _errorMessage != null
               ? Center(
                   child: Card(
@@ -914,15 +902,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        spacing: 16, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          const Text('Printing Dashboard', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-                          OutlinedButton.icon(onPressed: _loadMetrics, icon: const Icon(Icons.refresh_rounded, size: 16), label: const Text('Refresh')),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-
                       // Metrics Cards
                       _buildMetricsGrid(_metrics!),
                       const SizedBox(height: 24),

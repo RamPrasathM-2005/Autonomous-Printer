@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../config/theme.dart';
 import '../../services/admin_auth_service.dart';
 
@@ -32,7 +33,7 @@ class AdminShell extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Sign out'),
-        content: const Text('Are you sure you want to end your administrator session?'),
+        content: const Text('Sign out of your administrator account?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -50,7 +51,8 @@ class AdminShell extends StatelessWidget {
     if (confirmed == true && context.mounted) {
       await AdminAuthService.logout();
       if (context.mounted) {
-        Navigator.of(context).pushNamedAndRemoveUntil('/admin/login', (_) => false);
+        Navigator.of(context)
+            .pushNamedAndRemoveUntil('/admin/login', (_) => false);
       }
     }
   }
@@ -90,34 +92,43 @@ class AdminShell extends StatelessWidget {
     final isSelected = currentSection == section;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-      child: Material(
-        color: isSelected ? AppTheme.primarySurface : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
+      child: Semantics(
+        selected: isSelected,
+        child: Material(
+          color: isSelected ? AppTheme.primarySurface : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
-          onTap: () {
-            if (isDrawer) Navigator.of(context).pop();
-            _navigateTo(context, section);
-          },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            child: Row(
-              children: [
-                Icon(
-                  icon,
-                  size: 20,
-                  color: isSelected ? AppTheme.primary : AppTheme.textSecondary,
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                    color: isSelected ? AppTheme.primaryDark : AppTheme.textPrimary,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () {
+              if (isDrawer) Navigator.of(context).pop();
+              _navigateTo(context, section);
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              child: Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 20,
+                    color: isSelected
+                        ? AppTheme.primary
+                        : AppTheme.textSecondary,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                      color: isSelected
+                          ? AppTheme.primaryDark
+                          : AppTheme.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -138,7 +149,9 @@ class AdminShell extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
             decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: AppTheme.border, width: 1)),
+              border: Border(
+                bottom: BorderSide(color: AppTheme.border, width: 1),
+              ),
             ),
             child: Row(
               children: [
@@ -235,35 +248,14 @@ class AdminShell extends StatelessWidget {
               ],
             ),
           ),
-          // Sidebar Footer / Logout
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: AppTheme.border, width: 1)),
-            ),
-            child: Column(
-              children: [
-                Material(
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                  child: ListTile(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    leading: const Icon(Icons.logout, size: 20, color: AppTheme.danger),
-                    title: const Text(
-                      'Sign out',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.danger,
-                      ),
-                    ),
-                    onTap: () {
-                      if (isDrawer) Navigator.of(context).pop();
-                      _handleLogout(context);
-                    },
-                  ),
-                ),
-              ],
+          const Padding(
+            padding: EdgeInsets.all(20),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Administration',
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+              ),
             ),
           ),
         ],
@@ -281,7 +273,7 @@ class AdminShell extends StatelessWidget {
         backgroundColor: AppTheme.surfaceWhite,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        leading: isDesktop ? null : null, // Uses default Drawer hamburger if not desktop
+        automaticallyImplyLeading: !isDesktop,
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -296,55 +288,66 @@ class AdminShell extends StatelessWidget {
                 ),
               ),
             ),
-            if (isDesktop) const SizedBox(width: 8),
-            if (isDesktop) Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppTheme.successSurface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.successBorder, width: 1),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircleAvatar(radius: 3, backgroundColor: AppTheme.success),
-                  SizedBox(width: 5),
-                  Text(
-                    'Online',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.success,
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
         actions: [
           if (onRefresh != null)
             IconButton(
               tooltip: 'Refresh data',
-              icon: const Icon(Icons.refresh_rounded, color: AppTheme.textSecondary),
+              icon: const Icon(
+                Icons.refresh_rounded,
+                color: AppTheme.textSecondary,
+              ),
               onPressed: onRefresh,
             ),
-          if (!isDesktop)
-            IconButton(tooltip: 'User App', icon: const Icon(Icons.open_in_new_rounded), onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false)),
-          if (isDesktop) TextButton.icon(
-            icon: const Icon(Icons.open_in_new_rounded, size: 16),
-            label: const Text('User App'),
-            style: TextButton.styleFrom(
-              foregroundColor: AppTheme.primary,
-              textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ...?actions,
+          PopupMenuButton<String>(
+            tooltip: 'Administrator account',
+            offset: const Offset(0, 44),
+            onSelected: (value) {
+              if (value == 'logout') {
+                _handleLogout(context);
+              } else if (value == 'customer') {
+                Navigator.of(context)
+                    .pushNamedAndRemoveUntil('/', (_) => false);
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'customer',
+                child: Row(
+                  children: [
+                    Icon(Icons.open_in_new_rounded, size: 18),
+                    SizedBox(width: 10),
+                    Text('User App'),
+                  ],
+                ),
+              ),
+              PopupMenuDivider(),
+              PopupMenuItem(
+                value: 'logout',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.logout_rounded,
+                      size: 18,
+                      color: AppTheme.danger,
+                    ),
+                    SizedBox(width: 10),
+                    Text('Sign out', style: TextStyle(color: AppTheme.danger)),
+                  ],
+                ),
+              ),
+            ],
+            icon: const CircleAvatar(
+              radius: 17,
+              backgroundColor: AppTheme.primarySurface,
+              child: Icon(
+                Icons.person_outline_rounded,
+                size: 19,
+                color: AppTheme.primaryDark,
+              ),
             ),
-            onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            tooltip: 'Sign out',
-            icon: const Icon(Icons.exit_to_app_rounded, color: AppTheme.danger),
-            onPressed: () => _handleLogout(context),
           ),
           const SizedBox(width: 12),
         ],
@@ -353,7 +356,9 @@ class AdminShell extends StatelessWidget {
           child: Divider(height: 1, thickness: 1, color: AppTheme.border),
         ),
       ),
-      drawer: isDesktop ? null : Drawer(child: _buildSidebar(context, isDrawer: true)),
+      drawer: isDesktop
+          ? null
+          : Drawer(child: _buildSidebar(context, isDrawer: true)),
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

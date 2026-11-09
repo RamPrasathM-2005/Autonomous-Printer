@@ -43,35 +43,21 @@ class UserAction extends StatelessWidget {
 
         return Padding(
           padding: const EdgeInsets.only(right: 8),
-          child: Tooltip(
-            message: user.displayName,
-            child: InkWell(
-              onTap: () => _showProfileDialog(context, user),
-              customBorder: const CircleBorder(),
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppTheme.primary,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.primary.withValues(alpha: 0.2),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  user.initials,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                    letterSpacing: 0.5,
-                  ),
-                ),
+          child: IconButton(
+            tooltip: user.displayName,
+            onPressed: () => _showProfileDialog(context, user),
+            style: IconButton.styleFrom(
+              backgroundColor: AppTheme.primarySurface,
+              foregroundColor: AppTheme.primaryDark,
+              side: const BorderSide(color: AppTheme.primaryBorder),
+              minimumSize: const Size(40, 40),
+            ),
+            icon: Text(
+              user.initials,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.primaryDark,
               ),
             ),
           ),
@@ -173,6 +159,8 @@ class _UserProfileModalState extends State<_UserProfileModal> {
 
     return Dialog(
       backgroundColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
@@ -516,6 +504,8 @@ class _OrderHistoryDialogState extends State<_OrderHistoryDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       backgroundColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520, maxHeight: 600),

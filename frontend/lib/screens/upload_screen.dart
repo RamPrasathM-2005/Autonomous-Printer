@@ -180,7 +180,9 @@ class _UploadScreenState extends State<UploadScreen>
     setState(() => _isLoadingStations = true);
     try {
       final depts = await _apiService.fetchDepartments();
-      final deptId = _selectedDepartment != null ? _selectedDepartment!['id'] as int? : null;
+      final deptId = _selectedDepartment != null
+          ? _selectedDepartment!['id'] as int?
+          : null;
       final stations =
           await (widget.loadStations?.call() ??
               _apiService.fetchPrintServers(departmentId: deptId));
@@ -192,7 +194,10 @@ class _UploadScreenState extends State<UploadScreen>
         if (stations.isNotEmpty) {
           _selectedStation = stations.firstWhere(
             (s) => s.id == ApiConfig.selectedStationId,
-            orElse: () => stations.firstWhere((s) => s.isOnline, orElse: () => stations.first),
+            orElse: () => stations.firstWhere(
+              (s) => s.isOnline,
+              orElse: () => stations.first,
+            ),
           );
         }
         _isLoadingStations = false;
@@ -212,7 +217,10 @@ class _UploadScreenState extends State<UploadScreen>
             if (stations.isNotEmpty) {
               _selectedStation = stations.firstWhere(
                 (s) => s.id == ApiConfig.selectedStationId,
-                orElse: () => stations.firstWhere((s) => s.isOnline, orElse: () => stations.first),
+                orElse: () => stations.firstWhere(
+                  (s) => s.isOnline,
+                  orElse: () => stations.first,
+                ),
               );
             }
             _isLoadingStations = false;
@@ -237,7 +245,9 @@ class _UploadScreenState extends State<UploadScreen>
     });
     try {
       final deptId = dept != null ? dept['id'] as int? : null;
-      final stations = await _apiService.fetchPrintServers(departmentId: deptId);
+      final stations = await _apiService.fetchPrintServers(
+        departmentId: deptId,
+      );
       if (!mounted) return;
       setState(() {
         _stations = stations;
@@ -245,7 +255,10 @@ class _UploadScreenState extends State<UploadScreen>
         if (stations.isNotEmpty) {
           _selectedStation = stations.firstWhere(
             (s) => s.id == ApiConfig.selectedStationId,
-            orElse: () => stations.firstWhere((s) => s.isOnline, orElse: () => stations.first),
+            orElse: () => stations.firstWhere(
+              (s) => s.isOnline,
+              orElse: () => stations.first,
+            ),
           );
         }
         _isLoadingStations = false;
@@ -390,7 +403,7 @@ class _UploadScreenState extends State<UploadScreen>
         final item = _selectedFiles[i];
         setState(() {
           _uploadStatusText = 'Uploading ${i + 1} of $total: ${item.name}';
-          _uploadProgress = (i + 0.5) / total;
+          _uploadProgress = i / total;
         });
 
         final doc =
@@ -445,7 +458,11 @@ class _UploadScreenState extends State<UploadScreen>
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         children: [
-          const Icon(Icons.phone_android_rounded, color: Colors.white, size: 20),
+          const Icon(
+            Icons.phone_android_rounded,
+            color: Colors.white,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           const Expanded(
             child: Text(
@@ -493,7 +510,7 @@ class _UploadScreenState extends State<UploadScreen>
       appBar: _buildAppBar(),
       body: UiProcessingOverlay(
         isProcessing: _isUploading,
-        title: 'Uploading Files',
+        title: 'Uploading files',
         message: _uploadStatusText,
         progress: _uploadProgress,
         child: Column(
@@ -536,12 +553,6 @@ class _UploadScreenState extends State<UploadScreen>
 
                         // File list
                         if (_selectedFiles.isNotEmpty) ...[_buildFileList()],
-
-                        // Upload progress
-                        if (_isUploading) ...[
-                          const SizedBox(height: 16),
-                          _buildUploadProgress(),
-                        ],
 
                         const SizedBox(height: 32),
                       ],
@@ -656,7 +667,10 @@ class _UploadScreenState extends State<UploadScreen>
                   value: null,
                   child: ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.apartment_rounded, color: AppTheme.primary),
+                    leading: Icon(
+                      Icons.apartment_rounded,
+                      color: AppTheme.primary,
+                    ),
                     title: Text('All Departments (Campus Wide)'),
                     subtitle: Text('Show all stations across campus'),
                   ),
@@ -666,10 +680,14 @@ class _UploadScreenState extends State<UploadScreen>
                     value: d,
                     child: ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.school_outlined, color: AppTheme.primary),
+                      leading: const Icon(
+                        Icons.school_outlined,
+                        color: AppTheme.primary,
+                      ),
                       title: Text('${d['code']} - ${d['name']}'),
                       subtitle: Text(
-                        d['description'] != null && d['description'].toString().isNotEmpty
+                        d['description'] != null &&
+                                d['description'].toString().isNotEmpty
                             ? d['description'].toString()
                             : 'Department of ${d['name']}',
                       ),
@@ -693,8 +711,8 @@ class _UploadScreenState extends State<UploadScreen>
                         _isLoadingStations
                             ? 'Loading departments...'
                             : (_stations.isEmpty
-                                ? selectedDeptName
-                                : '$selectedDeptName (${_stations.where((s) => s.isOnline).length} online)'),
+                                  ? selectedDeptName
+                                  : '$selectedDeptName (${_stations.where((s) => s.isOnline).length} online)'),
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -704,13 +722,16 @@ class _UploadScreenState extends State<UploadScreen>
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const Icon(Icons.expand_more, size: 16, color: AppTheme.primary),
+                    const Icon(
+                      Icons.expand_more,
+                      size: 16,
+                      color: AppTheme.primary,
+                    ),
                   ],
                 ),
               ),
             ),
           ),
-
         ],
       ),
     );
@@ -890,9 +911,8 @@ class _UploadScreenState extends State<UploadScreen>
                 ),
                 if (!_isUploading) ...[
                   const SizedBox(width: 12),
-                  GestureDetector(
-                    onTap: _clearAllFiles,
-                    behavior: HitTestBehavior.opaque,
+                  TextButton(
+                    onPressed: _clearAllFiles,
                     child: const Text(
                       'Clear all',
                       style: TextStyle(
@@ -930,7 +950,6 @@ class _UploadScreenState extends State<UploadScreen>
         border: Border.all(
           color: file.isCompleted ? AppTheme.successBorder : AppTheme.border,
         ),
-        boxShadow: AppTheme.cardShadow,
       ),
       child: Column(
         children: [
@@ -1000,77 +1019,13 @@ class _UploadScreenState extends State<UploadScreen>
                 ),
                 const SizedBox(width: 8),
               ],
-              GestureDetector(
-                onTap: _isUploading ? null : () => _removeFile(index),
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 16,
-                    color: _isUploading ? AppTheme.border : AppTheme.textMuted,
-                  ),
-                ),
+              IconButton(
+                tooltip: 'Remove ${file.name}',
+                onPressed: _isUploading ? null : () => _removeFile(index),
+                icon: const Icon(Icons.close_rounded, size: 18),
+                color: AppTheme.textSecondary,
               ),
             ],
-          ),
-          if (_isUploading) ...[
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: LinearProgressIndicator(
-                value: file.isCompleted ? 1.0 : null,
-                minHeight: 3,
-                backgroundColor: AppTheme.surfaceLight,
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  file.isCompleted ? AppTheme.success : AppTheme.primary,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildUploadProgress() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppTheme.primarySurface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.primaryBorder),
-      ),
-      child: Row(
-        children: [
-          const SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(
-              strokeWidth: 1.5,
-              color: AppTheme.primary,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              _uploadStatusText,
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppTheme.primary,
-                fontWeight: FontWeight.w500,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          Text(
-            '${(_uploadProgress * 100).toInt()}%',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.primary,
-            ),
           ),
         ],
       ),
@@ -1113,84 +1068,32 @@ class _UploadScreenState extends State<UploadScreen>
                   // Cancel button — only when there are files
                   if (hasFiles && !_isUploading) ...[
                     const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: _clearAllFiles,
-                      child: Container(
-                        height: 44,
+                    OutlinedButton(
+                      onPressed: _clearAllFiles,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 44),
                         padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: AppTheme.border),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.center,
-                        child: const Text(
-                          'Clear',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
                       ),
+                      child: const Text('Clear'),
                     ),
                   ],
                   const SizedBox(width: 8),
                   // Continue / Upload button
-                  GestureDetector(
-                    onTap: (_selectedFiles.isEmpty || _isUploading)
-                        ? null
-                        : _handleNext,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 150),
-                      height: 44,
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      decoration: BoxDecoration(
-                        color: hasFiles && !_isUploading
-                            ? AppTheme.primary
-                            : AppTheme.surfaceSubtle,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: hasFiles && !_isUploading
-                              ? AppTheme.primary
-                              : AppTheme.border,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (_isUploading) ...[
-                            const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                          Text(
-                            _isUploading ? 'Uploading' : 'Continue',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: hasFiles && !_isUploading
-                                  ? Colors.white
-                                  : AppTheme.textMuted,
-                            ),
-                          ),
-                          if (!_isUploading) ...[
-                            const SizedBox(width: 6),
-                            Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 16,
-                              color: hasFiles
-                                  ? Colors.white
-                                  : AppTheme.textMuted,
-                            ),
-                          ],
+                  FilledButton(
+                    onPressed: !hasFiles || _isUploading ? null : _handleNext,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_isUploading ? 'Uploading' : 'Continue'),
+                        if (!_isUploading) ...[
+                          const SizedBox(width: 8),
+                          const Icon(Icons.arrow_forward_rounded, size: 16),
                         ],
-                      ),
+                      ],
                     ),
                   ),
                 ],

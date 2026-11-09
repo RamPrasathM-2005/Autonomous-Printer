@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../config/api_config.dart';
 import '../config/theme.dart';
+import 'ui_feedback.dart';
 import '../models/user_profile.dart';
 import '../services/customer_auth_service.dart';
 import '../services/api_error.dart';
@@ -12,8 +13,14 @@ import '../services/api_error.dart';
 class AuthDialog extends StatefulWidget {
   final bool initialIsSignUp;
   final String? reason;
+  final CustomerAuthService? auth;
 
-  const AuthDialog({super.key, this.initialIsSignUp = false, this.reason});
+  const AuthDialog({
+    super.key,
+    this.initialIsSignUp = false,
+    this.reason,
+    this.auth,
+  });
 
   static Future<UserProfile?> show(
     BuildContext context, {
@@ -33,7 +40,7 @@ class AuthDialog extends StatefulWidget {
 }
 
 class _AuthDialogState extends State<AuthDialog> {
-  final CustomerAuthService _auth = CustomerAuthService();
+  late final CustomerAuthService _auth;
 
   late bool _isSignUp;
 
@@ -57,6 +64,7 @@ class _AuthDialogState extends State<AuthDialog> {
   @override
   void initState() {
     super.initState();
+    _auth = widget.auth ?? CustomerAuthService();
     _isSignUp = widget.initialIsSignUp;
     _loadDepartments();
   }
@@ -114,6 +122,7 @@ class _AuthDialogState extends State<AuthDialog> {
   }
 
   Future<void> _handleSendOtp() async {
+    if (_isBusy || _otpCooldown > 0) return;
     final email = _emailController.text.trim().toLowerCase();
     final emailRegex = RegExp(
       r'^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$',
@@ -127,7 +136,8 @@ class _AuthDialogState extends State<AuthDialog> {
     }
     if (!ApiConfig.isAllowedEmail(email)) {
       setState(() {
-        _error = 'Only institutional email addresses ending with @${ApiConfig.allowedStudentDomain} are allowed';
+        _error =
+            'Only institutional email addresses ending with @${ApiConfig.allowedStudentDomain} are allowed';
         _info = null;
       });
       return;
@@ -169,6 +179,7 @@ class _AuthDialogState extends State<AuthDialog> {
   }
 
   Future<void> _handleSubmit() async {
+    if (_isBusy) return;
     final email = _emailController.text.trim().toLowerCase();
     final otp = _otpController.text.trim();
 
@@ -180,7 +191,10 @@ class _AuthDialogState extends State<AuthDialog> {
       return;
     }
     if (!ApiConfig.isAllowedEmail(email)) {
-      setState(() => _error = 'Only institutional email addresses ending with @${ApiConfig.allowedStudentDomain} are allowed');
+      setState(
+        () => _error =
+            'Only institutional email addresses ending with @${ApiConfig.allowedStudentDomain} are allowed',
+      );
       return;
     }
     if (!RegExp(r'^\d{6}$').hasMatch(otp)) {
@@ -252,7 +266,8 @@ class _AuthDialogState extends State<AuthDialog> {
         color: Color(0xFF1A56DB),
       ),
       prefixIcon: prefixIcon,
-      suffix: suffix,
+      suffixIcon: suffix,
+      suffixIconConstraints: const BoxConstraints(minHeight: 40, minWidth: 0),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       filled: true,
       fillColor: Colors.white,
@@ -283,6 +298,8 @@ class _AuthDialogState extends State<AuthDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       backgroundColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: Center(
         child: SingleChildScrollView(
@@ -378,107 +395,12 @@ class _AuthDialogState extends State<AuthDialog> {
                   // Divider
                   const Divider(height: 1, color: AppTheme.border),
 
-                  // Tabs: Sign in & Sign up in the same row
                   Padding(
                     padding: const EdgeInsets.fromLTRB(22, 16, 22, 8),
-                    child: Container(
-                      height: 44,
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9), // Slate 100
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () => _switchTab(false),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                decoration: BoxDecoration(
-                                  color: !_isSignUp
-                                      ? const Color(0xFFEFF6FF)
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(7),
-                                  border: Border.all(
-                                    color: !_isSignUp
-                                        ? const Color(0xFF93C5FD)
-                                        : Colors.transparent,
-                                    width: 1.2,
-                                  ),
-                                  boxShadow: !_isSignUp
-                                      ? [
-                                          BoxShadow(
-                                            color: const Color(0xFF1E40AF)
-                                                .withValues(alpha: 0.08),
-                                            blurRadius: 4,
-                                            offset: const Offset(0, 1),
-                                          ),
-                                        ]
-                                      : null,
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  'Sign in',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: !_isSignUp
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                    color: !_isSignUp
-                                        ? const Color(0xFF1D4ED8)
-                                        : AppTheme.textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () => _switchTab(true),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                decoration: BoxDecoration(
-                                  color: _isSignUp
-                                      ? const Color(0xFFEFF6FF)
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(7),
-                                  border: Border.all(
-                                    color: _isSignUp
-                                        ? const Color(0xFF93C5FD)
-                                        : Colors.transparent,
-                                    width: 1.2,
-                                  ),
-                                  boxShadow: _isSignUp
-                                      ? [
-                                          BoxShadow(
-                                            color: const Color(0xFF1E40AF)
-                                                .withValues(alpha: 0.08),
-                                            blurRadius: 4,
-                                            offset: const Offset(0, 1),
-                                          ),
-                                        ]
-                                      : null,
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  'Sign up',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: _isSignUp
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                    color: _isSignUp
-                                        ? const Color(0xFF1D4ED8)
-                                        : AppTheme.textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                    child: UiSegmentedTabs<bool>(
+                      value: _isSignUp,
+                      options: const {false: 'Sign in', true: 'Sign up'},
+                      onChanged: _isBusy ? null : _switchTab,
                     ),
                   ),
 
@@ -586,41 +508,41 @@ class _AuthDialogState extends State<AuthDialog> {
                         if (_isSignUp) ...[
                           TextField(
                             controller: _nameController,
+                            enabled: !_isBusy,
                             textCapitalization: TextCapitalization.words,
                             decoration: _googleStyleInputDecoration(
                               label: 'Full Name',
-                              prefixIcon: const Icon(
-                                Icons.person_outline_rounded,
-                                size: 20,
-                              ),
                             ),
                           ),
                           const SizedBox(height: 12),
                           TextField(
                             controller: _rollController,
+                            enabled: !_isBusy,
                             textCapitalization: TextCapitalization.characters,
                             decoration: _googleStyleInputDecoration(
                               label: 'Roll Number',
-                              prefixIcon: const Icon(
-                                Icons.badge_outlined,
-                                size: 20,
-                              ),
                             ),
                           ),
                           const SizedBox(height: 12),
                           DropdownButtonFormField<String>(
                             value: _selectedDepartment,
+                            isExpanded: true,
+                            menuMaxHeight: 280,
+                            borderRadius: BorderRadius.circular(10),
+                            dropdownColor: Colors.white,
+                            icon: const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 18,
+                            ),
                             decoration: _googleStyleInputDecoration(
                               label: 'Department',
-                              prefixIcon: const Icon(
-                                Icons.account_balance_outlined,
-                                size: 20,
-                              ),
                             ),
                             items: _dbDepartments.map((dept) {
                               final name = dept['name'] as String? ?? '';
                               final code = dept['code'] as String? ?? '';
-                              final label = code.isNotEmpty ? '$name ($code)' : name;
+                              final label = code.isNotEmpty
+                                  ? '$name ($code)'
+                                  : name;
                               return DropdownMenuItem(
                                 value: name,
                                 child: Text(
@@ -630,11 +552,13 @@ class _AuthDialogState extends State<AuthDialog> {
                                 ),
                               );
                             }).toList(),
-                            onChanged: (val) {
-                              if (val != null) {
-                                setState(() => _selectedDepartment = val);
-                              }
-                            },
+                            onChanged: _isBusy
+                                ? null
+                                : (val) {
+                                    if (val != null) {
+                                      setState(() => _selectedDepartment = val);
+                                    }
+                                  },
                           ),
                           const SizedBox(height: 12),
                         ],
@@ -642,15 +566,12 @@ class _AuthDialogState extends State<AuthDialog> {
                         // Email Address with prominent Get OTP button
                         TextField(
                           controller: _emailController,
+                          enabled: !_isBusy,
                           keyboardType: TextInputType.emailAddress,
                           autocorrect: false,
                           enableSuggestions: false,
                           decoration: _googleStyleInputDecoration(
-                            label: 'Institutional Email (@nec.edu.in)',
-                            prefixIcon: const Icon(
-                              Icons.email_outlined,
-                              size: 20,
-                            ),
+                            label: 'Institutional email',
                             suffix: Padding(
                               padding: const EdgeInsets.only(right: 6),
                               child: OutlinedButton(
@@ -691,6 +612,8 @@ class _AuthDialogState extends State<AuthDialog> {
                         // OTP Code
                         TextField(
                           controller: _otpController,
+                          enabled: !_isBusy,
+                          autofillHints: const [AutofillHints.oneTimeCode],
                           keyboardType: TextInputType.number,
                           inputFormatters: [
                             FilteringTextInputFormatter.digitsOnly,
@@ -698,10 +621,6 @@ class _AuthDialogState extends State<AuthDialog> {
                           ],
                           decoration: _googleStyleInputDecoration(
                             label: 'Verification code (OTP)',
-                            prefixIcon: const Icon(
-                              Icons.pin_outlined,
-                              size: 20,
-                            ),
                           ),
                         ),
                         const SizedBox(height: 20),
@@ -712,20 +631,17 @@ class _AuthDialogState extends State<AuthDialog> {
                           child: FilledButton(
                             onPressed: _isBusy ? null : _handleSubmit,
                             style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF0F172A),
+                              backgroundColor: AppTheme.primary,
                               foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8),
                               ),
                             ),
                             child: _isBusy
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
+                                ? const UiSpinner(
+                                    size: 18,
+                                    color: Colors.white,
+                                    label: 'Signing in',
                                   )
                                 : Row(
                                     mainAxisAlignment: MainAxisAlignment.center,
@@ -748,7 +664,6 @@ class _AuthDialogState extends State<AuthDialog> {
                                   ),
                           ),
                         ),
-
                       ],
                     ),
                   ),

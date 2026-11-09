@@ -250,6 +250,8 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
 
     return Dialog(
       backgroundColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: Center(
         child: Container(

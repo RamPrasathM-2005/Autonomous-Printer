@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../config/theme.dart';
+import '../../widgets/ui_feedback.dart';
 import '../../services/admin_api_service.dart';
 import '../../widgets/admin/stat_card.dart';
 import 'admin_shell.dart';
@@ -161,7 +162,7 @@ class _PrintersScreenState extends State<PrintersScreen> with SingleTickerProvid
                 child: const Icon(Icons.print_outlined, color: AppTheme.primary, size: 20),
               ),
               const SizedBox(width: 12),
-              const Text('Map CUPS Printer', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const Text('Register printer', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             ],
           ),
           content: SizedBox(
@@ -171,11 +172,6 @@ class _PrintersScreenState extends State<PrintersScreen> with SingleTickerProvid
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Register a local CUPS printer to this Print Agent station.',
-                    style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
-                  ),
-                  const SizedBox(height: 16),
                   TextField(
                     controller: cupsCtrl,
                     decoration: InputDecoration(
@@ -197,6 +193,9 @@ class _PrintersScreenState extends State<PrintersScreen> with SingleTickerProvid
                   ),
                   const SizedBox(height: 14),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    menuMaxHeight: 300,
+                    dropdownColor: AppTheme.surfaceWhite,
                     value: selectedServerId,
                     decoration: InputDecoration(
                       labelText: 'Assigned Print Agent *',
@@ -223,6 +222,9 @@ class _PrintersScreenState extends State<PrintersScreen> with SingleTickerProvid
                   ),
                   const SizedBox(height: 14),
                   DropdownButtonFormField<int?>(
+                    isExpanded: true,
+                    menuMaxHeight: 300,
+                    dropdownColor: AppTheme.surfaceWhite,
                     value: selectedDeptId,
                     decoration: InputDecoration(
                       labelText: 'Department',
@@ -301,7 +303,7 @@ class _PrintersScreenState extends State<PrintersScreen> with SingleTickerProvid
                   }
                 }
               },
-              child: const Text('Save & Map Printer'),
+              child: const Text('Save'),
             ),
           ],
         ),
@@ -351,6 +353,9 @@ class _PrintersScreenState extends State<PrintersScreen> with SingleTickerProvid
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    menuMaxHeight: 300,
+                    dropdownColor: AppTheme.surfaceWhite,
                     value: selectedServerId,
                     decoration: InputDecoration(
                       labelText: 'Assigned Print Agent',
@@ -369,6 +374,9 @@ class _PrintersScreenState extends State<PrintersScreen> with SingleTickerProvid
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<int?>(
+                    isExpanded: true,
+                    menuMaxHeight: 300,
+                    dropdownColor: AppTheme.surfaceWhite,
                     value: selectedDeptId,
                     decoration: InputDecoration(
                       labelText: 'Department',
@@ -496,7 +504,7 @@ class _PrintersScreenState extends State<PrintersScreen> with SingleTickerProvid
 
   Widget _buildBody() {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const AdminContentSkeleton();
     }
 
     if (_error != null) {
@@ -604,7 +612,7 @@ class _PrintersScreenState extends State<PrintersScreen> with SingleTickerProvid
                   physics: const NeverScrollableScrollPhysics(),
                   crossAxisSpacing: 16,
                   mainAxisSpacing: 16,
-                  childAspectRatio: isNarrow ? 2.2 : 2.5,
+                  mainAxisExtent: 140,
                   children: [
                     StatCard(
                       title: 'Total Registered',
@@ -662,6 +670,9 @@ class _PrintersScreenState extends State<PrintersScreen> with SingleTickerProvid
                     ),
                     const SizedBox(width: 16),
                     DropdownButton<String>(
+                      menuMaxHeight: 300,
+                      borderRadius: BorderRadius.circular(10),
+                      dropdownColor: AppTheme.surfaceWhite,
                       value: _statusFilter,
                       underline: const SizedBox(),
                       items: const [
@@ -945,6 +956,9 @@ class _PrintersScreenState extends State<PrintersScreen> with SingleTickerProvid
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<int?>(
+                    isExpanded: true,
+                    menuMaxHeight: 300,
+                    dropdownColor: AppTheme.surfaceWhite,
                     value: selectedDeptId,
                     decoration: InputDecoration(
                       labelText: 'Department *',
@@ -1309,6 +1323,9 @@ class _PrintersScreenState extends State<PrintersScreen> with SingleTickerProvid
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DropdownButtonFormField<int?>(
+                    isExpanded: true,
+                    menuMaxHeight: 300,
+                    dropdownColor: AppTheme.surfaceWhite,
                     value: selectedDeptId,
                     decoration: InputDecoration(
                       labelText: 'Department',
