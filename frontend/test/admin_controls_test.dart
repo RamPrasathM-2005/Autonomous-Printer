@@ -8,6 +8,8 @@ import 'package:frontend/config/theme.dart';
 import 'package:frontend/screens/admin/printers_screen.dart';
 import 'package:frontend/screens/admin/settings_screen.dart';
 import 'package:frontend/screens/admin/users_screen.dart';
+import 'package:frontend/screens/admin/departments_screen.dart';
+import 'package:frontend/screens/admin/department_detail_dialog.dart';
 import 'package:frontend/services/session_store.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -16,7 +18,7 @@ import 'ui_review_capture.dart';
 
 void main() {
   setUpAll(() async {
-    for (final family in ['Inter', 'Roboto', 'Ahem']) {
+    for (final family in ['Inter', 'Roboto', 'Ahem', 'monospace']) {
       final loader = FontLoader(family)
         ..addFont(rootBundle.load('assets/fonts/Manrope-Regular.ttf'));
       await loader.load();
@@ -34,7 +36,13 @@ void main() {
   });
 
   for (final width in [390.0, 1280.0]) {
-    for (final screen in ['printers', 'users', 'settings']) {
+    for (final screen in [
+      'printers',
+      'users',
+      'settings',
+      'departments',
+      'department-detail',
+    ]) {
       testWidgets('Populated $screen controls at $width', (tester) async {
         tester.view.physicalSize = Size(width, 1000);
         tester.view.devicePixelRatio = 1;
@@ -51,10 +59,17 @@ void main() {
                 key: boundary,
                 child: MaterialApp(
                   debugShowCheckedModeBanner: false,
-                  theme: AppTheme.lightTheme,
+                  theme: AppTheme.adminTheme,
                   home: switch (screen) {
                     'printers' => const PrintersScreen(),
                     'users' => const UsersScreen(),
+                    'departments' => const DepartmentsScreen(),
+                    'department-detail' => const Scaffold(
+                      body: DepartmentDetailDialog(
+                        departmentId: 1,
+                        departmentName: 'Engineering',
+                      ),
+                    ),
                     _ => const SettingsScreen(),
                   },
                 ),
@@ -63,9 +78,52 @@ void main() {
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);
             await capture(tester, boundary, '$screen-${width.toInt()}');
-            if (screen != 'settings') {
+            if (screen == 'printers' || screen == 'users') {
+              final menu = find.byType(PopupMenuButton<int>).first;
+              await tester.ensureVisible(menu);
+              await tester.tap(menu);
+              await tester.pumpAndSettle();
+              expect(
+                find.text(
+                  screen == 'printers' ? 'Delete Mapping' : 'Delete User',
+                ),
+                findsOneWidget,
+              );
+              await capture(
+                tester,
+                boundary,
+                '$screen-actions-${width.toInt()}',
+              );
+              await tester.tap(
+                find.text(
+                  screen == 'printers'
+                      ? 'Edit Configuration'
+                      : 'Edit User Account',
+                ),
+              );
+              await tester.pumpAndSettle();
+              expect(find.byType(AlertDialog), findsOneWidget);
+              expect(tester.takeException(), isNull);
+              await tester.tap(find.text('Cancel').last);
+              await tester.pumpAndSettle();
+            }
+            if (screen == 'users') {
+              await tester.ensureVisible(
+                find.byType(DropdownButton<int?>).first,
+              );
+              await tester.tap(find.byType(DropdownButton<int?>).first);
+              await tester.pumpAndSettle();
+              await capture(tester, boundary, 'users-select-${width.toInt()}');
+              await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+              await tester.pumpAndSettle();
+            }
+            if (['printers', 'users', 'departments'].contains(screen)) {
               final button = find.text(
-                screen == 'printers' ? 'Register Printer' : 'Add User',
+                screen == 'printers'
+                    ? 'Register Printer'
+                    : screen == 'departments'
+                    ? 'New Department'
+                    : 'Add User',
               );
               await tester.ensureVisible(button);
               await tester.tap(button);
@@ -77,6 +135,33 @@ void main() {
               await tester.pumpAndSettle();
               expect(find.byType(AlertDialog), findsNothing);
             }
+            if (screen == 'printers') {
+              await tester.tap(find.text('Agents (1)'));
+              await tester.pumpAndSettle();
+              expect(tester.takeException(), isNull);
+              await capture(tester, boundary, 'agents-${width.toInt()}');
+              await tester.ensureVisible(
+                find.byType(PopupMenuButton<int>).first,
+              );
+              await tester.tap(find.byType(PopupMenuButton<int>).first);
+              await tester.pumpAndSettle();
+              expect(find.text('Find Printers'), findsOneWidget);
+              expect(find.text('Delete Agent'), findsOneWidget);
+              await tester.tap(find.text('Edit Agent'));
+              await tester.pumpAndSettle();
+              expect(find.byType(AlertDialog), findsOneWidget);
+              expect(tester.takeException(), isNull);
+              await tester.tap(find.text('Cancel').last);
+              await tester.pumpAndSettle();
+            }
+            if (screen == 'settings') {
+              await tester.enterText(find.byType(TextField).first, '3.50');
+              await tester.tap(find.text('Pricing'));
+              await tester.pumpAndSettle();
+              await tester.tap(find.text('Pricing'));
+              await tester.pumpAndSettle();
+              expect(find.text('3.50'), findsOneWidget);
+            }
             expect(mutations, isEmpty);
             await tester.pumpWidget(const SizedBox());
           },
@@ -84,6 +169,34 @@ void main() {
             if (request.method != 'GET') mutations.add(request.method);
             final path = request.url.path.replaceFirst('/achuppori', '');
             final dynamic data = switch (path) {
+              '/api/departments/1' => {
+                'id': 1,
+                'name': 'Engineering',
+                'code': 'ENG',
+                'users': [],
+                'printers': [],
+                'recent_jobs': [],
+                'users_count': 1,
+                'printers_count': 1,
+                'jobs_count': 2,
+                'pages_count': 4,
+              },
+              '/api/admin/settings' => {
+                'current_admin_email': 'administrator@nec.edu.in',
+                'email_provider': 'smtp',
+                'smtp_host': 'smtp.example.test',
+                'smtp_user': 'helpdesk@nec.edu.in',
+              },
+              '/api/admin/database/status' => {
+                'status': 'healthy',
+                'latency_ms': 3,
+                'database_url_masked':
+                    'mysql+pymysql://app:***@127.0.0.1:3306/achuppori',
+                'total_departments': 1,
+                'total_users': 1,
+                'total_jobs': 2,
+                'total_documents': 2,
+              },
               '/api/departments' => [
                 {'id': 1, 'name': 'Engineering', 'code': 'ENG'},
               ],
@@ -91,7 +204,10 @@ void main() {
                 {
                   'id': 'printer-1',
                   'display_name': 'Lab Printer',
-                  'cups_printer_name': 'lab',
+                  'cups_printer_name': 'HP_LaserJet_400_M401dn_F36EC0',
+                  'location': 'Main Campus Library Floor 1',
+                  'server_name': 'Central Library Station',
+                  'department_name': 'Computer Science and Engineering',
                   'server_id': 'agent-1',
                   'department_id': 1,
                   'is_active': true,
@@ -110,12 +226,12 @@ void main() {
                 'users': [
                   {
                     'id': 1,
-                    'email': 'sample@nec.edu.in',
+                    'email': 'student_long_department_test@nec.edu.in',
                     'full_name': 'Sample Student',
-                    'role': 'STUDENT',
+                    'role': 'USER',
                     'is_active': true,
                     'department_id': 1,
-                    'department_name': 'Engineering',
+                    'department_name': 'Computer Science and Engineering',
                   },
                 ],
                 'total': 1,

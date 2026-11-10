@@ -8,7 +8,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(theme: AppTheme.lightTheme, home: const AdminLoginScreen()),
+      MaterialApp(theme: AppTheme.adminTheme, home: const AdminLoginScreen()),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sign in'));

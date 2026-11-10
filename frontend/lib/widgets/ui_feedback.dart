@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import 'admin/stat_card.dart';
+import 'admin/admin_spinner.dart';
 
 class UiSpinner extends StatelessWidget {
   final double size;
@@ -96,27 +98,18 @@ class AdminContentSkeleton extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (showMetrics) ...[
-              Wrap(
-                spacing: 16,
-                runSpacing: 16,
+              AdminMetrics(
                 children: List.generate(
-                  constraints.maxWidth < 520 ? 2 : 4,
-                  (_) => Container(
-                    width: constraints.maxWidth < 520
-                        ? (constraints.maxWidth - 16) / 2
-                        : (constraints.maxWidth - 48) / 4,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      border: Border.all(color: AppTheme.border),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Column(
+                  4,
+                  (_) => const Padding(
+                    padding: EdgeInsets.all(18),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         UiSkeleton(width: 70, height: 12),
-                        SizedBox(height: 18),
-                        UiSkeleton(width: 50, height: 25),
+                        SizedBox(height: 12),
+                        UiSkeleton(width: 38, height: 22),
                       ],
                     ),
                   ),
@@ -128,13 +121,19 @@ class AdminContentSkeleton extends StatelessWidget {
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: Colors.white,
-                border: Border.all(color: AppTheme.border),
+                border: Border.all(color: AppTheme.adminBorder),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const UiSkeleton(width: 140, height: 18),
+                  const Row(
+                    children: [
+                      UiSkeleton(width: 140, height: 18),
+                      Spacer(),
+                      ExcludeSemantics(child: AdminSpinner(size: 18)),
+                    ],
+                  ),
                   const SizedBox(height: 28),
                   for (var i = 0; i < 5; i++)
                     Padding(

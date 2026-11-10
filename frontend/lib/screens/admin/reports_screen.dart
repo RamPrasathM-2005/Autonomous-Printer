@@ -1,9 +1,14 @@
+import '../../widgets/admin/admin_table.dart';
+
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../config/theme.dart';
+import '../../widgets/admin/admin_controls.dart';
 import '../../widgets/ui_feedback.dart';
+import '../../widgets/admin/admin_spinner.dart';
 import '../../services/admin_api_service.dart';
 import '../../utils/download_helper.dart';
 import '../../widgets/admin/stat_card.dart';
@@ -113,7 +118,9 @@ class _ReportsScreenState extends State<ReportsScreen>
       String? startIso;
       String? endIso;
       if (_periodPreset == 'custom') {
-        if (_customStartDate != null) startIso = _customStartDate!.toIso8601String();
+        if (_customStartDate != null) {
+          startIso = _customStartDate!.toIso8601String();
+        }
         if (_customEndDate != null) endIso = _customEndDate!.toIso8601String();
       }
 
@@ -127,39 +134,41 @@ class _ReportsScreenState extends State<ReportsScreen>
         isColor: _selectedColorMode,
       ).catchError((_) => <String, dynamic>{});
 
-      final data = await AdminApiService.getAnalyticsReport(
-        departmentId: _selectedDepartmentId,
-        printerId: _selectedPrinterId,
-        period: _periodPreset != 'custom' ? _periodPreset : null,
-        startDate: startIso,
-        endDate: endIso,
-        status: _selectedStatus,
-        isColor: _selectedColorMode,
-      ).catchError((_) async {
-        final deptData = await AdminApiService.getDepartmentReport(
-          departmentId: _selectedDepartmentId,
-          printerId: _selectedPrinterId,
-          startDate: startIso,
-          endDate: endIso,
-          status: _selectedStatus,
-          isColor: _selectedColorMode,
-        );
-        return <String, dynamic>{
-          'summary': deptData['summary'] ?? {},
-          'volume_trend': <dynamic>[],
-          'daily_activity': <dynamic>[],
-          'department_performance': <dynamic>[],
-          'printer_stats': deptData['printer_stats'] ?? [],
-          'user_demographics': {
-            'student_users': 0,
-            'faculty_users': 0,
-            'total_active_users': (deptData['user_stats'] as List? ?? []).length,
-            'avg_pages_per_user': 0.0,
-            'active_users_list': deptData['user_stats'] ?? [],
-          },
-          'remarks': {'observations': [], 'recommendations': []},
-        };
-      });
+      final data =
+          await AdminApiService.getAnalyticsReport(
+            departmentId: _selectedDepartmentId,
+            printerId: _selectedPrinterId,
+            period: _periodPreset != 'custom' ? _periodPreset : null,
+            startDate: startIso,
+            endDate: endIso,
+            status: _selectedStatus,
+            isColor: _selectedColorMode,
+          ).catchError((_) async {
+            final deptData = await AdminApiService.getDepartmentReport(
+              departmentId: _selectedDepartmentId,
+              printerId: _selectedPrinterId,
+              startDate: startIso,
+              endDate: endIso,
+              status: _selectedStatus,
+              isColor: _selectedColorMode,
+            );
+            return <String, dynamic>{
+              'summary': deptData['summary'] ?? {},
+              'volume_trend': <dynamic>[],
+              'daily_activity': <dynamic>[],
+              'department_performance': <dynamic>[],
+              'printer_stats': deptData['printer_stats'] ?? [],
+              'user_demographics': {
+                'student_users': 0,
+                'faculty_users': 0,
+                'total_active_users':
+                    (deptData['user_stats'] as List? ?? []).length,
+                'avg_pages_per_user': 0.0,
+                'active_users_list': deptData['user_stats'] ?? [],
+              },
+              'remarks': {'observations': [], 'recommendations': []},
+            };
+          });
 
       if (mounted) {
         setState(() {
@@ -185,7 +194,9 @@ class _ReportsScreenState extends State<ReportsScreen>
       String? startIso;
       String? endIso;
       if (_periodPreset == 'custom') {
-        if (_customStartDate != null) startIso = _customStartDate!.toIso8601String();
+        if (_customStartDate != null) {
+          startIso = _customStartDate!.toIso8601String();
+        }
         if (_customEndDate != null) endIso = _customEndDate!.toIso8601String();
       }
 
@@ -226,7 +237,10 @@ class _ReportsScreenState extends State<ReportsScreen>
       lastDate: DateTime(now.year + 1, 12, 31),
       initialDateRange: _customStartDate != null && _customEndDate != null
           ? DateTimeRange(start: _customStartDate!, end: _customEndDate!)
-          : DateTimeRange(start: now.subtract(const Duration(days: 30)), end: now),
+          : DateTimeRange(
+              start: now.subtract(const Duration(days: 30)),
+              end: now,
+            ),
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
@@ -253,7 +267,9 @@ class _ReportsScreenState extends State<ReportsScreen>
       setState(() {
         _periodPreset = 'custom';
         _customStartDate = picked.start;
-        _customEndDate = picked.end.add(const Duration(hours: 23, minutes: 59, seconds: 59));
+        _customEndDate = picked.end.add(
+          const Duration(hours: 23, minutes: 59, seconds: 59),
+        );
       });
       _fetchAnalyticsReport();
     }
@@ -265,7 +281,9 @@ class _ReportsScreenState extends State<ReportsScreen>
     String? startIso;
     String? endIso;
     if (_periodPreset == 'custom') {
-      if (_customStartDate != null) startIso = _customStartDate!.toIso8601String();
+      if (_customStartDate != null) {
+        startIso = _customStartDate!.toIso8601String();
+      }
       if (_customEndDate != null) endIso = _customEndDate!.toIso8601String();
     }
 
@@ -312,7 +330,9 @@ class _ReportsScreenState extends State<ReportsScreen>
           endDate: endIso,
           status: _selectedStatus,
           isColor: _selectedColorMode,
-          reportType: _selectedDepartmentId != null ? 'department' : 'department',
+          reportType: _selectedDepartmentId != null
+              ? 'department'
+              : 'department',
         );
         filename = 'Achuppori_Data_Export_$dateStr.csv';
       }
@@ -367,11 +387,15 @@ class _ReportsScreenState extends State<ReportsScreen>
                       const Text('Reporting period: Last month'),
                       const SizedBox(height: 16),
                       if (isTriggering)
-                        const Center(child: CircularProgressIndicator())
+                        const Center(child: AdminSpinner())
                       else if (dispatchResult != null) ...[
                         Text(
                           '${dispatchResult!['dispatched_count']} reports sent.${succeeded ? '' : ' Some deliveries failed.'}',
-                          style: TextStyle(color: succeeded ? AppTheme.success : AppTheme.danger),
+                          style: TextStyle(
+                            color: succeeded
+                                ? AppTheme.success
+                                : AppTheme.danger,
+                          ),
                         ),
                         for (final recipient in recipients)
                           Padding(
@@ -383,37 +407,47 @@ class _ReportsScreenState extends State<ReportsScreen>
                             ),
                           ),
                       ] else if (dispatchError != null)
-                        Text(dispatchError!, style: const TextStyle(color: AppTheme.danger)),
+                        Text(
+                          dispatchError!,
+                          style: const TextStyle(color: AppTheme.danger),
+                        ),
                     ],
                   ),
                 ),
               ),
               actions: [
                 TextButton(
-                  onPressed: isTriggering ? null : () => Navigator.of(ctx).pop(),
+                  onPressed: isTriggering
+                      ? null
+                      : () => Navigator.of(ctx).pop(),
                   child: const Text('Close'),
                 ),
                 FilledButton(
-                  onPressed: isTriggering || dispatchResult != null ? null : () async {
-                    setDialogState(() {
-                      isTriggering = true;
-                      dispatchError = null;
-                    });
-                    try {
-                      final result = await AdminApiService.triggerScheduledReports(period: 'last_month');
-                      if (!ctx.mounted) return;
-                      setDialogState(() {
-                        isTriggering = false;
-                        dispatchResult = result;
-                      });
-                    } catch (error) {
-                      if (!ctx.mounted) return;
-                      setDialogState(() {
-                        isTriggering = false;
-                        dispatchError = error.toString();
-                      });
-                    }
-                  },
+                  onPressed: isTriggering || dispatchResult != null
+                      ? null
+                      : () async {
+                          setDialogState(() {
+                            isTriggering = true;
+                            dispatchError = null;
+                          });
+                          try {
+                            final result =
+                                await AdminApiService.triggerScheduledReports(
+                                  period: 'last_month',
+                                );
+                            if (!ctx.mounted) return;
+                            setDialogState(() {
+                              isTriggering = false;
+                              dispatchResult = result;
+                            });
+                          } catch (error) {
+                            if (!ctx.mounted) return;
+                            setDialogState(() {
+                              isTriggering = false;
+                              dispatchError = error.toString();
+                            });
+                          }
+                        },
                   child: const Text('Send'),
                 ),
               ],
@@ -435,23 +469,23 @@ class _ReportsScreenState extends State<ReportsScreen>
       body: _isLoading
           ? const AdminContentSkeleton(showMetrics: true)
           : _errorMessage != null
-              ? _buildErrorView()
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildHeaderFilterToolbar(),
-                      const SizedBox(height: 20),
-                      _buildKPICardsGrid(),
-                      const SizedBox(height: 24),
-                      _buildVisualAnalyticsSection(),
-                      const SizedBox(height: 24),
-                      _buildTabbedTablesSection(),
-                      const SizedBox(height: 40),
-                    ],
-                  ),
-                ),
+          ? _buildErrorView()
+          : SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildHeaderFilterToolbar(),
+                  const SizedBox(height: 20),
+                  _buildKPICardsGrid(),
+                  const SizedBox(height: 24),
+                  _buildVisualAnalyticsSection(),
+                  const SizedBox(height: 24),
+                  _buildTabbedTablesSection(),
+                  const SizedBox(height: 40),
+                ],
+              ),
+            ),
     );
   }
 
@@ -460,9 +494,16 @@ class _ReportsScreenState extends State<ReportsScreen>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline_rounded, color: AppTheme.danger, size: 48),
+          const Icon(
+            Icons.error_outline_rounded,
+            color: AppTheme.danger,
+            size: 48,
+          ),
           const SizedBox(height: 12),
-          Text(_errorMessage ?? 'Failed to load report data', style: const TextStyle(color: AppTheme.danger, fontSize: 16)),
+          Text(
+            _errorMessage ?? 'Failed to load report data',
+            style: const TextStyle(color: AppTheme.danger, fontSize: 16),
+          ),
           const SizedBox(height: 16),
           ElevatedButton.icon(
             icon: const Icon(Icons.refresh_rounded),
@@ -481,7 +522,7 @@ class _ReportsScreenState extends State<ReportsScreen>
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppTheme.border),
+        side: const BorderSide(color: AppTheme.adminBorder),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -490,27 +531,35 @@ class _ReportsScreenState extends State<ReportsScreen>
             final isWide = constraints.maxWidth > 950;
             final isMobile = constraints.maxWidth < 600;
 
-            final scopeDropdown = DropdownButtonFormField<int?>(
-              menuMaxHeight: 300,
-              dropdownColor: AppTheme.surfaceWhite,
-              isExpanded: true,
+            final scopeDropdown = AdminSelect<int?>(
               value: _selectedDepartmentId,
               decoration: InputDecoration(
                 labelText: 'Reporting Scope',
-                prefixIcon: const Icon(Icons.domain_rounded, size: 18),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
                 isDense: true,
               ),
               items: [
                 const DropdownMenuItem<int?>(
                   value: null,
-                  child: Text('Overall College Report', overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.bold)),
+                  child: Text(
+                    'Overall College Report',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
                 ..._departments.map((d) {
                   return DropdownMenuItem<int?>(
                     value: d['id'] as int,
-                    child: Text('Dept: ${d['name']} (${d['code']})', overflow: TextOverflow.ellipsis),
+                    child: Text(
+                      'Dept: ${d['name']} (${d['code']})',
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   );
                 }),
               ],
@@ -520,27 +569,34 @@ class _ReportsScreenState extends State<ReportsScreen>
               },
             );
 
-            final printerDropdown = DropdownButtonFormField<String?>(
-              menuMaxHeight: 300,
-              dropdownColor: AppTheme.surfaceWhite,
-              isExpanded: true,
+            final printerDropdown = AdminSelect<String?>(
               value: _selectedPrinterId,
               decoration: InputDecoration(
                 labelText: 'Printer Fleet',
-                prefixIcon: const Icon(Icons.print_rounded, size: 18),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
                 isDense: true,
               ),
               items: [
                 const DropdownMenuItem<String?>(
                   value: null,
-                  child: Text('All Campus Printers', overflow: TextOverflow.ellipsis),
+                  child: Text(
+                    'All Campus Printers',
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
                 ..._printers.map((p) {
                   return DropdownMenuItem<String?>(
                     value: p['id'].toString(),
-                    child: Text(p['display_name'] ?? p['id'].toString(), overflow: TextOverflow.ellipsis),
+                    child: Text(
+                      p['display_name'] ?? p['id'].toString(),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   );
                 }),
               ],
@@ -550,22 +606,32 @@ class _ReportsScreenState extends State<ReportsScreen>
               },
             );
 
-            final colorDropdown = DropdownButtonFormField<bool?>(
-              menuMaxHeight: 300,
-              dropdownColor: AppTheme.surfaceWhite,
-              isExpanded: true,
+            final colorDropdown = AdminSelect<bool?>(
               value: _selectedColorMode,
               decoration: InputDecoration(
                 labelText: 'Print Type',
-                prefixIcon: const Icon(Icons.palette_outlined, size: 18),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
                 isDense: true,
               ),
               items: const [
-                DropdownMenuItem<bool?>(value: null, child: Text('All Formats', overflow: TextOverflow.ellipsis)),
-                DropdownMenuItem<bool?>(value: false, child: Text('Black & White', overflow: TextOverflow.ellipsis)),
-                DropdownMenuItem<bool?>(value: true, child: Text('Full Color', overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem<bool?>(
+                  value: null,
+                  child: Text('All Formats', overflow: TextOverflow.ellipsis),
+                ),
+                DropdownMenuItem<bool?>(
+                  value: false,
+                  child: Text('Black & White', overflow: TextOverflow.ellipsis),
+                ),
+                DropdownMenuItem<bool?>(
+                  value: true,
+                  child: Text('Full Color', overflow: TextOverflow.ellipsis),
+                ),
               ],
               onChanged: (val) {
                 setState(() => _selectedColorMode = val);
@@ -578,29 +644,56 @@ class _ReportsScreenState extends State<ReportsScreen>
               runSpacing: 8,
               children: [
                 OutlinedButton.icon(
-                  icon: const Icon(Icons.picture_as_pdf_rounded, color: AppTheme.danger, size: 16),
+                  icon: const Icon(
+                    Icons.picture_as_pdf_rounded,
+                    color: AppTheme.danger,
+                    size: 16,
+                  ),
                   label: const Text('PDF'),
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                   onPressed: () => _handleExport('PDF'),
                 ),
                 OutlinedButton.icon(
-                  icon: const Icon(Icons.table_chart_rounded, color: Color(0xFF107C41), size: 16),
+                  icon: const Icon(
+                    Icons.table_chart_rounded,
+                    color: Color(0xFF107C41),
+                    size: 16,
+                  ),
                   label: const Text('Excel'),
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                   onPressed: () => _handleExport('EXCEL'),
                 ),
                 OutlinedButton.icon(
-                  icon: const Icon(Icons.grid_on_rounded, color: Colors.blueGrey, size: 16),
+                  icon: const Icon(
+                    Icons.grid_on_rounded,
+                    color: Colors.blueGrey,
+                    size: 16,
+                  ),
                   label: const Text('CSV'),
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                   onPressed: () => _handleExport('CSV'),
                 ),
@@ -609,8 +702,13 @@ class _ReportsScreenState extends State<ReportsScreen>
                   label: const Text('Email reports'),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppTheme.primary,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                   onPressed: _showScheduledDispatchDialog,
                 ),
@@ -657,7 +755,14 @@ class _ReportsScreenState extends State<ReportsScreen>
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      const Text('Period: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textSecondary)),
+                      const Text(
+                        'Period: ',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
                       const SizedBox(width: 8),
                       _buildPeriodPresetChip('Today', 'today'),
                       const SizedBox(width: 6),
@@ -672,22 +777,37 @@ class _ReportsScreenState extends State<ReportsScreen>
                       _buildPeriodPresetChip('This Year', 'this_year'),
                       const SizedBox(width: 6),
                       ActionChip(
-                        avatar: const Icon(Icons.calendar_today_rounded, size: 14, color: AppTheme.primary),
+                        avatar: const Icon(
+                          Icons.calendar_today_rounded,
+                          size: 14,
+                          color: AppTheme.primary,
+                        ),
                         label: Text(
-                          _periodPreset == 'custom' && _customStartDate != null && _customEndDate != null
+                          _periodPreset == 'custom' &&
+                                  _customStartDate != null &&
+                                  _customEndDate != null
                               ? '${DateFormat('MMM d').format(_customStartDate!)} - ${DateFormat('MMM d, yyyy').format(_customEndDate!)}'
                               : 'Custom Range',
                           style: TextStyle(
                             fontSize: 12,
-                            fontWeight: _periodPreset == 'custom' ? FontWeight.bold : FontWeight.normal,
-                            color: _periodPreset == 'custom' ? AppTheme.primary : AppTheme.textPrimary,
+                            fontWeight: _periodPreset == 'custom'
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                            color: _periodPreset == 'custom'
+                                ? AppTheme.primary
+                                : AppTheme.textPrimary,
                           ),
                         ),
-                        backgroundColor: _periodPreset == 'custom' ? AppTheme.primary.withValues(alpha: 0.12) : Colors.white,
-                        side: BorderSide(color: _periodPreset == 'custom' ? AppTheme.primary : AppTheme.border),
+                        backgroundColor: _periodPreset == 'custom'
+                            ? AppTheme.primary.withValues(alpha: 0.12)
+                            : Colors.white,
+                        side: BorderSide(
+                          color: _periodPreset == 'custom'
+                              ? AppTheme.primary
+                              : AppTheme.adminBorder,
+                        ),
                         onPressed: _pickCustomDateRange,
                       ),
-
                     ],
                   ),
                 ),
@@ -702,12 +822,22 @@ class _ReportsScreenState extends State<ReportsScreen>
   Widget _buildPeriodPresetChip(String label, String presetKey) {
     final isSelected = _periodPreset == presetKey;
     return ChoiceChip(
-      label: Text(label, style: TextStyle(fontSize: 12, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+        ),
+      ),
       selected: isSelected,
       selectedColor: AppTheme.primary.withValues(alpha: 0.15),
       backgroundColor: Colors.white,
-      labelStyle: TextStyle(color: isSelected ? AppTheme.primary : AppTheme.textPrimary),
-      side: BorderSide(color: isSelected ? AppTheme.primary : AppTheme.border),
+      labelStyle: TextStyle(
+        color: isSelected ? AppTheme.primary : AppTheme.textPrimary,
+      ),
+      side: BorderSide(
+        color: isSelected ? AppTheme.primary : AppTheme.adminBorder,
+      ),
       onSelected: (selected) {
         if (selected) {
           setState(() {
@@ -728,7 +858,8 @@ class _ReportsScreenState extends State<ReportsScreen>
     final s = _reportData!['summary'] as Map<String, dynamic>? ?? {};
     final activePrinters = _reportData!['active_printers_count'] ?? 0;
     final activeDepts = _reportData!['active_departments_count'] ?? 0;
-    final uDemo = _reportData!['user_demographics'] as Map<String, dynamic>? ?? {};
+    final uDemo =
+        _reportData!['user_demographics'] as Map<String, dynamic>? ?? {};
 
     final totalJobs = s['total_jobs'] ?? 0;
     final totalPages = s['total_pages'] ?? 0;
@@ -736,165 +867,159 @@ class _ReportsScreenState extends State<ReportsScreen>
     final successJobs = s['successful_jobs'] ?? 0;
     final failedJobs = (s['failed_jobs'] ?? 0) + (s['cancelled_jobs'] ?? 0);
     final decided = successJobs + (s['failed_jobs'] ?? 0);
-    final successRate = decided > 0 ? (successJobs / decided * 100).toStringAsFixed(1) : '100.0';
+    final successRate = decided > 0
+        ? (successJobs / decided * 100).toStringAsFixed(1)
+        : '100.0';
 
     final isDeptSelected = _selectedDepartmentId != null;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final crossAxisCount = constraints.maxWidth > 1100
-            ? 4
-            : constraints.maxWidth > 700
-                ? 2
-                : 1;
+    final cards = isDeptSelected
+        ? [
+            StatCard(
+              title: 'Reported Print Jobs',
+              value: '$totalJobs',
+              subtitle:
+                  '${s['color_jobs'] ?? 0} color, ${s['bw_jobs'] ?? 0} B&W jobs',
+              icon: Icons.print_rounded,
+              iconColor: AppTheme.primary,
+            ),
+            StatCard(
+              title: 'Pages printed',
+              value: '$totalPages',
+              subtitle:
+                  '${s['color_pages'] ?? 0} color, ${s['bw_pages'] ?? 0} B&W pages',
+              icon: Icons.description_rounded,
+              iconColor: AppTheme.primary,
+            ),
+            StatCard(
+              title: 'Order value',
+              value: 'Rs. ${totalAmount.toStringAsFixed(2)}',
+              subtitle:
+                  'Average Rs. ${(totalJobs > 0 ? totalAmount / totalJobs : 0.0).toStringAsFixed(2)} per job',
+              icon: Icons.currency_rupee_rounded,
+              iconColor: const Color(0xFF10B981),
+            ),
+            StatCard(
+              title: 'Success rate',
+              value: '$successRate%',
+              subtitle: '$successJobs completed, $failedJobs failed',
+              icon: Icons.insights_rounded,
+              iconColor: AppTheme.success,
+            ),
+            StatCard(
+              title: 'Active users',
+              value: '${uDemo['total_active_users'] ?? 0}',
+              subtitle:
+                  '${uDemo['faculty_count'] ?? 0} faculty, ${uDemo['student_count'] ?? 0} students',
+              icon: Icons.people_alt_rounded,
+              iconColor: const Color(0xFFF59E0B),
+            ),
+            StatCard(
+              title: 'Pages per user',
+              value: '${uDemo['avg_pages_per_user'] ?? 0.0}',
+              icon: Icons.auto_stories_rounded,
+              iconColor: AppTheme.primaryDark,
+            ),
+            StatCard(
+              title: 'Active printers',
+              value: '${(_reportData!['printer_stats'] as List? ?? []).length}',
+              icon: Icons.dns_rounded,
+              iconColor: const Color(0xFF0EA5E9),
+            ),
+            StatCard(
+              title: 'Color pages',
+              value:
+                  '${totalPages > 0 ? ((s['color_pages'] ?? 0) / totalPages * 100).toStringAsFixed(1) : 0.0}%',
+              subtitle: '${s['color_pages'] ?? 0} full color pages',
+              icon: Icons.palette_rounded,
+              iconColor: AppTheme.primary,
+            ),
+          ]
+        : [
+            StatCard(
+              title: 'Reported Print Jobs',
+              value: '$totalJobs',
+              subtitle:
+                  '${s['color_jobs'] ?? 0} color, ${s['bw_jobs'] ?? 0} B&W jobs',
+              icon: Icons.print_rounded,
+              iconColor: AppTheme.primary,
+            ),
+            StatCard(
+              title: 'Pages printed',
+              value: '$totalPages',
+              subtitle:
+                  '${s['color_pages'] ?? 0} color, ${s['bw_pages'] ?? 0} B&W pages',
+              icon: Icons.description_rounded,
+              iconColor: AppTheme.primary,
+            ),
+            StatCard(
+              title: 'Order value',
+              value: 'Rs. ${totalAmount.toStringAsFixed(2)}',
+              icon: Icons.currency_rupee_rounded,
+              iconColor: const Color(0xFF10B981),
+            ),
+            StatCard(
+              title: 'Success rate',
+              value: '$successRate%',
+              subtitle: '$successJobs successful, $failedJobs failed',
+              icon: Icons.check_circle_rounded,
+              iconColor: AppTheme.success,
+            ),
+            StatCard(
+              title: 'Active printers',
+              value: '$activePrinters',
+              icon: Icons.dns_rounded,
+              iconColor: const Color(0xFF0EA5E9),
+            ),
+            StatCard(
+              title: 'Active departments',
+              value: '$activeDepts',
+              icon: Icons.account_balance_rounded,
+              iconColor: const Color(0xFFF59E0B),
+            ),
+            StatCard(
+              title: 'Active users',
+              value: '${uDemo['total_active_users'] ?? 0}',
+              subtitle:
+                  '${uDemo['student_count'] ?? 0} students, ${uDemo['faculty_count'] ?? 0} faculty',
+              icon: Icons.people_outline_rounded,
+              iconColor: AppTheme.primaryDark,
+            ),
+            StatCard(
+              title: 'Pages per user',
+              value: '${uDemo['avg_pages_per_user'] ?? 0.0} pgs',
+              subtitle:
+                  '${uDemo['avg_jobs_per_user'] ?? 0.0} print jobs per user',
+              icon: Icons.analytics_rounded,
+              iconColor: AppTheme.primary,
+            ),
+          ];
 
-        final cards = isDeptSelected
-            ? [
-                StatCard(
-                  title: 'Reported Print Jobs',
-                  value: '$totalJobs',
-                  subtitle: '${s['color_jobs'] ?? 0} color, ${s['bw_jobs'] ?? 0} B&W jobs',
-                  icon: Icons.print_rounded,
-                  iconColor: AppTheme.primary,
-                ),
-                StatCard(
-                  title: 'Pages printed',
-                  value: '$totalPages',
-                  subtitle: '${s['color_pages'] ?? 0} color, ${s['bw_pages'] ?? 0} B&W pages',
-                  icon: Icons.description_rounded,
-                  iconColor: AppTheme.primary,
-                ),
-                StatCard(
-                  title: 'Order value',
-                  value: 'Rs. ${totalAmount.toStringAsFixed(2)}',
-                  subtitle: 'Average Rs. ${(totalJobs > 0 ? totalAmount / totalJobs : 0.0).toStringAsFixed(2)} per job',
-                  icon: Icons.currency_rupee_rounded,
-                  iconColor: const Color(0xFF10B981),
-                ),
-                StatCard(
-                  title: 'Success rate',
-                  value: '$successRate%',
-                  subtitle: '$successJobs completed, $failedJobs failed',
-                  icon: Icons.insights_rounded,
-                  iconColor: AppTheme.success,
-                ),
-                StatCard(
-                  title: 'Active users',
-                  value: '${uDemo['total_active_users'] ?? 0}',
-                  subtitle: '${uDemo['faculty_count'] ?? 0} faculty, ${uDemo['student_count'] ?? 0} students',
-                  icon: Icons.people_alt_rounded,
-                  iconColor: const Color(0xFFF59E0B),
-                ),
-                StatCard(
-                  title: 'Pages per user',
-                  value: '${uDemo['avg_pages_per_user'] ?? 0.0}',
-                  subtitle: 'Campus average usage',
-                  icon: Icons.auto_stories_rounded,
-                  iconColor: AppTheme.primaryDark,
-                ),
-                StatCard(
-                  title: 'Active printers',
-                  value: '${(_reportData!['printer_stats'] as List? ?? []).length}',
-                  subtitle: 'Department assigned kiosks',
-                  icon: Icons.dns_rounded,
-                  iconColor: const Color(0xFF0EA5E9),
-                ),
-                StatCard(
-                  title: 'Color pages',
-                  value: '${totalPages > 0 ? ((s['color_pages'] ?? 0) / totalPages * 100).toStringAsFixed(1) : 0.0}%',
-                  subtitle: '${s['color_pages'] ?? 0} full color pages',
-                  icon: Icons.palette_rounded,
-                  iconColor: AppTheme.primary,
-                ),
-              ]
-            : [
-                StatCard(
-                  title: 'Reported Print Jobs',
-                  value: '$totalJobs',
-                  subtitle: '${s['color_jobs'] ?? 0} color, ${s['bw_jobs'] ?? 0} B&W jobs',
-                  icon: Icons.print_rounded,
-                  iconColor: AppTheme.primary,
-                ),
-                StatCard(
-                  title: 'Pages printed',
-                  value: '$totalPages',
-                  subtitle: '${s['color_pages'] ?? 0} color, ${s['bw_pages'] ?? 0} B&W pages',
-                  icon: Icons.description_rounded,
-                  iconColor: AppTheme.primary,
-                ),
-                StatCard(
-                  title: 'Order value',
-                  value: 'Rs. ${totalAmount.toStringAsFixed(2)}',
-                  icon: Icons.currency_rupee_rounded,
-                  iconColor: const Color(0xFF10B981),
-                ),
-                StatCard(
-                  title: 'Success rate',
-                  value: '$successRate%',
-                  subtitle: '$successJobs successful, $failedJobs failed',
-                  icon: Icons.check_circle_rounded,
-                  iconColor: AppTheme.success,
-                ),
-                StatCard(
-                  title: 'Active printers',
-                  value: '$activePrinters',
-                  subtitle: 'Online hardware stations',
-                  icon: Icons.dns_rounded,
-                  iconColor: const Color(0xFF0EA5E9),
-                ),
-                StatCard(
-                  title: 'Active departments',
-                  value: '$activeDepts',
-                  subtitle: 'Institutional branches',
-                  icon: Icons.account_balance_rounded,
-                  iconColor: const Color(0xFFF59E0B),
-                ),
-                StatCard(
-                  title: 'Active users',
-                  value: '${uDemo['total_active_users'] ?? 0}',
-                  subtitle: '${uDemo['student_count'] ?? 0} students, ${uDemo['faculty_count'] ?? 0} faculty',
-                  icon: Icons.people_outline_rounded,
-                  iconColor: AppTheme.primaryDark,
-                ),
-                StatCard(
-                  title: 'Pages per user',
-                  value: '${uDemo['avg_pages_per_user'] ?? 0.0} pgs',
-                  subtitle: '${uDemo['avg_jobs_per_user'] ?? 0.0} print jobs per user',
-                  icon: Icons.analytics_rounded,
-                  iconColor: AppTheme.primary,
-                ),
-              ];
-
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: crossAxisCount,
-            mainAxisSpacing: 16,
-            crossAxisSpacing: 16,
-            mainAxisExtent: 154,
-          ),
-          itemCount: cards.length,
-          itemBuilder: (context, i) => cards[i],
-        );
-      },
-    );
+    return AdminMetrics(children: cards);
   }
 
   // ----------------- VISUAL ANALYTICS SECTION -----------------
 
   Widget _buildVisualAnalyticsSection() {
     if (_reportData == null) return const SizedBox.shrink();
-    final monthlyTrends = (_reportData!['monthly_trends'] as List? ?? []).cast<Map<String, dynamic>>();
-    final dailyTrends = (_reportData!['daily_trends'] as List? ?? []).cast<Map<String, dynamic>>();
-    final deptPerformance = (_reportData!['department_performance'] as List? ?? []).cast<Map<String, dynamic>>();
-    final printerStats = (_reportData!['printer_stats'] as List? ?? []).cast<Map<String, dynamic>>();
+    final monthlyTrends = (_reportData!['monthly_trends'] as List? ?? [])
+        .cast<Map<String, dynamic>>();
+    final dailyTrends = (_reportData!['daily_trends'] as List? ?? [])
+        .cast<Map<String, dynamic>>();
+    final deptPerformance =
+        (_reportData!['department_performance'] as List? ?? [])
+            .cast<Map<String, dynamic>>();
+    final printerStats = (_reportData!['printer_stats'] as List? ?? [])
+        .cast<Map<String, dynamic>>();
     final s = _reportData!['summary'] as Map<String, dynamic>? ?? {};
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Visual Analytics', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const Text(
+          'Visual Analytics',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 12),
         LayoutBuilder(
           builder: (context, constraints) {
@@ -906,7 +1031,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(flex: 3, child: _buildMonthlyTrendCard(monthlyTrends)),
+                      Expanded(
+                        flex: 3,
+                        child: _buildMonthlyTrendCard(monthlyTrends),
+                      ),
                       const SizedBox(width: 16),
                       Expanded(flex: 2, child: _buildColorBreakdownCard(s)),
                     ],
@@ -923,9 +1051,15 @@ class _ReportsScreenState extends State<ReportsScreen>
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: _buildDepartmentDistributionCard(deptPerformance)),
+                      Expanded(
+                        child: _buildDepartmentDistributionCard(
+                          deptPerformance,
+                        ),
+                      ),
                       const SizedBox(width: 16),
-                      Expanded(child: _buildPrinterUtilizationCard(printerStats)),
+                      Expanded(
+                        child: _buildPrinterUtilizationCard(printerStats),
+                      ),
                     ],
                   )
                 else ...[
@@ -936,7 +1070,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                 const SizedBox(height: 16),
 
                 // Row 3: Daily Activity Timeline
-                if (dailyTrends.isNotEmpty) _buildDailyActivityCard(dailyTrends),
+                if (dailyTrends.isNotEmpty)
+                  _buildDailyActivityCard(dailyTrends),
               ],
             );
           },
@@ -954,7 +1089,10 @@ class _ReportsScreenState extends State<ReportsScreen>
 
     return Card(
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: AppTheme.border)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppTheme.adminBorder),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
@@ -963,12 +1101,21 @@ class _ReportsScreenState extends State<ReportsScreen>
             const Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Monthly Printing Volume Trend', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                Text(
+                  'Monthly Printing Volume Trend',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                ),
                 Row(
                   children: [
                     CircleAvatar(radius: 4, backgroundColor: AppTheme.primary),
                     SizedBox(width: 4),
-                    Text('Pages', style: TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+                    Text(
+                      'Pages',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
                   ],
                 ),
               ],
@@ -977,26 +1124,42 @@ class _ReportsScreenState extends State<ReportsScreen>
             SizedBox(
               height: 170,
               child: trends.isEmpty
-                  ? const Center(child: Text('No monthly records in window', style: TextStyle(color: AppTheme.textSecondary)))
+                  ? const Center(
+                      child: Text(
+                        'No monthly records in window',
+                        style: TextStyle(color: AppTheme.textSecondary),
+                      ),
+                    )
                   : Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: trends.map((t) {
                         final pages = t['pages'] as int? ?? 0;
                         final label = t['period_label']?.toString() ?? '';
-                        final heightFactor = maxPages > 0 ? (pages / maxPages).clamp(0.04, 1.0) : 0.04;
+                        final heightFactor = maxPages > 0
+                            ? (pages / maxPages).clamp(0.04, 1.0)
+                            : 0.04;
 
                         return Expanded(
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
-                              Text('$pages', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primary)),
+                              Text(
+                                '$pages',
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.primary,
+                                ),
+                              ),
                               const SizedBox(height: 4),
                               Container(
                                 width: 22,
                                 height: 110 * heightFactor,
                                 decoration: BoxDecoration(
                                   color: AppTheme.primary,
-                                  borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                                  borderRadius: const BorderRadius.vertical(
+                                    top: Radius.circular(4),
+                                  ),
                                   gradient: LinearGradient(
                                     begin: Alignment.bottomCenter,
                                     end: Alignment.topCenter,
@@ -1008,7 +1171,15 @@ class _ReportsScreenState extends State<ReportsScreen>
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9.5, color: AppTheme.textSecondary)),
+                              Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 9.5,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
                             ],
                           ),
                         );
@@ -1031,13 +1202,19 @@ class _ReportsScreenState extends State<ReportsScreen>
 
     return Card(
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: AppTheme.border)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppTheme.adminBorder),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Color vs Black & White Ratio', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            const Text(
+              'Color vs Black & White Ratio',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+            ),
             const SizedBox(height: 18),
             // Multi-segment horizontal bar
             ClipRRect(
@@ -1067,28 +1244,70 @@ class _ReportsScreenState extends State<ReportsScreen>
                   children: [
                     const Row(
                       children: [
-                        CircleAvatar(radius: 5, backgroundColor: Color(0xFF334155)),
+                        CircleAvatar(
+                          radius: 5,
+                          backgroundColor: Color(0xFF334155),
+                        ),
                         SizedBox(width: 6),
-                        Text('B&W Pages', style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                        Text(
+                          'B&W Pages',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text('$bwPages', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    Text('${bwPct.toStringAsFixed(1)}%', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+                    Text(
+                      '$bwPages',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    Text(
+                      '${bwPct.toStringAsFixed(1)}%',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
                   ],
                 ),
                 Column(
                   children: [
                     const Row(
                       children: [
-                        CircleAvatar(radius: 5, backgroundColor: AppTheme.primary),
+                        CircleAvatar(
+                          radius: 5,
+                          backgroundColor: AppTheme.primary,
+                        ),
                         SizedBox(width: 6),
-                        Text('Color Pages', style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                        Text(
+                          'Color Pages',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text('$colorPages', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    Text('${colorPct.toStringAsFixed(1)}%', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+                    Text(
+                      '$colorPages',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    Text(
+                      '${colorPct.toStringAsFixed(1)}%',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
                   ],
                 ),
               ],
@@ -1104,24 +1323,37 @@ class _ReportsScreenState extends State<ReportsScreen>
 
     return Card(
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: AppTheme.border)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppTheme.adminBorder),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Department Printing Consumption', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            const Text(
+              'Department Printing Consumption',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+            ),
             const SizedBox(height: 14),
             if (topDepts.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: Text('No department data available', style: TextStyle(color: AppTheme.textSecondary))),
+                child: Center(
+                  child: Text(
+                    'No department data available',
+                    style: TextStyle(color: AppTheme.textSecondary),
+                  ),
+                ),
               )
             else
               ...topDepts.map((d) {
-                final share = (d['workload_share_pct'] as num?)?.toDouble() ?? 0.0;
+                final share =
+                    (d['workload_share_pct'] as num?)?.toDouble() ?? 0.0;
                 final pages = d['pages'] ?? 0;
-                final name = d['department_name'] ?? d['department_code'] ?? 'Dept';
+                final name =
+                    d['department_name'] ?? d['department_code'] ?? 'Dept';
 
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
@@ -1132,9 +1364,23 @@ class _ReportsScreenState extends State<ReportsScreen>
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Expanded(
-                            child: Text(name.toString(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            child: Text(
+                              name.toString(),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                          Text('$pages pgs (${share.toStringAsFixed(1)}%)', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+                          Text(
+                            '$pages pgs (${share.toStringAsFixed(1)}%)',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -1143,7 +1389,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                         child: LinearProgressIndicator(
                           value: (share / 100.0).clamp(0.0, 1.0),
                           backgroundColor: const Color(0xFFF1F5F9),
-                          valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primary),
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                            AppTheme.primary,
+                          ),
                           minHeight: 8,
                         ),
                       ),
@@ -1162,22 +1410,34 @@ class _ReportsScreenState extends State<ReportsScreen>
 
     return Card(
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: AppTheme.border)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppTheme.adminBorder),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Printer Fleet Workload & Telemetry', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            const Text(
+              'Printer Fleet Workload & Telemetry',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+            ),
             const SizedBox(height: 14),
             if (topPrinters.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: Text('No printer hardware records', style: TextStyle(color: AppTheme.textSecondary))),
+                child: Center(
+                  child: Text(
+                    'No printer hardware records',
+                    style: TextStyle(color: AppTheme.textSecondary),
+                  ),
+                ),
               )
             else
               ...topPrinters.map((p) {
-                final util = (p['utilization_percentage'] as num?)?.toDouble() ?? 0.0;
+                final util =
+                    (p['utilization_percentage'] as num?)?.toDouble() ?? 0.0;
                 final pages = p['total_pages'] ?? 0;
                 final name = p['printer_name'] ?? 'Station';
                 final status = p['status'] ?? 'ONLINE';
@@ -1193,12 +1453,29 @@ class _ReportsScreenState extends State<ReportsScreen>
                         children: [
                           Row(
                             children: [
-                              CircleAvatar(radius: 4, backgroundColor: isOnline ? AppTheme.success : AppTheme.danger),
+                              CircleAvatar(
+                                radius: 4,
+                                backgroundColor: isOnline
+                                    ? AppTheme.success
+                                    : AppTheme.danger,
+                              ),
                               const SizedBox(width: 6),
-                              Text(name.toString(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                              Text(
+                                name.toString(),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                             ],
                           ),
-                          Text('$pages pgs (${util.toStringAsFixed(1)}%)', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+                          Text(
+                            '$pages pgs (${util.toStringAsFixed(1)}%)',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -1207,7 +1484,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                         child: LinearProgressIndicator(
                           value: (util / 100.0).clamp(0.0, 1.0),
                           backgroundColor: const Color(0xFFF1F5F9),
-                          valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF0EA5E9)),
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                            Color(0xFF0EA5E9),
+                          ),
                           minHeight: 8,
                         ),
                       ),
@@ -1230,7 +1509,10 @@ class _ReportsScreenState extends State<ReportsScreen>
 
     return Card(
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: AppTheme.border)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppTheme.adminBorder),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
@@ -1239,8 +1521,14 @@ class _ReportsScreenState extends State<ReportsScreen>
             const Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Daily Printing Activity Timeline', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                Text('Jobs / Day', style: TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+                Text(
+                  'Daily Printing Activity Timeline',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                ),
+                Text(
+                  'Jobs / Day',
+                  style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                ),
               ],
             ),
             const SizedBox(height: 16),
@@ -1251,7 +1539,9 @@ class _ReportsScreenState extends State<ReportsScreen>
                 children: daily.map((d) {
                   final jobs = d['jobs'] as int? ?? 0;
                   final label = d['period_label']?.toString() ?? '';
-                  final hFactor = maxJobs > 0 ? (jobs / maxJobs).clamp(0.05, 1.0) : 0.05;
+                  final hFactor = maxJobs > 0
+                      ? (jobs / maxJobs).clamp(0.05, 1.0)
+                      : 0.05;
 
                   return Expanded(
                     child: Padding(
@@ -1264,12 +1554,22 @@ class _ReportsScreenState extends State<ReportsScreen>
                             Container(
                               height: 90 * hFactor,
                               decoration: BoxDecoration(
-                                color: jobs > 0 ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
-                                borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+                                color: jobs > 0
+                                    ? const Color(0xFF10B981)
+                                    : const Color(0xFFE2E8F0),
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(3),
+                                ),
                               ),
                             ),
                             const SizedBox(height: 4),
-                            Text(label.split(' ').last, style: const TextStyle(fontSize: 8, color: AppTheme.textSecondary)),
+                            Text(
+                              label.split(' ').last,
+                              style: const TextStyle(
+                                fontSize: 8,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -1291,38 +1591,20 @@ class _ReportsScreenState extends State<ReportsScreen>
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppTheme.border),
+        side: const BorderSide(color: AppTheme.adminBorder),
       ),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TabBar(
+            AdminTabs(
               controller: _tabController,
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              padding: const EdgeInsets.all(4),
-              labelColor: AppTheme.primary,
-              unselectedLabelColor: AppTheme.textSecondary,
-              indicatorColor: AppTheme.primary,
-              tabs: [
-                Tab(
-                  icon: const Icon(Icons.table_chart_rounded, size: 18),
-                  text: 'Departments (${(_reportData!['department_performance'] as List? ?? []).length})',
-                ),
-                Tab(
-                  icon: const Icon(Icons.dns_rounded, size: 18),
-                  text: 'Printers (${(_reportData!['printer_stats'] as List? ?? []).length})',
-                ),
-                Tab(
-                  icon: const Icon(Icons.receipt_long_rounded, size: 18),
-                  text: 'Jobs ($_jobsTotal)',
-                ),
-                Tab(
-                  icon: const Icon(Icons.groups_rounded, size: 18),
-                  text: 'Users',
-                ),
+              labels: [
+                'Departments (${(_reportData!['department_performance'] as List? ?? []).length})',
+                'Printers (${(_reportData!['printer_stats'] as List? ?? []).length})',
+                'Jobs ($_jobsTotal)',
+                'Users',
               ],
             ),
             const SizedBox(height: 16),
@@ -1346,7 +1628,9 @@ class _ReportsScreenState extends State<ReportsScreen>
 
   // 1. Department Summary Table
   Widget _buildDepartmentPerformanceTable() {
-    final list = List<Map<String, dynamic>>.from(_reportData!['department_performance'] as List? ?? []);
+    final list = List<Map<String, dynamic>>.from(
+      _reportData!['department_performance'] as List? ?? [],
+    );
 
     // Sort list
     list.sort((a, b) {
@@ -1362,34 +1646,47 @@ class _ReportsScreenState extends State<ReportsScreen>
     });
 
     if (list.isEmpty) {
-      return const Center(child: Text('No department printing records for selected filters.', style: TextStyle(color: AppTheme.textSecondary)));
+      return const Center(
+        child: Text(
+          'No department printing records for selected filters.',
+          style: TextStyle(color: AppTheme.textSecondary),
+        ),
+      );
     }
 
     return SingleChildScrollView(
       scrollDirection: Axis.vertical,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: DataTable(
+      child: AdminTable(
+        table: DataTable(
           sortColumnIndex: _getDeptSortColumnIndex(),
           sortAscending: _deptSortAsc,
-          headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+          headingRowColor: WidgetStateProperty.all(AppTheme.adminTableHeader),
           columns: [
             DataColumn(
-              label: const Text('Department Code', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text(
+                'Department Code',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               onSort: (idx, asc) => setState(() {
                 _deptSortField = 'department_code';
                 _deptSortAsc = asc;
               }),
             ),
             DataColumn(
-              label: const Text('Department Name', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text(
+                'Department Name',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               onSort: (idx, asc) => setState(() {
                 _deptSortField = 'department_name';
                 _deptSortAsc = asc;
               }),
             ),
             DataColumn(
-              label: const Text('Jobs', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text(
+                'Jobs',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               numeric: true,
               onSort: (idx, asc) => setState(() {
                 _deptSortField = 'jobs';
@@ -1397,7 +1694,10 @@ class _ReportsScreenState extends State<ReportsScreen>
               }),
             ),
             DataColumn(
-              label: const Text('Total Pages', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text(
+                'Total Pages',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               numeric: true,
               onSort: (idx, asc) => setState(() {
                 _deptSortField = 'pages';
@@ -1405,7 +1705,10 @@ class _ReportsScreenState extends State<ReportsScreen>
               }),
             ),
             DataColumn(
-              label: const Text('Revenue (INR)', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text(
+                'Revenue (INR)',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               numeric: true,
               onSort: (idx, asc) => setState(() {
                 _deptSortField = 'revenue';
@@ -1413,7 +1716,10 @@ class _ReportsScreenState extends State<ReportsScreen>
               }),
             ),
             DataColumn(
-              label: const Text('Color Pages', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text(
+                'Color Pages',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               numeric: true,
               onSort: (idx, asc) => setState(() {
                 _deptSortField = 'color_pages';
@@ -1421,7 +1727,10 @@ class _ReportsScreenState extends State<ReportsScreen>
               }),
             ),
             DataColumn(
-              label: const Text('B&W Pages', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text(
+                'B&W Pages',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               numeric: true,
               onSort: (idx, asc) => setState(() {
                 _deptSortField = 'bw_pages';
@@ -1429,7 +1738,10 @@ class _ReportsScreenState extends State<ReportsScreen>
               }),
             ),
             DataColumn(
-              label: const Text('Workload Share %', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text(
+                'Workload Share %',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               numeric: true,
               onSort: (idx, asc) => setState(() {
                 _deptSortField = 'workload_share_pct';
@@ -1437,7 +1749,10 @@ class _ReportsScreenState extends State<ReportsScreen>
               }),
             ),
             DataColumn(
-              label: const Text('Active Users', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text(
+                'Active Users',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               numeric: true,
               onSort: (idx, asc) => setState(() {
                 _deptSortField = 'active_users';
@@ -1451,10 +1766,23 @@ class _ReportsScreenState extends State<ReportsScreen>
 
             return DataRow(
               cells: [
-                DataCell(Text(d['department_code']?.toString() ?? '-', style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataCell(
+                  Text(
+                    d['department_code']?.toString() ?? '-',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
                 DataCell(Text(d['department_name']?.toString() ?? '-')),
                 DataCell(Text('${d['jobs'] ?? 0}')),
-                DataCell(Text('${d['pages'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primary))),
+                DataCell(
+                  Text(
+                    '${d['pages'] ?? 0}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.primary,
+                    ),
+                  ),
+                ),
                 DataCell(Text('Rs. ${rev.toStringAsFixed(2)}')),
                 DataCell(Text('${d['color_pages'] ?? 0}')),
                 DataCell(Text('${d['bw_pages'] ?? 0}')),
@@ -1495,7 +1823,9 @@ class _ReportsScreenState extends State<ReportsScreen>
 
   // 2. Printer Telemetry Table
   Widget _buildPrinterTelemetryTable() {
-    final list = List<Map<String, dynamic>>.from(_reportData!['printer_stats'] as List? ?? []);
+    final list = List<Map<String, dynamic>>.from(
+      _reportData!['printer_stats'] as List? ?? [],
+    );
 
     list.sort((a, b) {
       dynamic va = a[_printerSortField];
@@ -1510,29 +1840,49 @@ class _ReportsScreenState extends State<ReportsScreen>
     });
 
     if (list.isEmpty) {
-      return const Center(child: Text('No printer hardware records for selected filters.', style: TextStyle(color: AppTheme.textSecondary)));
+      return const Center(
+        child: Text(
+          'No printer hardware records for selected filters.',
+          style: TextStyle(color: AppTheme.textSecondary),
+        ),
+      );
     }
 
     return SingleChildScrollView(
       scrollDirection: Axis.vertical,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: DataTable(
+      child: AdminTable(
+        table: DataTable(
           sortColumnIndex: _getPrinterSortColumnIndex(),
           sortAscending: _printerSortAsc,
-          headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+          headingRowColor: WidgetStateProperty.all(AppTheme.adminTableHeader),
           columns: [
             DataColumn(
-              label: const Text('Printer Station', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text(
+                'Printer Station',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               onSort: (idx, asc) => setState(() {
                 _printerSortField = 'printer_name';
                 _printerSortAsc = asc;
               }),
             ),
-            const DataColumn(label: Text('CUPS Queue', style: TextStyle(fontWeight: FontWeight.bold))),
-            const DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.bold))),
+            const DataColumn(
+              label: Text(
+                'CUPS Queue',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            const DataColumn(
+              label: Text(
+                'Status',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
             DataColumn(
-              label: const Text('Jobs', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text(
+                'Jobs',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               numeric: true,
               onSort: (idx, asc) => setState(() {
                 _printerSortField = 'total_jobs';
@@ -1540,7 +1890,10 @@ class _ReportsScreenState extends State<ReportsScreen>
               }),
             ),
             DataColumn(
-              label: const Text('Total Pages', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text(
+                'Total Pages',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               numeric: true,
               onSort: (idx, asc) => setState(() {
                 _printerSortField = 'total_pages';
@@ -1548,7 +1901,10 @@ class _ReportsScreenState extends State<ReportsScreen>
               }),
             ),
             DataColumn(
-              label: const Text('Utilization %', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text(
+                'Utilization %',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               numeric: true,
               onSort: (idx, asc) => setState(() {
                 _printerSortField = 'utilization_percentage';
@@ -1556,7 +1912,10 @@ class _ReportsScreenState extends State<ReportsScreen>
               }),
             ),
             DataColumn(
-              label: const Text('Success Rate %', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text(
+                'Success Rate %',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               numeric: true,
               onSort: (idx, asc) => setState(() {
                 _printerSortField = 'success_rate';
@@ -1564,7 +1923,10 @@ class _ReportsScreenState extends State<ReportsScreen>
               }),
             ),
             DataColumn(
-              label: const Text('Revenue (INR)', style: TextStyle(fontWeight: FontWeight.bold)),
+              label: const Text(
+                'Revenue (INR)',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               numeric: true,
               onSort: (idx, asc) => setState(() {
                 _printerSortField = 'total_amount';
@@ -1574,27 +1936,52 @@ class _ReportsScreenState extends State<ReportsScreen>
           ],
           rows: list.map((p) {
             final rev = (p['total_amount'] as num?)?.toDouble() ?? 0.0;
-            final util = (p['utilization_percentage'] as num?)?.toDouble() ?? 0.0;
+            final util =
+                (p['utilization_percentage'] as num?)?.toDouble() ?? 0.0;
             final sRate = (p['success_rate'] as num?)?.toDouble() ?? 100.0;
             final status = p['status']?.toString() ?? 'ONLINE';
             final isOnline = status == 'ONLINE' || status == 'READY';
 
             return DataRow(
               cells: [
-                DataCell(Text(p['printer_name']?.toString() ?? '-', style: const TextStyle(fontWeight: FontWeight.bold))),
+                DataCell(
+                  Text(
+                    p['printer_name']?.toString() ?? '-',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
                 DataCell(Text(p['cups_printer_name']?.toString() ?? '-')),
                 DataCell(
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
-                      color: (isOnline ? AppTheme.success : AppTheme.danger).withValues(alpha: 0.12),
+                      color: (isOnline ? AppTheme.success : AppTheme.danger)
+                          .withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Text(status, style: TextStyle(color: isOnline ? AppTheme.success : AppTheme.danger, fontSize: 11, fontWeight: FontWeight.bold)),
+                    child: Text(
+                      status,
+                      style: TextStyle(
+                        color: isOnline ? AppTheme.success : AppTheme.danger,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
                 ),
                 DataCell(Text('${p['total_jobs'] ?? 0}')),
-                DataCell(Text('${p['total_pages'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primary))),
+                DataCell(
+                  Text(
+                    '${p['total_pages'] ?? 0}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.primary,
+                    ),
+                  ),
+                ),
                 DataCell(Text('${util.toStringAsFixed(1)}%')),
                 DataCell(Text('${sRate.toStringAsFixed(1)}%')),
                 DataCell(Text('Rs. ${rev.toStringAsFixed(2)}')),
@@ -1638,7 +2025,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                 child: TextField(
                   controller: _searchController,
                   decoration: InputDecoration(
-                    hintText: 'Search by document name, user, roll no, or job ID...',
+                    hintText:
+                        'Search by document name, user, roll no, or job ID...',
                     prefixIcon: const Icon(Icons.search_rounded, size: 18),
                     suffixIcon: _jobSearchQuery.isNotEmpty
                         ? IconButton(
@@ -1653,8 +2041,13 @@ class _ReportsScreenState extends State<ReportsScreen>
                             },
                           )
                         : null,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                     isDense: true,
                   ),
                   onSubmitted: (val) {
@@ -1679,76 +2072,182 @@ class _ReportsScreenState extends State<ReportsScreen>
         // Table
         Expanded(
           child: _jobsLoading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: AdminSpinner())
               : _jobLogs.isEmpty
-                  ? const Center(child: Text('No print job records found.', style: TextStyle(color: AppTheme.textSecondary)))
-                  : SingleChildScrollView(
-                      scrollDirection: Axis.vertical,
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: DataTable(
-                          headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-                          columns: const [
-                            DataColumn(label: Text('Job ID', style: TextStyle(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text('Timestamp', style: TextStyle(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text('Document', style: TextStyle(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text('User / Roll', style: TextStyle(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text('Department', style: TextStyle(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text('Printer', style: TextStyle(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text('Pages', style: TextStyle(fontWeight: FontWeight.bold)), numeric: true),
-                            DataColumn(label: Text('Type', style: TextStyle(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text('Amount', style: TextStyle(fontWeight: FontWeight.bold)), numeric: true),
-                            DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text('Actions', style: TextStyle(fontWeight: FontWeight.bold))),
-                          ],
-                          rows: _jobLogs.map((job) {
-                            final status = job['status']?.toString() ?? 'PENDING';
-                            final isSuccess = status == 'COMPLETED';
-                            final isFailed = status == 'FAILED' || status == 'FINAL_FAILED';
-                            final color = isSuccess ? AppTheme.success : (isFailed ? AppTheme.danger : AppTheme.warning);
-                            final amount = (job['amount'] as num?)?.toDouble() ?? 0.0;
-
-                            return DataRow(
-                              cells: [
-                                DataCell(Text((job['id']?.toString() ?? '').substring(0, 8), style: const TextStyle(fontFamily: 'monospace'))),
-                                DataCell(Text(job['created_at']?.toString() ?? '-')),
-                                DataCell(
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(maxWidth: 160),
-                                    child: Text(job['document_name']?.toString() ?? '-', overflow: TextOverflow.ellipsis),
-                                  ),
-                                ),
-                                DataCell(Text(job['user_roll_number'] ?? job['user_name'] ?? 'Walk-in')),
-                                DataCell(Text(job['department_name'] ?? '-')),
-                                DataCell(Text(job['printer_name'] ?? '-')),
-                                DataCell(Text('${job['pages'] ?? 1}')),
-                                DataCell(Text(job['is_color'] == true ? 'Color' : 'B&W')),
-                                DataCell(Text('Rs. ${amount.toStringAsFixed(2)}')),
-                                DataCell(
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
-                                    child: Text(status, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold)),
-                                  ),
-                                ),
-                                DataCell(
-                                  IconButton(
-                                    icon: const Icon(Icons.info_outline_rounded, size: 18, color: AppTheme.primary),
-                                    onPressed: () {
-                                      showDialog(
-                                        context: context,
-                                        builder: (_) => JobDetailDialog(jobId: job['id'].toString()),
-                                      );
-                                    },
-                                    tooltip: 'Inspect Job Diagnostic Audit',
-                                  ),
-                                ),
-                              ],
-                            );
-                          }).toList(),
-                        ),
+              ? const Center(
+                  child: Text(
+                    'No print job records found.',
+                    style: TextStyle(color: AppTheme.textSecondary),
+                  ),
+                )
+              : SingleChildScrollView(
+                  scrollDirection: Axis.vertical,
+                  child: AdminTable(
+                    table: DataTable(
+                      headingRowColor: WidgetStateProperty.all(
+                        AppTheme.adminTableHeader,
                       ),
+                      columns: const [
+                        DataColumn(
+                          label: Text(
+                            'Job ID',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Timestamp',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Document',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'User / Roll',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Department',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Printer',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Pages',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          numeric: true,
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Type',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Amount',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          numeric: true,
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Status',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Actions',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ],
+                      rows: _jobLogs.map((job) {
+                        final status = job['status']?.toString() ?? 'PENDING';
+                        final isSuccess = status == 'COMPLETED';
+                        final isFailed =
+                            status == 'FAILED' || status == 'FINAL_FAILED';
+                        final color = isSuccess
+                            ? AppTheme.success
+                            : (isFailed ? AppTheme.danger : AppTheme.warning);
+                        final amount =
+                            (job['amount'] as num?)?.toDouble() ?? 0.0;
+
+                        return DataRow(
+                          cells: [
+                            DataCell(
+                              Text(
+                                (job['id']?.toString() ?? '').substring(0, 8),
+                                style: const TextStyle(fontFamily: 'monospace'),
+                              ),
+                            ),
+                            DataCell(
+                              Text(job['created_at']?.toString() ?? '-'),
+                            ),
+                            DataCell(
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 160,
+                                ),
+                                child: Text(
+                                  job['document_name']?.toString() ?? '-',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                            DataCell(
+                              Text(
+                                job['user_roll_number'] ??
+                                    job['user_name'] ??
+                                    'Walk-in',
+                              ),
+                            ),
+                            DataCell(Text(job['department_name'] ?? '-')),
+                            DataCell(Text(job['printer_name'] ?? '-')),
+                            DataCell(Text('${job['pages'] ?? 1}')),
+                            DataCell(
+                              Text(job['is_color'] == true ? 'Color' : 'B&W'),
+                            ),
+                            DataCell(Text('Rs. ${amount.toStringAsFixed(2)}')),
+                            DataCell(
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: color.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  status,
+                                  style: TextStyle(
+                                    color: color,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            DataCell(
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.info_outline_rounded,
+                                  size: 18,
+                                  color: AppTheme.primary,
+                                ),
+                                onPressed: () {
+                                  showDialog(
+                                    context: context,
+                                    builder: (_) => JobDetailDialog(
+                                      jobId: job['id'].toString(),
+                                    ),
+                                  );
+                                },
+                                tooltip: 'Inspect Job Diagnostic Audit',
+                              ),
+                            ),
+                          ],
+                        );
+                      }).toList(),
                     ),
+                  ),
+                ),
         ),
 
         // Pagination row
@@ -1757,7 +2256,13 @@ class _ReportsScreenState extends State<ReportsScreen>
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Showing ${((_jobsPage - 1) * _jobsPageSize) + 1} - ${(_jobsPage * _jobsPageSize).clamp(0, _jobsTotal)} of $_jobsTotal jobs', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+              Text(
+                'Showing ${((_jobsPage - 1) * _jobsPageSize) + 1} - ${(_jobsPage * _jobsPageSize).clamp(0, _jobsTotal)} of $_jobsTotal jobs',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
               Row(
                 children: [
                   IconButton(
@@ -1769,7 +2274,13 @@ class _ReportsScreenState extends State<ReportsScreen>
                           }
                         : null,
                   ),
-                  Text('Page $_jobsPage of $_jobsTotalPages', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  Text(
+                    'Page $_jobsPage of $_jobsTotalPages',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   IconButton(
                     icon: const Icon(Icons.chevron_right_rounded),
                     onPressed: _jobsPage < _jobsTotalPages
@@ -1791,7 +2302,9 @@ class _ReportsScreenState extends State<ReportsScreen>
   // 4. User Demographics & Audit Drill-Down
   Widget _buildUserDemographicsView() {
     final ud = _reportData!['user_demographics'] as Map<String, dynamic>? ?? {};
-    final userStats = List<Map<String, dynamic>>.from(_reportData!['user_stats'] as List? ?? []);
+    final userStats = List<Map<String, dynamic>>.from(
+      _reportData!['user_stats'] as List? ?? [],
+    );
 
     return SingleChildScrollView(
       child: Column(
@@ -1801,33 +2314,63 @@ class _ReportsScreenState extends State<ReportsScreen>
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: AppTheme.adminTableHeader,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppTheme.border),
+              border: Border.all(color: AppTheme.adminBorder),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Row(
                   children: [
-                    Icon(Icons.shield_outlined, color: AppTheme.primary, size: 20),
+                    Icon(
+                      Icons.shield_outlined,
+                      color: AppTheme.primary,
+                      size: 20,
+                    ),
                     SizedBox(width: 8),
-                    Text('Institutional User Demographics (Privacy Protected)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                    Text(
+                      'Institutional User Demographics (Privacy Protected)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 const Text(
                   'Achuppori prioritizes student privacy and administrative decision-making over individual user ranking. Aggregate participation metrics are summarized below:',
-                  style: TextStyle(color: AppTheme.textSecondary, fontSize: 12, height: 1.4),
+                  style: TextStyle(
+                    color: AppTheme.textSecondary,
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    _buildDemographicPill('Faculty Users', '${ud['faculty_count'] ?? 0}', AppTheme.primary),
-                    _buildDemographicPill('Student Users', '${ud['student_count'] ?? 0}', const Color(0xFF10B981)),
-                    _buildDemographicPill('Guest / Walk-in Orders', '${ud['guest_count'] ?? 0}', const Color(0xFFF59E0B)),
-                    _buildDemographicPill('Total Active Users', '${ud['total_active_users'] ?? 0}', AppTheme.primary),
+                    _buildDemographicPill(
+                      'Faculty Users',
+                      '${ud['faculty_count'] ?? 0}',
+                      AppTheme.primary,
+                    ),
+                    _buildDemographicPill(
+                      'Student Users',
+                      '${ud['student_count'] ?? 0}',
+                      const Color(0xFF10B981),
+                    ),
+                    _buildDemographicPill(
+                      'Guest / Walk-in Orders',
+                      '${ud['guest_count'] ?? 0}',
+                      const Color(0xFFF59E0B),
+                    ),
+                    _buildDemographicPill(
+                      'Total Active Users',
+                      '${ud['total_active_users'] ?? 0}',
+                      AppTheme.primary,
+                    ),
                   ],
                 ),
               ],
@@ -1842,13 +2385,31 @@ class _ReportsScreenState extends State<ReportsScreen>
               const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Disciplinary & Misuse Audit Drill-down', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                  Text('Reveal individual user print logs only when investigating quota exhaustion or network misuse.', style: TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
+                  Text(
+                    'Disciplinary & Misuse Audit Drill-down',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                  Text(
+                    'Reveal individual user print logs only when investigating quota exhaustion or network misuse.',
+                    style: TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
                 ],
               ),
               OutlinedButton.icon(
-                icon: Icon(_showUserDrillDown ? Icons.visibility_off_rounded : Icons.visibility_rounded, size: 16),
-                label: Text(_showUserDrillDown ? 'Hide User Details' : 'Expand User Details'),
+                icon: Icon(
+                  _showUserDrillDown
+                      ? Icons.visibility_off_rounded
+                      : Icons.visibility_rounded,
+                  size: 16,
+                ),
+                label: Text(
+                  _showUserDrillDown
+                      ? 'Hide User Details'
+                      : 'Expand User Details',
+                ),
                 onPressed: () {
                   setState(() => _showUserDrillDown = !_showUserDrillDown);
                 },
@@ -1861,26 +2422,83 @@ class _ReportsScreenState extends State<ReportsScreen>
             if (userStats.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: Text('No individual user records available.', style: TextStyle(color: AppTheme.textSecondary))),
+                child: Center(
+                  child: Text(
+                    'No individual user records available.',
+                    style: TextStyle(color: AppTheme.textSecondary),
+                  ),
+                ),
               )
             else
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: DataTable(
-                  headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+              AdminTable(
+                table: DataTable(
+                  headingRowColor: WidgetStateProperty.all(
+                    AppTheme.adminTableHeader,
+                  ),
                   columns: const [
-                    DataColumn(label: Text('User Name', style: TextStyle(fontWeight: FontWeight.bold))),
-                    DataColumn(label: Text('Roll / ID', style: TextStyle(fontWeight: FontWeight.bold))),
-                    DataColumn(label: Text('Email', style: TextStyle(fontWeight: FontWeight.bold))),
-                    DataColumn(label: Text('Role', style: TextStyle(fontWeight: FontWeight.bold))),
-                    DataColumn(label: Text('Total Jobs', style: TextStyle(fontWeight: FontWeight.bold)), numeric: true),
-                    DataColumn(label: Text('Pages', style: TextStyle(fontWeight: FontWeight.bold)), numeric: true),
-                    DataColumn(label: Text('Color', style: TextStyle(fontWeight: FontWeight.bold)), numeric: true),
-                    DataColumn(label: Text('B&W', style: TextStyle(fontWeight: FontWeight.bold)), numeric: true),
-                    DataColumn(label: Text('Success %', style: TextStyle(fontWeight: FontWeight.bold)), numeric: true),
+                    DataColumn(
+                      label: Text(
+                        'User Name',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    DataColumn(
+                      label: Text(
+                        'Roll / ID',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    DataColumn(
+                      label: Text(
+                        'Email',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    DataColumn(
+                      label: Text(
+                        'Role',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    DataColumn(
+                      label: Text(
+                        'Total Jobs',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      numeric: true,
+                    ),
+                    DataColumn(
+                      label: Text(
+                        'Pages',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      numeric: true,
+                    ),
+                    DataColumn(
+                      label: Text(
+                        'Color',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      numeric: true,
+                    ),
+                    DataColumn(
+                      label: Text(
+                        'B&W',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      numeric: true,
+                    ),
+                    DataColumn(
+                      label: Text(
+                        'Success %',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      numeric: true,
+                    ),
                   ],
                   rows: userStats.map((u) {
-                    final sRate = (u['success_rate'] as num?)?.toDouble() ?? 100.0;
+                    final sRate =
+                        (u['success_rate'] as num?)?.toDouble() ?? 100.0;
                     return DataRow(
                       cells: [
                         DataCell(Text(u['user_name']?.toString() ?? 'User')),
@@ -1888,7 +2506,12 @@ class _ReportsScreenState extends State<ReportsScreen>
                         DataCell(Text(u['email']?.toString() ?? '-')),
                         DataCell(Text(u['role']?.toString() ?? 'STUDENT')),
                         DataCell(Text('${u['total_jobs'] ?? 0}')),
-                        DataCell(Text('${u['total_pages'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.bold))),
+                        DataCell(
+                          Text(
+                            '${u['total_pages'] ?? 0}',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
                         DataCell(Text('${u['color_pages'] ?? 0}')),
                         DataCell(Text('${u['bw_pages'] ?? 0}')),
                         DataCell(Text('${sRate.toStringAsFixed(1)}%')),
@@ -1906,9 +2529,19 @@ class _ReportsScreenState extends State<ReportsScreen>
   Widget _buildDemographicPill(String title, String val, Color color) {
     return Column(
       children: [
-        Text(val, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: color)),
+        Text(
+          val,
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 20,
+            color: color,
+          ),
+        ),
         const SizedBox(height: 2),
-        Text(title, style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+        Text(
+          title,
+          style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+        ),
       ],
     );
   }

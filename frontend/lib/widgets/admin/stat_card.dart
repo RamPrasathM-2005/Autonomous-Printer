@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../config/theme.dart';
 
+/// A compact, text-first metric. Colors/icons are retained as optional API
+/// parameters so callers keep their existing data and action contracts.
 class StatCard extends StatelessWidget {
   final String title;
   final String value;
@@ -11,7 +13,6 @@ class StatCard extends StatelessWidget {
   final String? subtitle;
   final Widget? badge;
   final VoidCallback? onTap;
-
   const StatCard({
     super.key,
     required this.title,
@@ -25,88 +26,119 @@ class StatCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final bg = iconBgColor ?? iconColor.withValues(alpha: 0.08);
-
-    return Card(
-      elevation: 0,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppTheme.border, width: 1),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: bg,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(icon, color: iconColor, size: 18),
-                  ),
-                  ?badge,
-                ],
+  Widget build(BuildContext context) => Material(
+    color: Colors.transparent,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                height: 1.35,
+                fontWeight: FontWeight.w500,
+                color: AppTheme.textSecondary,
               ),
-              const SizedBox(height: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Text(
-                      value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textPrimary,
-                        letterSpacing: -0.5,
-                        height: 1.1,
-                      ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 24,
+                      height: 1.15,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.5,
+                      color: AppTheme.textPrimary,
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: AppTheme.textSecondary,
-                        height: 1.2,
-                      ),
-                    ),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppTheme.textMuted,
-                          height: 1.2,
-                        ),
-                      ),
-                    ],
-                  ],
+                  ),
+                ),
+                ?badge,
+              ],
+            ),
+            if (subtitle != null && subtitle!.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Text(
+                subtitle!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11,
+                  height: 1.35,
+                  color: AppTheme.textSecondary,
                 ),
               ),
             ],
-          ),
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
+}
+
+/// One neutral summary surface instead of a separate decorative card per count.
+class AdminMetrics extends StatelessWidget {
+  final List<Widget> children;
+  const AdminMetrics({super.key, required this.children});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = constraints.maxWidth < 300
+          ? 1
+          : constraints.maxWidth < 720
+          ? 2
+          : 4;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: AppTheme.adminBorder),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var row = 0; row < (children.length / columns).ceil(); row++)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: List.generate(columns, (column) {
+                    final index = row * columns + column;
+                    return Expanded(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            top: row > 0
+                                ? const BorderSide(color: AppTheme.adminBorder)
+                                : BorderSide.none,
+                            left: column > 0
+                                ? const BorderSide(color: AppTheme.adminBorder)
+                                : BorderSide.none,
+                          ),
+                        ),
+                        child: index < children.length
+                            ? children[index]
+                            : const SizedBox(),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }

@@ -1,5 +1,9 @@
+import '../../widgets/admin/admin_table.dart';
+
 import 'package:flutter/material.dart';
+
 import '../../config/theme.dart';
+import '../../widgets/admin/admin_controls.dart';
 import '../../widgets/ui_feedback.dart';
 import '../../services/admin_api_service.dart';
 import '../../widgets/admin/stat_card.dart';
@@ -62,8 +66,13 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text('New Department', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          title: const Text(
+            'New Department',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
           content: SizedBox(
             width: 400,
             child: Column(
@@ -74,23 +83,41 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                   Container(
                     padding: const EdgeInsets.all(8),
                     margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(color: AppTheme.dangerSurface, borderRadius: BorderRadius.circular(6)),
-                    child: Text(formError!, style: const TextStyle(color: AppTheme.danger, fontSize: 12)),
+                    decoration: BoxDecoration(
+                      color: AppTheme.dangerSurface,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      formError!,
+                      style: const TextStyle(
+                        color: AppTheme.danger,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
                 TextField(
                   controller: codeCtrl,
-                  decoration: const InputDecoration(labelText: 'Department Code (e.g. MECH, CSE)', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: 'Department Code (e.g. MECH, CSE)',
+                    border: OutlineInputBorder(),
+                  ),
                   textCapitalization: TextCapitalization.characters,
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: nameCtrl,
-                  decoration: const InputDecoration(labelText: 'Department Name', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: 'Department Name',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: descCtrl,
-                  decoration: const InputDecoration(labelText: 'Description (Optional)', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: 'Description (Optional)',
+                    border: OutlineInputBorder(),
+                  ),
                   maxLines: 2,
                 ),
               ],
@@ -105,8 +132,11 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
               onPressed: isSubmitting
                   ? null
                   : () async {
-                      if (codeCtrl.text.trim().isEmpty || nameCtrl.text.trim().isEmpty) {
-                        setDialogState(() => formError = 'Code and name are required.');
+                      if (codeCtrl.text.trim().isEmpty ||
+                          nameCtrl.text.trim().isEmpty) {
+                        setDialogState(
+                          () => formError = 'Code and name are required.',
+                        );
                         return;
                       }
                       setDialogState(() {
@@ -124,7 +154,10 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                       } catch (e) {
                         setDialogState(() {
                           isSubmitting = false;
-                          formError = e.toString().replaceFirst('Exception: ', '');
+                          formError = e.toString().replaceFirst(
+                            'Exception: ',
+                            '',
+                          );
                         });
                       }
                     },
@@ -147,8 +180,13 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text('Edit Department', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          title: const Text(
+            'Edit Department',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
           content: SizedBox(
             width: 400,
             child: Column(
@@ -159,23 +197,41 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                   Container(
                     padding: const EdgeInsets.all(8),
                     margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(color: AppTheme.dangerSurface, borderRadius: BorderRadius.circular(6)),
-                    child: Text(formError!, style: const TextStyle(color: AppTheme.danger, fontSize: 12)),
+                    decoration: BoxDecoration(
+                      color: AppTheme.dangerSurface,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      formError!,
+                      style: const TextStyle(
+                        color: AppTheme.danger,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
                 TextField(
                   controller: codeCtrl,
-                  decoration: const InputDecoration(labelText: 'Department Code', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: 'Department Code',
+                    border: OutlineInputBorder(),
+                  ),
                   textCapitalization: TextCapitalization.characters,
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: nameCtrl,
-                  decoration: const InputDecoration(labelText: 'Department Name', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: 'Department Name',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: descCtrl,
-                  decoration: const InputDecoration(labelText: 'Description (Optional)', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: 'Description (Optional)',
+                    border: OutlineInputBorder(),
+                  ),
                   maxLines: 2,
                 ),
               ],
@@ -190,8 +246,11 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
               onPressed: isSubmitting
                   ? null
                   : () async {
-                      if (codeCtrl.text.trim().isEmpty || nameCtrl.text.trim().isEmpty) {
-                        setDialogState(() => formError = 'Code and name are required.');
+                      if (codeCtrl.text.trim().isEmpty ||
+                          nameCtrl.text.trim().isEmpty) {
+                        setDialogState(
+                          () => formError = 'Code and name are required.',
+                        );
                         return;
                       }
                       setDialogState(() {
@@ -210,7 +269,10 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                       } catch (e) {
                         setDialogState(() {
                           isSubmitting = false;
-                          formError = e.toString().replaceFirst('Exception: ', '');
+                          formError = e.toString().replaceFirst(
+                            'Exception: ',
+                            '',
+                          );
                         });
                       }
                     },
@@ -226,9 +288,14 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Delete Department', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        content: Text('Are you sure you want to delete "${dept['name']} (${dept['code']})"?'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        title: const Text(
+          'Delete Department',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          'Are you sure you want to delete "${dept['name']} (${dept['code']})"?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -302,64 +369,47 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
 
   Widget _buildKpiRibbon() {
     final totalDepts = _departments.length;
-    final totalUsers = _departments.fold<int>(0, (sum, d) => sum + ((d['users_count'] as num?)?.toInt() ?? 0));
-    final totalPrinters = _departments.fold<int>(0, (sum, d) => sum + ((d['printers_count'] as num?)?.toInt() ?? 0));
-    final totalPages = _departments.fold<int>(0, (sum, d) => sum + ((d['pages_count'] as num?)?.toInt() ?? 0));
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        int crossAxisCount = 4;
-        if (constraints.maxWidth < 650) {
-          crossAxisCount = 1;
-        } else if (constraints.maxWidth < 1100) {
-          crossAxisCount = 2;
-        }
-
-        final cards = [
-          StatCard(
-            title: 'Configured Departments',
-            value: '$totalDepts',
-            icon: Icons.business_rounded,
-            iconColor: AppTheme.primary,
-            subtitle: 'Active business units',
-          ),
-          StatCard(
-            title: 'Department Staff & Users',
-            value: '$totalUsers',
-            icon: Icons.people_alt_rounded,
-            iconColor: const Color(0xFF7C3AED),
-            subtitle: 'Enrolled in departments',
-          ),
-          StatCard(
-            title: 'Assigned Printers',
-            value: '$totalPrinters',
-            icon: Icons.print_rounded,
-            iconColor: AppTheme.success,
-            subtitle: 'Allocated hardware',
-          ),
-          StatCard(
-            title: 'Total Pages Printed',
-            value: '$totalPages',
-            icon: Icons.receipt_long_rounded,
-            iconColor: const Color(0xFFD97706),
-            subtitle: 'Cumulative consumption',
-          ),
-        ];
-
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: crossAxisCount,
-            mainAxisSpacing: 16,
-            crossAxisSpacing: 16,
-            childAspectRatio: crossAxisCount == 1 ? 2.6 : (crossAxisCount == 2 ? 1.8 : 1.45),
-          ),
-          itemCount: cards.length,
-          itemBuilder: (context, i) => cards[i],
-        );
-      },
+    final totalUsers = _departments.fold<int>(
+      0,
+      (sum, d) => sum + ((d['users_count'] as num?)?.toInt() ?? 0),
     );
+    final totalPrinters = _departments.fold<int>(
+      0,
+      (sum, d) => sum + ((d['printers_count'] as num?)?.toInt() ?? 0),
+    );
+    final totalPages = _departments.fold<int>(
+      0,
+      (sum, d) => sum + ((d['pages_count'] as num?)?.toInt() ?? 0),
+    );
+
+    final cards = [
+      StatCard(
+        title: 'Departments',
+        value: '$totalDepts',
+        icon: Icons.business_rounded,
+        iconColor: AppTheme.primary,
+      ),
+      StatCard(
+        title: 'Users',
+        value: '$totalUsers',
+        icon: Icons.people_alt_rounded,
+        iconColor: const Color(0xFF7C3AED),
+      ),
+      StatCard(
+        title: 'Printers',
+        value: '$totalPrinters',
+        icon: Icons.print_rounded,
+        iconColor: AppTheme.success,
+      ),
+      StatCard(
+        title: 'Pages printed',
+        value: '$totalPages',
+        icon: Icons.receipt_long_rounded,
+        iconColor: const Color(0xFFD97706),
+      ),
+    ];
+
+    return AdminMetrics(children: cards);
   }
 
   @override
@@ -368,350 +418,449 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
 
     return AdminShell(
       currentSection: AdminNavSection.departments,
-      title: 'Department Management',
+      title: 'Departments',
       onRefresh: _loadDepartments,
       body: _isLoading
           ? const AdminContentSkeleton(showMetrics: false)
           : _errorMessage != null
-              ? Center(
-                  child: Card(
-                    margin: const EdgeInsets.all(24),
+          ? Center(
+              child: Card(
+                margin: const EdgeInsets.all(24),
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        color: AppTheme.danger,
+                        size: 48,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Unable to load departments',
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _errorMessage!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppTheme.textSecondary),
+                      ),
+                      const SizedBox(height: 24),
+                      FilledButton.icon(
+                        onPressed: _loadDepartments,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton.icon(
+                      onPressed: _showCreateDepartmentDialog,
+                      icon: const Icon(Icons.add_rounded, size: 16),
+                      label: const Text('New Department'),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  // KPI Ribbon
+                  _buildKpiRibbon(),
+                  const SizedBox(height: 24),
+
+                  // Search & Filter Toolbar
+                  Card(
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: const BorderSide(color: AppTheme.adminBorder),
+                    ),
                     child: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                      padding: const EdgeInsets.all(16),
+                      child: AdminFieldRow(
                         children: [
-                          const Icon(Icons.error_outline_rounded, color: AppTheme.danger, size: 48),
-                          const SizedBox(height: 16),
-                          Text(
-                            'Unable to load departments',
-                            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                          SizedBox(
+                            height: 40,
+                            child: TextField(
+                              decoration: InputDecoration(
+                                hintText: 'Search departments',
+                                hintStyle: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppTheme.textMuted,
+                                ),
+                                prefixIcon: const Icon(Icons.search, size: 18),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 0,
+                                  horizontal: 12,
+                                ),
+                                filled: true,
+                                fillColor: AppTheme.surfaceSubtle,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: const BorderSide(
+                                    color: AppTheme.adminBorder,
+                                  ),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: const BorderSide(
+                                    color: AppTheme.adminBorder,
+                                  ),
+                                ),
+                              ),
+                              onChanged: (val) =>
+                                  setState(() => _searchQuery = val),
+                            ),
                           ),
-                          const SizedBox(height: 8),
-                          Text(_errorMessage!, textAlign: TextAlign.center, style: const TextStyle(color: AppTheme.textSecondary)),
-                          const SizedBox(height: 24),
-                          FilledButton.icon(
-                            onPressed: _loadDepartments,
-                            icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('Retry'),
+                          // Sort dropdown
+                          SizedBox(
+                            width: 180,
+                            child: AdminSelect<String>(
+                              value: _sortBy,
+                              items: const [
+                                DropdownMenuItem(
+                                  value: 'name',
+                                  child: Text('Sort by Name'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'pages',
+                                  child: Text('Sort by Pages'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'users',
+                                  child: Text('Sort by Users'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'jobs',
+                                  child: Text('Sort by Jobs'),
+                                ),
+                              ],
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setState(() {
+                                    if (_sortBy == val) {
+                                      _sortAsc = !_sortAsc;
+                                    } else {
+                                      _sortBy = val;
+                                      _sortAsc = val == 'name';
+                                    }
+                                  });
+                                }
+                              },
+                            ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                )
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Header greeting
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  const SizedBox(height: 20),
+
+                  // Departments Table
+                  Card(
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: const BorderSide(color: AppTheme.adminBorder),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Department Directory & Utilization',
-                                style: TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppTheme.textPrimary,
-                                  letterSpacing: -0.5,
-                                ),
-                              ),
-                              SizedBox(height: 4),
-                              Text(
-                                'Manage business units, view associated users and hardware allocations.',
-                                style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
-                              ),
-                            ],
-                          ),
                           Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              OutlinedButton.icon(
-                                onPressed: _loadDepartments,
-                                icon: const Icon(Icons.refresh_rounded, size: 16),
-                                label: const Text('Refresh'),
+                              Text(
+                                '${filtered.length} Departments Found',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.textPrimary,
+                                ),
                               ),
-                              const SizedBox(width: 8),
-                              FilledButton.icon(
-                                onPressed: _showCreateDepartmentDialog,
-                                icon: const Icon(Icons.add_rounded, size: 16),
-                                label: const Text('New Department'),
-                              ),
+                              if (_searchQuery.isNotEmpty)
+                                TextButton.icon(
+                                  icon: const Icon(Icons.clear, size: 16),
+                                  label: const Text('Clear Filter'),
+                                  onPressed: () =>
+                                      setState(() => _searchQuery = ''),
+                                ),
                             ],
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-
-                      // KPI Ribbon
-                      _buildKpiRibbon(),
-                      const SizedBox(height: 24),
-
-                      // Search & Filter Toolbar
-                      Card(
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: const BorderSide(color: AppTheme.border),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: SizedBox(
-                                  height: 40,
-                                  child: TextField(
-                                    decoration: InputDecoration(
-                                      hintText: 'Search departments by name or code (e.g. HR, Finance, IT)...',
-                                      hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
-                                      prefixIcon: const Icon(Icons.search, size: 18),
-                                      contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 12),
-                                      filled: true,
-                                      fillColor: AppTheme.surfaceSubtle,
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(8),
-                                        borderSide: const BorderSide(color: AppTheme.border),
-                                      ),
-                                      enabledBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(8),
-                                        borderSide: const BorderSide(color: AppTheme.border),
-                                      ),
-                                    ),
-                                    onChanged: (val) => setState(() => _searchQuery = val),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              // Sort dropdown
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.surfaceSubtle,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: AppTheme.border),
-                                ),
-                                child: DropdownButtonHideUnderline(
-                                  child: DropdownButton<String>(
-                                    menuMaxHeight: 300,
-                                    borderRadius: BorderRadius.circular(10),
-                                    dropdownColor: AppTheme.surfaceWhite,
-                                    value: _sortBy,
-                                    icon: Icon(_sortAsc ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, size: 16),
-                                    items: const [
-                                      DropdownMenuItem(value: 'name', child: Text('Sort by Name')),
-                                      DropdownMenuItem(value: 'pages', child: Text('Sort by Pages')),
-                                      DropdownMenuItem(value: 'users', child: Text('Sort by Users')),
-                                      DropdownMenuItem(value: 'jobs', child: Text('Sort by Jobs')),
-                                    ],
-                                    onChanged: (val) {
-                                      if (val != null) {
-                                        setState(() {
-                                          if (_sortBy == val) {
-                                            _sortAsc = !_sortAsc;
-                                          } else {
-                                            _sortBy = val;
-                                            _sortAsc = val == 'name';
-                                          }
-                                        });
-                                      }
-                                    },
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Departments Table
-                      Card(
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: const BorderSide(color: AppTheme.border),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          const SizedBox(height: 16),
+                          if (filtered.isEmpty)
+                            Container(
+                              padding: const EdgeInsets.all(40),
+                              alignment: Alignment.center,
+                              child: const Column(
                                 children: [
-                                  Text(
-                                    '${filtered.length} Departments Found',
-                                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.textPrimary),
+                                  Icon(
+                                    Icons.business_outlined,
+                                    size: 48,
+                                    color: AppTheme.textMuted,
                                   ),
-                                  if (_searchQuery.isNotEmpty)
-                                    TextButton.icon(
-                                      icon: const Icon(Icons.clear, size: 16),
-                                      label: const Text('Clear Filter'),
-                                      onPressed: () => setState(() => _searchQuery = ''),
+                                  SizedBox(height: 12),
+                                  Text(
+                                    'No departments match your search query.',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.textSecondary,
                                     ),
+                                  ),
                                 ],
                               ),
-                              const SizedBox(height: 16),
-                              if (filtered.isEmpty)
-                                Container(
-                                  padding: const EdgeInsets.all(40),
-                                  alignment: Alignment.center,
-                                  child: const Column(
-                                    children: [
-                                      Icon(Icons.business_outlined, size: 48, color: AppTheme.textMuted),
-                                      SizedBox(height: 12),
-                                      Text(
-                                        'No departments match your search query.',
-                                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.textSecondary),
+                            )
+                          else
+                            AdminTable(
+                              table: DataTable(
+                                headingRowColor: WidgetStateProperty.all(
+                                  AppTheme.surfaceSubtle,
+                                ),
+                                columns: const [
+                                  DataColumn(
+                                    label: Text(
+                                      'Department',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  DataColumn(
+                                    label: Text(
+                                      'Code',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  DataColumn(
+                                    numeric: true,
+                                    label: Text(
+                                      'Users',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  DataColumn(
+                                    numeric: true,
+                                    label: Text(
+                                      'Printers',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  DataColumn(
+                                    label: Text(
+                                      'Print Jobs',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  DataColumn(
+                                    numeric: true,
+                                    label: Text(
+                                      'Pages',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  DataColumn(
+                                    label: Text(
+                                      'Action',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                rows: filtered.map((d) {
+                                  final deptId = d['id'] as int;
+                                  final deptName = d['name'] ?? '';
+                                  final deptCode = d['code'] ?? '';
+                                  final desc = d['description'] as String?;
+
+                                  return DataRow(
+                                    cells: [
+                                      DataCell(
+                                        Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              deptName,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                            if (desc != null && desc.isNotEmpty)
+                                              Text(
+                                                desc,
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  color: AppTheme.textSecondary,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      DataCell(
+                                        Text(
+                                          deptCode,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: AppTheme.textSecondary,
+                                          ),
+                                        ),
+                                      ),
+                                      DataCell(
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                              Icons.people_alt_outlined,
+                                              size: 15,
+                                              color: AppTheme.textSecondary,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text('${d['users_count'] ?? 0}'),
+                                          ],
+                                        ),
+                                      ),
+                                      DataCell(
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                              Icons.print_outlined,
+                                              size: 15,
+                                              color: AppTheme.textSecondary,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text('${d['printers_count'] ?? 0}'),
+                                          ],
+                                        ),
+                                      ),
+                                      DataCell(
+                                        InkWell(
+                                          onTap: () =>
+                                              DepartmentDetailDialog.show(
+                                                context,
+                                                deptId,
+                                                deptName,
+                                                initialTabIndex: 2,
+                                              ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                '${d['jobs_count'] ?? 0}',
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                  color: AppTheme.primary,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              const Icon(
+                                                Icons.open_in_new,
+                                                size: 12,
+                                                color: AppTheme.primary,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      DataCell(
+                                        Text(
+                                          '${d['pages_count'] ?? 0}',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.primaryDark,
+                                          ),
+                                        ),
+                                      ),
+                                      DataCell(
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            IconButton(
+                                              icon: const Icon(
+                                                Icons.history_rounded,
+                                                size: 18,
+                                                color: AppTheme.primary,
+                                              ),
+                                              tooltip:
+                                                  'View Printing Activities',
+                                              onPressed: () =>
+                                                  DepartmentDetailDialog.show(
+                                                    context,
+                                                    deptId,
+                                                    deptName,
+                                                    initialTabIndex: 2,
+                                                  ),
+                                            ),
+                                            IconButton(
+                                              icon: const Icon(
+                                                Icons.visibility_outlined,
+                                                size: 18,
+                                              ),
+                                              tooltip: 'View Details',
+                                              onPressed: () =>
+                                                  DepartmentDetailDialog.show(
+                                                    context,
+                                                    deptId,
+                                                    deptName,
+                                                  ),
+                                            ),
+                                            IconButton(
+                                              icon: const Icon(
+                                                Icons.edit_outlined,
+                                                size: 18,
+                                              ),
+                                              tooltip: 'Edit Department',
+                                              onPressed: () =>
+                                                  _showEditDepartmentDialog(d),
+                                            ),
+                                            IconButton(
+                                              icon: const Icon(
+                                                Icons.delete_outline,
+                                                size: 18,
+                                                color: AppTheme.danger,
+                                              ),
+                                              tooltip: 'Delete Department',
+                                              onPressed: () =>
+                                                  _confirmDeleteDepartment(d),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ],
-                                  ),
-                                )
-                              else
-                                SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  child: DataTable(
-                                    headingRowColor: WidgetStateProperty.all(AppTheme.surfaceSubtle),
-                                    columns: const [
-                                      DataColumn(label: Text('Department', style: TextStyle(fontWeight: FontWeight.w700))),
-                                      DataColumn(label: Text('Code', style: TextStyle(fontWeight: FontWeight.w700))),
-                                      DataColumn(label: Text('Users', style: TextStyle(fontWeight: FontWeight.w700))),
-                                      DataColumn(label: Text('Printers', style: TextStyle(fontWeight: FontWeight.w700))),
-                                      DataColumn(label: Text('Print Jobs', style: TextStyle(fontWeight: FontWeight.w700))),
-                                      DataColumn(label: Text('Pages', style: TextStyle(fontWeight: FontWeight.w700))),
-                                      DataColumn(label: Text('Action', style: TextStyle(fontWeight: FontWeight.w700))),
-                                    ],
-                                    rows: filtered.map((d) {
-                                      final deptId = d['id'] as int;
-                                      final deptName = d['name'] ?? '';
-                                      final deptCode = d['code'] ?? '';
-                                      final desc = d['description'] as String?;
-
-                                      return DataRow(
-                                        cells: [
-                                          DataCell(
-                                            Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Container(
-                                                  width: 34,
-                                                  height: 34,
-                                                  decoration: BoxDecoration(
-                                                    color: AppTheme.primarySurface,
-                                                    borderRadius: BorderRadius.circular(6),
-                                                  ),
-                                                  child: const Icon(Icons.business_rounded, size: 18, color: AppTheme.primary),
-                                                ),
-                                                const SizedBox(width: 10),
-                                                Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                  mainAxisAlignment: MainAxisAlignment.center,
-                                                  children: [
-                                                    Text(deptName, style: const TextStyle(fontWeight: FontWeight.w600)),
-                                                    if (desc != null && desc.isNotEmpty)
-                                                      Text(desc, style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
-                                                  ],
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          DataCell(
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                              decoration: BoxDecoration(
-                                                color: AppTheme.primarySurface,
-                                                borderRadius: BorderRadius.circular(4),
-                                                border: Border.all(color: AppTheme.primaryBorder),
-                                              ),
-                                              child: Text(
-                                                deptCode,
-                                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.primaryDark),
-                                              ),
-                                            ),
-                                          ),
-                                          DataCell(
-                                            Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                const Icon(Icons.people_alt_outlined, size: 15, color: AppTheme.textSecondary),
-                                                const SizedBox(width: 6),
-                                                Text('${d['users_count'] ?? 0}'),
-                                              ],
-                                            ),
-                                          ),
-                                          DataCell(
-                                            Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                const Icon(Icons.print_outlined, size: 15, color: AppTheme.textSecondary),
-                                                const SizedBox(width: 6),
-                                                Text('${d['printers_count'] ?? 0}'),
-                                              ],
-                                            ),
-                                          ),
-                                          DataCell(
-                                            InkWell(
-                                              onTap: () => DepartmentDetailDialog.show(context, deptId, deptName, initialTabIndex: 2),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Text('${d['jobs_count'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.w600, color: AppTheme.primary)),
-                                                  const SizedBox(width: 4),
-                                                  const Icon(Icons.open_in_new, size: 12, color: AppTheme.primary),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                          DataCell(
-                                            Text(
-                                              '${d['pages_count'] ?? 0}',
-                                              style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.primaryDark),
-                                            ),
-                                          ),
-                                          DataCell(
-                                            Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                IconButton(
-                                                  icon: const Icon(Icons.history_rounded, size: 18, color: AppTheme.primary),
-                                                  tooltip: 'View Printing Activities',
-                                                  onPressed: () => DepartmentDetailDialog.show(context, deptId, deptName, initialTabIndex: 2),
-                                                ),
-                                                IconButton(
-                                                  icon: const Icon(Icons.visibility_outlined, size: 18),
-                                                  tooltip: 'View Details',
-                                                  onPressed: () => DepartmentDetailDialog.show(context, deptId, deptName),
-                                                ),
-                                                IconButton(
-                                                  icon: const Icon(Icons.edit_outlined, size: 18),
-                                                  tooltip: 'Edit Department',
-                                                  onPressed: () => _showEditDepartmentDialog(d),
-                                                ),
-                                                IconButton(
-                                                  icon: const Icon(Icons.delete_outline, size: 18, color: AppTheme.danger),
-                                                  tooltip: 'Delete Department',
-                                                  onPressed: () => _confirmDeleteDepartment(d),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      );
-                                    }).toList(),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
+              ),
+            ),
     );
   }
 }

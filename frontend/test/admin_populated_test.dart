@@ -14,7 +14,7 @@ import 'ui_review_capture.dart';
 void main() {
   setUpAll(() async {
     // Use real fallback glyph widths rather than Flutter's square Ahem test font.
-    for (final family in ['Inter', 'Roboto', 'Ahem']) {
+    for (final family in ['Inter', 'Roboto', 'Ahem', 'monospace']) {
       final loader = FontLoader(family);
       loader.addFont(File('assets/fonts/Manrope-Regular.ttf')
           .readAsBytes().then((bytes) => ByteData.sublistView(bytes)));
@@ -53,7 +53,7 @@ void main() {
         };
         final boundary = GlobalKey();
         await http.runWithClient(() async {
-          await tester.pumpWidget(RepaintBoundary(key: boundary, child: MaterialApp(debugShowCheckedModeBanner: false, theme: AppTheme.lightTheme, home: dashboard
+          await tester.pumpWidget(RepaintBoundary(key: boundary, child: MaterialApp(debugShowCheckedModeBanner: false, theme: AppTheme.adminTheme, home: dashboard
               ? const AdminDashboardScreen() : const ReportsScreen())));
           await tester.pumpAndSettle();
           expect(requests.any((u) => u.path == (dashboard ? '/achuppori/api/admin/dashboard' : '/achuppori/api/reports/department')), isTrue);

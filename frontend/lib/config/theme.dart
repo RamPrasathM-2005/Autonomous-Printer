@@ -9,6 +9,10 @@ class AppTheme {
   static const userFont = 'Manrope';
   static const headingFont = 'DM Serif Display';
   static const userCanvas = Color(0xFFF3F7FE);
+  static const adminCanvas = Color(0xFFEDF2F9);
+  static const adminSidebar = Color(0xFFF3F6FC);
+  static const adminBorder = Color(0xFFCCD8E9);
+  static const adminTableHeader = Color(0xFFEAF0F9);
 
   static const userHeading = TextStyle(
     fontFamily: headingFont,
@@ -222,6 +226,151 @@ class AppTheme {
   );
 
   // ── Material ThemeData ────────────────────────────────────────────────────
+  static ThemeData get adminTheme {
+    final base = lightTheme;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(7),
+    );
+    const text = TextStyle(
+      fontFamily: 'Inter',
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+    );
+    return base.copyWith(
+      scaffoldBackgroundColor: adminCanvas,
+      cardTheme: base.cardTheme.copyWith(
+        elevation: 0.5,
+        shadowColor: const Color(0x141A3A66),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: const BorderSide(color: adminBorder),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: primary,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(36, 36),
+          textStyle: text,
+          shape: shape,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: primary,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          minimumSize: const Size(36, 36),
+          textStyle: text,
+          shape: shape,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: textPrimary,
+          side: const BorderSide(color: adminBorder),
+          minimumSize: const Size(36, 36),
+          textStyle: text,
+          shape: shape,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: primaryDark,
+          textStyle: text,
+          shape: shape,
+          minimumSize: const Size(36, 36),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          foregroundColor: textSecondary,
+          iconSize: 18,
+          shape: shape,
+          minimumSize: const Size(36, 36),
+        ),
+      ),
+      inputDecorationTheme: base.inputDecorationTheme.copyWith(
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 12,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(7),
+          borderSide: const BorderSide(color: adminBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(7),
+          borderSide: const BorderSide(color: adminBorder),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(7),
+          borderSide: const BorderSide(color: primary, width: 1.5),
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.disabled) ? border : Colors.white,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? primary
+              : const Color(0xFFD5DCE7),
+        ),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+      ),
+      checkboxTheme: CheckboxThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
+        side: const BorderSide(color: textSecondary, width: 1),
+      ),
+      radioTheme: const RadioThemeData(
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+      ),
+      dataTableTheme: const DataTableThemeData(
+        headingRowColor: WidgetStatePropertyAll(adminTableHeader),
+        headingRowHeight: 42,
+        dataRowMinHeight: 52,
+        dataRowMaxHeight: 68,
+        dividerThickness: 0.7,
+        columnSpacing: 24,
+        horizontalMargin: 16,
+        headingTextStyle: TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: textSecondary,
+        ),
+        dataTextStyle: TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 13,
+          color: textPrimary,
+        ),
+      ),
+      dialogTheme: base.dialogTheme.copyWith(
+        elevation: 2,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: adminBorder),
+        ),
+      ),
+      chipTheme: base.chipTheme.copyWith(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        selectedColor: primarySurface,
+        backgroundColor: Colors.white,
+        side: const BorderSide(color: adminBorder),
+        labelStyle: text.copyWith(fontSize: 12),
+      ),
+    );
+  }
+
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,

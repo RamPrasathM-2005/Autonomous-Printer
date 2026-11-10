@@ -1,4 +1,4 @@
-# Update the running Achuppori installation
+# Update the running Achuppori installation: release-20261110-r2
 
 Public address: `https://nec.edu.in/achuppori/`. This procedure preserves the existing Apache include, HTTPS configuration, MySQL database, `/etc/achuppori/backend.env`, private storage, and station credentials. Production continues on `127.0.0.1:8010`. A candidate must not run migrations, refunds or notification workers against production while the old release serves traffic. The included smoke test uses temporary SQLite and a random loopback port.
 
@@ -6,7 +6,7 @@ This is a maintenance-window update, not zero downtime. Finish active physical p
 
 ## What to transfer
 
-Use `release-artifacts/achuppori-update-bundle-release-20261108.zip` and its `.sha256` file from the laptop. The bundle contains a compiled frontend/source release ZIP, checksums, and a tested Linux/amd64 Docker image tar. A private registry is optional; the transfer bundle needs no registry login or source checkout on Ubuntu.
+Use `release-artifacts/achuppori-update-bundle-release-20261110-r2.zip` and its `.sha256` file from the laptop. The bundle contains a compiled frontend/source release ZIP, checksums, and a tested Linux/amd64 Docker image tar. A private registry is optional; the transfer bundle needs no registry login or source checkout on Ubuntu.
 
 On the laptop, future releases can be built using:
 
@@ -18,6 +18,8 @@ docker save -o release-artifacts/achuppori-backend-NEW_RELEASE_NAME-linux-amd64.
 ```
 
 Use a unique immutable release name. A code/image release does not contain production secrets or customer data. The website is compiled on the laptop; Ubuntu needs no Flutter SDK.
+
+This bundle contains the current admin UI. The backend application files match the previously tested image; its fixed runtime and dependencies are retained. Use the new bundle and keep the same Ubuntu terminal open through activation so the detected previous-release variable is available.
 
 ## 1. Inspect the existing server
 
@@ -40,34 +42,44 @@ Both health responses must be JSON with `status: healthy`, not Flutter HTML. Kee
 
 The bundled image requires `x86_64`. For ARM, build the new image on that machine from included source instead of loading the amd64 tar.
 
+Identify the actual previous release from the running API's Compose label. There must be exactly one API container for this project. Stop if detection fails or the printed directory differs from the active installation:
+
+```bash
+API_CONTAINER="$(sudo docker ps --filter label=com.docker.compose.project=achuppori --filter label=com.docker.compose.service=api --format '{{.ID}}')"
+PREVIOUS_RELEASE="$(sudo docker inspect "$API_CONTAINER" | python3 -c 'import json,re,sys; p=json.load(sys.stdin)[0]["Config"]["Labels"]["com.docker.compose.project.config_files"]; assert re.fullmatch(r"/opt/achuppori/releases/[^/]+/deploy/docker/compose[.]yaml",p), "Unexpected Compose layout"; print(p[:-len("/deploy/docker/compose.yaml")])')"
+printf 'Previous release: %s\n' "$PREVIOUS_RELEASE"
+sudo test -f "$PREVIOUS_RELEASE/release.env"
+sudo test -f "$PREVIOUS_RELEASE/deploy/docker/achuppori"
+```
+
 ## 2. Verify and extract the bundle
 
 Transfer the outer ZIP/checksum to the Ubuntu user's home, then:
 
 ```bash
 cd "$HOME"
-sha256sum -c achuppori-update-bundle-release-20261108.zip.sha256
-mkdir "$HOME/achuppori-update-20261108"
-unzip achuppori-update-bundle-release-20261108.zip -d "$HOME/achuppori-update-20261108"
-cd "$HOME/achuppori-update-20261108"
-sha256sum -c achuppori-release-20261108.zip.sha256
-sha256sum -c achuppori-backend-release-20261108-linux-amd64.tar.sha256
-sudo test ! -e /opt/achuppori/releases/release-20261108
-sudo install -d -m 755 /opt/achuppori/releases/release-20261108
-sudo unzip achuppori-release-20261108.zip -d /opt/achuppori/releases/release-20261108
-cd /opt/achuppori/releases/release-20261108
+sha256sum -c achuppori-update-bundle-release-20261110-r2.zip.sha256
+mkdir "$HOME/achuppori-update-20261110"
+unzip achuppori-update-bundle-release-20261110-r2.zip -d "$HOME/achuppori-update-20261110"
+cd "$HOME/achuppori-update-20261110"
+sha256sum -c achuppori-release-20261110-r2.zip.sha256
+sha256sum -c achuppori-backend-release-20261110-r2-linux-amd64.tar.sha256
+sudo test ! -e /opt/achuppori/releases/release-20261110-r2
+sudo install -d -m 755 /opt/achuppori/releases/release-20261110-r2
+sudo unzip achuppori-release-20261110-r2.zip -d /opt/achuppori/releases/release-20261110-r2
+cd /opt/achuppori/releases/release-20261110-r2
 sha256sum -c SHA256SUMS
-sudo chown -R root:root /opt/achuppori/releases/release-20261108
+sudo chown -R root:root /opt/achuppori/releases/release-20261110-r2
 ```
 
-Stop on any failed check or existing release directory. Do not extract the whole release into `/var/www/html`; only `web/` is public.
+Stop on any failed check or existing release directory. The `test ! -e` command only checks absence; `install -d` creates the directory. Do not extract the whole release into `/var/www/html`; only `web/` is public.
 
 ## 3. Load the image and test it without production data
 
 ```bash
-sudo docker load -i "$HOME/achuppori-update-20261108/achuppori-backend-release-20261108-linux-amd64.tar"
-cd /opt/achuppori/releases/release-20261108
-sudo python3 scripts/verify_docker_release.py --image achuppori-backend:release-20261108
+sudo docker load -i "$HOME/achuppori-update-20261110/achuppori-backend-release-20261110-r2-linux-amd64.tar"
+cd /opt/achuppori/releases/release-20261110-r2
+sudo python3 scripts/verify_docker_release.py --image achuppori-backend:release-20261110-r2
 sudo bash deploy/docker/achuppori config --quiet
 sudo bash deploy/docker/achuppori run --rm --no-deps api python deployment_check.py
 ```
@@ -89,11 +101,13 @@ sudo apt-get update
 sudo apt-get install -y python3-venv default-mysql-client
 sudo python3 -m venv /opt/achuppori/tools-venv
 sudo /opt/achuppori/tools-venv/bin/python -m pip install 'python-dotenv>=1.0,<2'
-cd /opt/achuppori/releases/release-20261108
+cd /opt/achuppori/releases/release-20261110-r2
 sudo bash deploy/docker/achuppori backup --dry-run
 ```
 
 If that virtual environment already exists, keep it and verify `import dotenv` instead of recreating it. The wrapper loads `/etc/achuppori/backend.env` privately and translates storage to `/var/lib/achuppori/storage` for host backups. It fails if settings are missing; it never guesses a SQLite DB. MySQL backups use `mysqldump` and fail visibly if privileges/client compatibility are insufficient. Resolve a failure before cutover. Use the college's matching MySQL client package if `default-mysql-client` is incompatible with the installed server.
+
+Also confirm `command -v rsync` and `command -v unzip`. Install them with `sudo apt-get install -y rsync unzip` if absent; activation copies the compiled web files with rsync.
 
 Keep the existing secrets. Do not rotate `JWT_SECRET_KEY` as part of this update: it also protects encrypted release codes/outbox payloads. Ensure `ADMIN_EMAIL` matches the deployed admin. If the initial admin account already exists, leave `ADMIN_PASSWORD=` empty unless intentionally synchronizing its password.
 
@@ -110,11 +124,11 @@ Set only verified destinations. Missing destinations or SMTP failures are report
 
 ## 5. Cut over during maintenance
 
-Finish physical jobs and pause use of the service. Confirm the PREVIOUS directory below is the one actually running; `release-001` is the original default.
+Finish physical jobs and pause use of the service. Use the actual previous directory detected in step 1; `release-001` and older dated releases are only historical examples.
 
 ```bash
-cd /opt/achuppori/releases/release-20261108
-sudo bash deploy/docker/upgrade.sh /opt/achuppori/releases/release-001
+cd /opt/achuppori/releases/release-20261110-r2
+sudo bash deploy/docker/upgrade.sh "${PREVIOUS_RELEASE:?Identify the current release in step 1 first}"
 ```
 
 The script checks for active released/printing jobs, saves configuration and previous pointers, stops the old API/worker, backs up MySQL/documents, starts the new image, then switches the frontend symlink. If backup fails it restarts the previous release. If new startup fails, it leaves the frontend link unchanged and stops for diagnosis. Read the printed backup location. Both releases use the same Compose project `achuppori`, so the final cutover replaces the previous services on the same port.
@@ -149,8 +163,8 @@ Retain previous image, backend directory and frontend directory. For this update
 If the new release fails before acceptance, inspect logs. During maintenance, select the previous image using its wrapper:
 
 ```bash
-sudo bash /opt/achuppori/releases/release-20261108/deploy/docker/achuppori stop
-sudo bash /opt/achuppori/releases/release-001/deploy/docker/achuppori up -d --no-build --wait
+sudo bash /opt/achuppori/releases/release-20261110-r2/deploy/docker/achuppori stop
+sudo bash "$PREVIOUS_RELEASE/deploy/docker/achuppori" up -d --no-build --wait
 ```
 
 Restore the previous web link from the saved `previous-web.txt` only after verifying its target. Create a temporary symlink in the same directory and use `mv -Tf` to switch it; do not delete frontend release directories.
@@ -160,7 +174,7 @@ The new notification worker must be stopped before running an older backend. Ret
 For a necessary DB/files restore, stop both services, confirm the exact backup folder and lost-new-data implications, then dry-run the new restore tool:
 
 ```bash
-sudo bash /opt/achuppori/releases/release-20261108/deploy/docker/achuppori restore --backup-dir /var/backups/achuppori/EXACT_BACKUP_FOLDER --dry-run
+sudo bash /opt/achuppori/releases/release-20261110-r2/deploy/docker/achuppori restore --backup-dir /var/backups/achuppori/EXACT_BACKUP_FOLDER --dry-run
 ```
 
 Use `--confirm` only after deciding to overwrite the target DB/files. This is a recovery operation, not the normal update path. The storage restore overlays files; preserve the current storage snapshot separately and inspect stale files before reopening. After a root-run restore, restore container ownership with `sudo chown -R 10001:10001 /var/lib/achuppori/storage`. Verify restored DB, documents, release codes, payments and printer state before accepting new work.

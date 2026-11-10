@@ -1,8 +1,14 @@
+import '../../widgets/admin/admin_table.dart';
+
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+
 import '../../config/theme.dart';
+import '../../widgets/admin/admin_controls.dart';
 import '../../widgets/ui_feedback.dart';
+import '../../widgets/admin/admin_spinner.dart';
 import '../../services/admin_api_service.dart';
 import '../../services/api_error.dart';
 import '../../utils/download_helper.dart';
@@ -77,7 +83,10 @@ class _UsersScreenState extends State<UsersScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = userError(e, fallback: 'Unable to load users. Please retry.');
+          _error = userError(
+            e,
+            fallback: 'Unable to load users. Please retry.',
+          );
           _isLoading = false;
         });
       }
@@ -98,7 +107,9 @@ class _UsersScreenState extends State<UsersScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
           title: Row(
             children: [
               Container(
@@ -107,10 +118,17 @@ class _UsersScreenState extends State<UsersScreen> {
                   color: AppTheme.primarySurface,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(Icons.person_outline, color: AppTheme.primary, size: 20),
+                child: const Icon(
+                  Icons.person_outline,
+                  color: AppTheme.primary,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 12),
-              const Text('Manage User Account', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const Text(
+                'Manage User Account',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
             ],
           ),
           content: SizedBox(
@@ -129,15 +147,22 @@ class _UsersScreenState extends State<UsersScreen> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: AppTheme.dangerBorder),
                       ),
-                      child: Text(dialogError!, style: const TextStyle(color: AppTheme.danger, fontSize: 13)),
+                      child: Text(
+                        dialogError!,
+                        style: const TextStyle(
+                          color: AppTheme.danger,
+                          fontSize: 13,
+                        ),
+                      ),
                     ),
                   ],
                   TextField(
                     controller: rollCtrl,
                     decoration: InputDecoration(
                       labelText: 'Roll Number / ID',
-                      prefixIcon: const Icon(Icons.numbers_outlined, size: 20),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -145,8 +170,9 @@ class _UsersScreenState extends State<UsersScreen> {
                     controller: nameCtrl,
                     decoration: InputDecoration(
                       labelText: 'Full Name',
-                      prefixIcon: const Icon(Icons.badge_outlined, size: 20),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -155,50 +181,58 @@ class _UsersScreenState extends State<UsersScreen> {
                     keyboardType: TextInputType.emailAddress,
                     decoration: InputDecoration(
                       labelText: 'Email Address',
-                      prefixIcon: const Icon(Icons.email_outlined, size: 20),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
-                  DropdownButtonFormField<int?>(
-                    isExpanded: true,
-                    menuMaxHeight: 300,
-                    dropdownColor: AppTheme.surfaceWhite,
+                  AdminSelect<int?>(
                     value: selectedDept,
                     decoration: InputDecoration(
                       labelText: 'Department',
-                      prefixIcon: const Icon(Icons.business_outlined, size: 20),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                     items: [
                       const DropdownMenuItem<int?>(
                         value: null,
                         child: Text('Unassigned'),
                       ),
-                      ..._departments.map((d) => DropdownMenuItem<int?>(
-                            value: d['id'] as int,
-                            child: Text('${d['name']} (${d['code']})'),
-                          )),
+                      ..._departments.map(
+                        (d) => DropdownMenuItem<int?>(
+                          value: d['id'] as int,
+                          child: Text('${d['name']} (${d['code']})'),
+                        ),
+                      ),
                     ],
                     onChanged: (val) {
                       setDialogState(() => selectedDept = val);
                     },
                   ),
                   const SizedBox(height: 14),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    menuMaxHeight: 300,
-                    dropdownColor: AppTheme.surfaceWhite,
+                  AdminSelect<String>(
                     value: selectedRole,
                     decoration: InputDecoration(
                       labelText: 'System Role',
-                      prefixIcon: const Icon(Icons.security_outlined, size: 20),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                     items: const [
-                      DropdownMenuItem(value: 'USER', child: Text('Standard User / Student')),
-                      DropdownMenuItem(value: 'ADMIN', child: Text('Administrator')),
-                      DropdownMenuItem(value: 'SUPER_ADMIN', child: Text('Super Admin')),
+                      DropdownMenuItem(
+                        value: 'USER',
+                        child: Text('Standard User / Student'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'ADMIN',
+                        child: Text('Administrator'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'SUPER_ADMIN',
+                        child: Text('Super Admin'),
+                      ),
                     ],
                     onChanged: (val) {
                       if (val != null) setDialogState(() => selectedRole = val);
@@ -210,16 +244,25 @@ class _UsersScreenState extends State<UsersScreen> {
                     obscureText: true,
                     decoration: InputDecoration(
                       labelText: 'Reset Password (leave blank to keep current)',
-                      prefixIcon: const Icon(Icons.lock_reset_outlined, size: 20),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
                   SwitchListTile(
-                    title: const Text('Account Active', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                    subtitle: const Text('Allow user to log in and create print orders', style: TextStyle(fontSize: 12)),
+                    title: const Text(
+                      'Account Active',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Allow user to log in and create print orders',
+                      style: TextStyle(fontSize: 12),
+                    ),
                     value: isActive,
-                    activeColor: AppTheme.primary,
                     contentPadding: EdgeInsets.zero,
                     onChanged: (val) {
                       setDialogState(() => isActive = val);
@@ -237,13 +280,17 @@ class _UsersScreenState extends State<UsersScreen> {
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: AppTheme.primary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
               onPressed: () async {
                 final cleanEmail = emailCtrl.text.trim();
                 final cleanName = nameCtrl.text.trim();
                 if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
-                  setDialogState(() => dialogError = 'Valid email address is required.');
+                  setDialogState(
+                    () => dialogError = 'Valid email address is required.',
+                  );
                   return;
                 }
                 if (cleanName.isEmpty) {
@@ -255,7 +302,9 @@ class _UsersScreenState extends State<UsersScreen> {
                   final updatePayload = <String, dynamic>{
                     'full_name': cleanName,
                     'email': cleanEmail,
-                    'roll_number': rollCtrl.text.trim().isEmpty ? null : rollCtrl.text.trim(),
+                    'roll_number': rollCtrl.text.trim().isEmpty
+                        ? null
+                        : rollCtrl.text.trim(),
                     'department_id': selectedDept ?? 0,
                     'role': selectedRole,
                     'is_active': isActive,
@@ -264,7 +313,10 @@ class _UsersScreenState extends State<UsersScreen> {
                     updatePayload['password'] = passwordCtrl.text.trim();
                   }
 
-                  await AdminApiService.updateUser(user['id'] as int, updatePayload);
+                  await AdminApiService.updateUser(
+                    user['id'] as int,
+                    updatePayload,
+                  );
                   if (ctx.mounted) Navigator.of(ctx).pop(true);
                 } catch (e) {
                   setDialogState(() {
@@ -298,7 +350,9 @@ class _UsersScreenState extends State<UsersScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
           title: Row(
             children: [
               Container(
@@ -307,10 +361,17 @@ class _UsersScreenState extends State<UsersScreen> {
                   color: AppTheme.primarySurface,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(Icons.person_add_outlined, color: AppTheme.primary, size: 20),
+                child: const Icon(
+                  Icons.person_add_outlined,
+                  color: AppTheme.primary,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 12),
-              const Text('Add User Account', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const Text(
+                'Add User Account',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
             ],
           ),
           content: SizedBox(
@@ -328,14 +389,21 @@ class _UsersScreenState extends State<UsersScreen> {
                         color: AppTheme.dangerSurface,
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: Text(formError!, style: const TextStyle(color: AppTheme.danger, fontSize: 12)),
+                      child: Text(
+                        formError!,
+                        style: const TextStyle(
+                          color: AppTheme.danger,
+                          fontSize: 12,
+                        ),
+                      ),
                     ),
                   TextField(
                     controller: nameCtrl,
                     decoration: InputDecoration(
                       labelText: 'Full Name',
-                      prefixIcon: const Icon(Icons.badge_outlined, size: 20),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -343,8 +411,9 @@ class _UsersScreenState extends State<UsersScreen> {
                     controller: emailCtrl,
                     decoration: InputDecoration(
                       labelText: 'Email Address',
-                      prefixIcon: const Icon(Icons.email_outlined, size: 20),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                     keyboardType: TextInputType.emailAddress,
                   ),
@@ -353,50 +422,58 @@ class _UsersScreenState extends State<UsersScreen> {
                     controller: rollCtrl,
                     decoration: InputDecoration(
                       labelText: 'Roll Number / Staff ID (Optional)',
-                      prefixIcon: const Icon(Icons.numbers_outlined, size: 20),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
-                  DropdownButtonFormField<int?>(
-                    isExpanded: true,
-                    menuMaxHeight: 300,
-                    dropdownColor: AppTheme.surfaceWhite,
+                  AdminSelect<int?>(
                     value: selectedDept,
                     decoration: InputDecoration(
                       labelText: 'Department',
-                      prefixIcon: const Icon(Icons.business_outlined, size: 20),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                     items: [
                       const DropdownMenuItem<int?>(
                         value: null,
                         child: Text('Unassigned'),
                       ),
-                      ..._departments.map((d) => DropdownMenuItem<int?>(
-                            value: d['id'] as int,
-                            child: Text('${d['name']} (${d['code']})'),
-                          )),
+                      ..._departments.map(
+                        (d) => DropdownMenuItem<int?>(
+                          value: d['id'] as int,
+                          child: Text('${d['name']} (${d['code']})'),
+                        ),
+                      ),
                     ],
                     onChanged: (val) {
                       setDialogState(() => selectedDept = val);
                     },
                   ),
                   const SizedBox(height: 14),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    menuMaxHeight: 300,
-                    dropdownColor: AppTheme.surfaceWhite,
+                  AdminSelect<String>(
                     value: selectedRole,
                     decoration: InputDecoration(
                       labelText: 'System Role',
-                      prefixIcon: const Icon(Icons.security_outlined, size: 20),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                     items: const [
-                      DropdownMenuItem(value: 'USER', child: Text('Standard User / Student')),
-                      DropdownMenuItem(value: 'ADMIN', child: Text('Administrator')),
-                      DropdownMenuItem(value: 'SUPER_ADMIN', child: Text('Super Admin')),
+                      DropdownMenuItem(
+                        value: 'USER',
+                        child: Text('Standard User / Student'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'ADMIN',
+                        child: Text('Administrator'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'SUPER_ADMIN',
+                        child: Text('Super Admin'),
+                      ),
                     ],
                     onChanged: (val) {
                       if (val != null) setDialogState(() => selectedRole = val);
@@ -404,10 +481,18 @@ class _UsersScreenState extends State<UsersScreen> {
                   ),
                   const SizedBox(height: 14),
                   SwitchListTile(
-                    title: const Text('Account Active', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                    subtitle: const Text('Allow user to log in and print', style: TextStyle(fontSize: 12)),
+                    title: const Text(
+                      'Account Active',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Allow user to log in and print',
+                      style: TextStyle(fontSize: 12),
+                    ),
                     value: isActive,
-                    activeColor: AppTheme.primary,
                     contentPadding: EdgeInsets.zero,
                     onChanged: (val) {
                       setDialogState(() => isActive = val);
@@ -419,13 +504,17 @@ class _UsersScreenState extends State<UsersScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: isSubmitting ? null : () => Navigator.of(ctx).pop(false),
+              onPressed: isSubmitting
+                  ? null
+                  : () => Navigator.of(ctx).pop(false),
               child: const Text('Cancel'),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: AppTheme.primary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
               onPressed: isSubmitting
                   ? null
@@ -433,11 +522,16 @@ class _UsersScreenState extends State<UsersScreen> {
                       final name = nameCtrl.text.trim();
                       final email = emailCtrl.text.trim();
                       if (name.isEmpty) {
-                        setDialogState(() => formError = 'Full name is required.');
+                        setDialogState(
+                          () => formError = 'Full name is required.',
+                        );
                         return;
                       }
                       if (email.isEmpty || !email.contains('@')) {
-                        setDialogState(() => formError = 'A valid email address is required.');
+                        setDialogState(
+                          () =>
+                              formError = 'A valid email address is required.',
+                        );
                         return;
                       }
 
@@ -450,7 +544,9 @@ class _UsersScreenState extends State<UsersScreen> {
                         await AdminApiService.createUser({
                           'full_name': name,
                           'email': email,
-                          'roll_number': rollCtrl.text.trim().isNotEmpty ? rollCtrl.text.trim() : null,
+                          'roll_number': rollCtrl.text.trim().isNotEmpty
+                              ? rollCtrl.text.trim()
+                              : null,
                           'department_id': selectedDept,
                           'role': selectedRole,
                           'is_active': isActive,
@@ -459,12 +555,19 @@ class _UsersScreenState extends State<UsersScreen> {
                       } catch (e) {
                         setDialogState(() {
                           isSubmitting = false;
-                          formError = e.toString().replaceFirst('Exception: ', '');
+                          formError = e.toString().replaceFirst(
+                            'Exception: ',
+                            '',
+                          );
                         });
                       }
                     },
               child: isSubmitting
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: AdminSpinner(size: 18, color: Colors.white),
+                    )
                   : const Text('Create User'),
             ),
           ],
@@ -475,7 +578,10 @@ class _UsersScreenState extends State<UsersScreen> {
     if (created == true) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('User account created successfully.'), backgroundColor: AppTheme.success),
+          const SnackBar(
+            content: Text('User account created successfully.'),
+            backgroundColor: AppTheme.success,
+          ),
         );
       }
       _loadUsers();
@@ -486,8 +592,11 @@ class _UsersScreenState extends State<UsersScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Delete User', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        title: const Text(
+          'Delete User',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
         content: Text('Delete user ${user['full_name'] ?? user['email']}?'),
         actions: [
           TextButton(
@@ -497,7 +606,9 @@ class _UsersScreenState extends State<UsersScreen> {
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: AppTheme.danger,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Delete'),
@@ -511,28 +622,44 @@ class _UsersScreenState extends State<UsersScreen> {
         await AdminApiService.deleteUser(user['id'] as int);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('User deleted successfully.'), backgroundColor: AppTheme.success),
+            const SnackBar(
+              content: Text('User deleted successfully.'),
+              backgroundColor: AppTheme.success,
+            ),
           );
           _loadUsers();
         }
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Failed: ${e.toString().replaceFirst("Exception: ", "")}'), backgroundColor: AppTheme.danger),
+            SnackBar(
+              content: Text(
+                'Failed: ${e.toString().replaceFirst("Exception: ", "")}',
+              ),
+              backgroundColor: AppTheme.danger,
+            ),
           );
         }
       }
     }
   }
 
-  Future<void> _toggleUserStatus(Map<String, dynamic> user, bool makeActive) async {
+  Future<void> _toggleUserStatus(
+    Map<String, dynamic> user,
+    bool makeActive,
+  ) async {
     final actionLabel = makeActive ? 'Reactivate' : 'Deactivate';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('$actionLabel Account', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        content: Text('$actionLabel user ${user['full_name'] ?? user['email']}?'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        title: Text(
+          '$actionLabel Account',
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          '$actionLabel user ${user['full_name'] ?? user['email']}?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -541,7 +668,9 @@ class _UsersScreenState extends State<UsersScreen> {
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: makeActive ? AppTheme.success : AppTheme.warning,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(actionLabel),
@@ -556,7 +685,9 @@ class _UsersScreenState extends State<UsersScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Account ${makeActive ? "reactivated" : "deactivated"} successfully.'),
+              content: Text(
+                'Account ${makeActive ? "reactivated" : "deactivated"} successfully.',
+              ),
               backgroundColor: makeActive ? AppTheme.success : AppTheme.warning,
             ),
           );
@@ -565,7 +696,12 @@ class _UsersScreenState extends State<UsersScreen> {
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Failed: ${e.toString().replaceFirst("Exception: ", "")}'), backgroundColor: AppTheme.danger),
+            SnackBar(
+              content: Text(
+                'Failed: ${e.toString().replaceFirst("Exception: ", "")}',
+              ),
+              backgroundColor: AppTheme.danger,
+            ),
           );
         }
       }
@@ -587,7 +723,10 @@ class _UsersScreenState extends State<UsersScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to download template: $e'), backgroundColor: AppTheme.danger),
+          SnackBar(
+            content: Text('Failed to download template: $e'),
+            backgroundColor: AppTheme.danger,
+          ),
         );
       }
     }
@@ -604,7 +743,9 @@ class _UsersScreenState extends State<UsersScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
           title: Row(
             children: [
               Container(
@@ -613,10 +754,17 @@ class _UsersScreenState extends State<UsersScreen> {
                   color: AppTheme.primarySurface,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(Icons.upload_file_rounded, color: AppTheme.primary, size: 20),
+                child: const Icon(
+                  Icons.upload_file_rounded,
+                  color: AppTheme.primary,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 12),
-              const Text('Import Student & Staff Roster', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const Text(
+                'Import Student & Staff Roster',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
             ],
           ),
           content: SizedBox(
@@ -636,24 +784,55 @@ class _UsersScreenState extends State<UsersScreen> {
                     decoration: BoxDecoration(
                       color: AppTheme.success.withOpacity(0.08),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppTheme.success.withOpacity(0.3)),
+                      border: Border.all(
+                        color: AppTheme.success.withOpacity(0.3),
+                      ),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: const [
-                            Icon(Icons.check_circle_rounded, color: AppTheme.success, size: 20),
+                            Icon(
+                              Icons.check_circle_rounded,
+                              color: AppTheme.success,
+                              size: 20,
+                            ),
                             SizedBox(width: 8),
-                            Text('Roster Import Completed', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.success)),
+                            Text(
+                              'Roster Import Completed',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                color: AppTheme.success,
+                              ),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 12),
-                        Text('• Total Rows Processed: ${importResult!['total_rows']}', style: const TextStyle(fontSize: 13)),
-                        Text('• New Accounts Created: ${importResult!['created']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                        Text('• Existing Accounts Updated: ${importResult!['updated']}', style: const TextStyle(fontSize: 13)),
+                        Text(
+                          '• Total Rows Processed: ${importResult!['total_rows']}',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                        Text(
+                          '• New Accounts Created: ${importResult!['created']}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '• Existing Accounts Updated: ${importResult!['updated']}',
+                          style: const TextStyle(fontSize: 13),
+                        ),
                         if ((importResult!['failed'] as num? ?? 0) > 0)
-                          Text('• Failed / Skipped Rows: ${importResult!['failed']}', style: const TextStyle(fontSize: 13, color: AppTheme.danger)),
+                          Text(
+                            '• Failed / Skipped Rows: ${importResult!['failed']}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppTheme.danger,
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -663,10 +842,11 @@ class _UsersScreenState extends State<UsersScreen> {
                         ? null
                         : () async {
                             try {
-                              final List<PlatformFile> files = await FilePicker.pickFiles(
-                                type: FileType.custom,
-                                allowedExtensions: ['xlsx', 'xls', 'csv'],
-                              );
+                              final List<PlatformFile> files =
+                                  await FilePicker.pickFiles(
+                                    type: FileType.custom,
+                                    allowedExtensions: ['xlsx', 'xls', 'csv'],
+                                  );
                               if (files.isNotEmpty) {
                                 final file = files.first;
                                 final bytes = await file.readAsBytes();
@@ -684,12 +864,17 @@ class _UsersScreenState extends State<UsersScreen> {
                           },
                     borderRadius: BorderRadius.circular(12),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 24,
+                        horizontal: 16,
+                      ),
                       decoration: BoxDecoration(
                         color: AppTheme.surfaceSubtle,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: pickedFileName != null ? AppTheme.primary : AppTheme.border,
+                          color: pickedFileName != null
+                              ? AppTheme.primary
+                              : AppTheme.adminBorder,
                           width: pickedFileName != null ? 1.5 : 1,
                         ),
                       ),
@@ -697,24 +882,38 @@ class _UsersScreenState extends State<UsersScreen> {
                         child: Column(
                           children: [
                             Icon(
-                              pickedFileName != null ? Icons.description_rounded : Icons.cloud_upload_outlined,
+                              pickedFileName != null
+                                  ? Icons.description_rounded
+                                  : Icons.cloud_upload_outlined,
                               size: 40,
-                              color: pickedFileName != null ? AppTheme.primary : AppTheme.textMuted,
+                              color: pickedFileName != null
+                                  ? AppTheme.primary
+                                  : AppTheme.textMuted,
                             ),
                             const SizedBox(height: 10),
                             Text(
-                              pickedFileName ?? 'Click to select .xlsx or .csv roster file',
+                              pickedFileName ??
+                                  'Click to select .xlsx or .csv roster file',
                               style: TextStyle(
-                                fontWeight: pickedFileName != null ? FontWeight.bold : FontWeight.w500,
+                                fontWeight: pickedFileName != null
+                                    ? FontWeight.bold
+                                    : FontWeight.w500,
                                 fontSize: 14,
-                                color: pickedFileName != null ? AppTheme.primary : AppTheme.textPrimary,
+                                color: pickedFileName != null
+                                    ? AppTheme.primary
+                                    : AppTheme.textPrimary,
                               ),
                             ),
                             if (pickedFileBytes != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 4.0),
-                                child: Text('${(pickedFileBytes!.lengthInBytes / 1024).toStringAsFixed(1)} KB',
-                                    style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                                child: Text(
+                                  '${(pickedFileBytes!.lengthInBytes / 1024).toStringAsFixed(1)} KB',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.textMuted,
+                                  ),
+                                ),
                               ),
                           ],
                         ),
@@ -731,7 +930,10 @@ class _UsersScreenState extends State<UsersScreen> {
                           _downloadTemplate();
                         },
                         icon: const Icon(Icons.download_rounded, size: 16),
-                        label: const Text('Download Sample Template (.xlsx)', style: TextStyle(fontSize: 12)),
+                        label: const Text(
+                          'Download Sample Template (.xlsx)',
+                          style: TextStyle(fontSize: 12),
+                        ),
                       ),
                       if (pickedFileName != null)
                         TextButton(
@@ -739,14 +941,26 @@ class _UsersScreenState extends State<UsersScreen> {
                             pickedFileName = null;
                             pickedFileBytes = null;
                           }),
-                          child: const Text('Clear File', style: TextStyle(color: AppTheme.danger, fontSize: 12)),
+                          child: const Text(
+                            'Clear File',
+                            style: TextStyle(
+                              color: AppTheme.danger,
+                              fontSize: 12,
+                            ),
+                          ),
                         ),
                     ],
                   ),
                   if (importError != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
-                      child: Text(importError!, style: const TextStyle(color: AppTheme.danger, fontSize: 12)),
+                      child: Text(
+                        importError!,
+                        style: const TextStyle(
+                          color: AppTheme.danger,
+                          fontSize: 12,
+                        ),
+                      ),
                     ),
                 ],
               ],
@@ -767,7 +981,10 @@ class _UsersScreenState extends State<UsersScreen> {
                           importError = null;
                         });
                         try {
-                          final res = await AdminApiService.importUserRoster(pickedFileBytes!, pickedFileName!);
+                          final res = await AdminApiService.importUserRoster(
+                            pickedFileBytes!,
+                            pickedFileName!,
+                          );
                           setDialogState(() {
                             isImporting = false;
                             importResult = res;
@@ -776,14 +993,25 @@ class _UsersScreenState extends State<UsersScreen> {
                         } catch (e) {
                           setDialogState(() {
                             isImporting = false;
-                            importError = e.toString().replaceAll('Exception: ', '');
+                            importError = e.toString().replaceAll(
+                              'Exception: ',
+                              '',
+                            );
                           });
                         }
                       },
                 icon: isImporting
-                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: AdminSpinner(size: 18, color: Colors.white),
+                      )
                     : const Icon(Icons.file_upload_outlined, size: 16),
-                label: Text(isImporting ? 'Importing Roster...' : 'Upload & Ingest Roster'),
+                label: Text(
+                  isImporting
+                      ? 'Importing Roster...'
+                      : 'Upload & Ingest Roster',
+                ),
               ),
           ],
         ),
@@ -795,7 +1023,7 @@ class _UsersScreenState extends State<UsersScreen> {
   Widget build(BuildContext context) {
     return AdminShell(
       currentSection: AdminNavSection.users,
-      title: 'Users & Directory',
+      title: 'Users',
       onRefresh: _loadUsers,
       body: _buildBody(),
     );
@@ -803,8 +1031,14 @@ class _UsersScreenState extends State<UsersScreen> {
 
   Widget _buildBody() {
     final activeCount = _users.where((u) => u['is_active'] == true).length;
-    final totalPagesSum = _users.fold<int>(0, (sum, u) => sum + ((u['total_pages'] as num?)?.toInt() ?? 0));
-    final totalSpentSum = _users.fold<double>(0.0, (sum, u) => sum + ((u['total_spent'] as num?)?.toDouble() ?? 0.0));
+    final totalPagesSum = _users.fold<int>(
+      0,
+      (sum, u) => sum + ((u['total_pages'] as num?)?.toInt() ?? 0),
+    );
+    final totalSpentSum = _users.fold<double>(
+      0.0,
+      (sum, u) => sum + ((u['total_spent'] as num?)?.toDouble() ?? 0.0),
+    );
 
     return RefreshIndicator(
       onRefresh: _loadUsers,
@@ -814,236 +1048,194 @@ class _UsersScreenState extends State<UsersScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // KPI Summary Row
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final isNarrow = constraints.maxWidth < 900;
-                return GridView(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: constraints.maxWidth < 420 ? 1 : isNarrow ? 2 : 4,
-                    mainAxisExtent: 160,
-                    crossAxisSpacing: 16,
-                    mainAxisSpacing: 16,
-                  ),
-                  shrinkWrap: true,
-                  physics: const NeverScrollableCardImpossiblePhysics(),
-                  children: [
-                    StatCard(
-                      title: 'Total Users',
-                      value: '$_totalUsers',
-                      icon: Icons.people_outline_rounded,
-                      iconColor: AppTheme.primary,
-                      subtitle: 'Registered Accounts',
-                    ),
-                    StatCard(
-                      title: 'Active Accounts',
-                      value: '$activeCount',
-                      icon: Icons.how_to_reg_outlined,
-                      iconColor: AppTheme.success,
-                      subtitle: 'Permitted to Print',
-                    ),
-                    StatCard(
-                      title: 'Pages Printed',
-                      value: '$totalPagesSum',
-                      icon: Icons.description_outlined,
-                      iconColor: const Color(0xFF0284C7),
-                      subtitle: 'Across Loaded Users',
-                    ),
-                    StatCard(
-                      title: 'Total Spending',
-                      value: '₹${totalSpentSum.toStringAsFixed(2)}',
-                      icon: Icons.account_balance_wallet_outlined,
-                      iconColor: const Color(0xFFF59E0B),
-                      subtitle: 'Volume Value',
-                    ),
-                  ],
-                );
-              },
+            AdminMetrics(
+              children: [
+                StatCard(
+                  title: 'Total Users',
+                  value: '$_totalUsers',
+                  icon: Icons.people_outline_rounded,
+                  iconColor: AppTheme.primary,
+                ),
+                StatCard(
+                  title: 'Active Accounts',
+                  value: '$activeCount',
+                  icon: Icons.how_to_reg_outlined,
+                  iconColor: AppTheme.success,
+                ),
+                StatCard(
+                  title: 'Pages Printed',
+                  value: '$totalPagesSum',
+                  icon: Icons.description_outlined,
+                  iconColor: const Color(0xFF0284C7),
+                  subtitle: 'Across Loaded Users',
+                ),
+                StatCard(
+                  title: 'Total Spending',
+                  value: '₹${totalSpentSum.toStringAsFixed(2)}',
+                  icon: Icons.account_balance_wallet_outlined,
+                  iconColor: const Color(0xFFF59E0B),
+                ),
+              ],
             ),
             const SizedBox(height: 24),
 
-            // Toolbar
             Card(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: AppTheme.border),
-              ),
               child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Wrap(
-                  spacing: 16,
-                  runSpacing: 12,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Search box
-                    SizedBox(
-                      width: 280,
-                      child: TextField(
-                        onChanged: (val) {
-                          _searchQuery = val.trim();
-                          _currentPage = 1;
-                          _loadUsers();
-                        },
-                        decoration: InputDecoration(
-                          hintText: 'Search roll no, name, email...',
-                          prefixIcon: const Icon(Icons.search, size: 20),
-                          isDense: true,
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      crossAxisAlignment: WrapCrossAlignment.end,
+                      children: [
+                        SizedBox(
+                          width: 250,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Search',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              TextField(
+                                onChanged: (val) {
+                                  _searchQuery = val.trim();
+                                  _currentPage = 1;
+                                  _loadUsers();
+                                },
+                                decoration: const InputDecoration(
+                                  hintText: 'Name, roll number or email',
+                                  prefixIcon: Icon(
+                                    Icons.search_rounded,
+                                    size: 18,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ),
-
-                    // Department Filter
-                    Container(
-                      width: 220,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: AppTheme.border),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<int?>(
-                                  isExpanded: true,
-                          menuMaxHeight: 300,
-                          borderRadius: BorderRadius.circular(10),
-                          dropdownColor: AppTheme.surfaceWhite,
-                          value: _selectedDeptId,
-                          isDense: true,
-                          style: const TextStyle(fontSize: 13, color: AppTheme.textPrimary),
-                          items: [
-                            const DropdownMenuItem<int?>(value: null, child: Text('Department: All Departments')),
-                            ..._departments.map((d) => DropdownMenuItem<int?>(
+                        SizedBox(
+                          width: 200,
+                          child: AdminSelect<int?>(
+                            label: 'Department',
+                            value: _selectedDeptId,
+                            items: [
+                              const DropdownMenuItem<int?>(
+                                value: null,
+                                child: Text('All departments'),
+                              ),
+                              ..._departments.map(
+                                (d) => DropdownMenuItem<int?>(
                                   value: d['id'] as int,
-                                  child: Text('Department: ${d['name']}'),
-                                )),
-                          ],
-                          onChanged: (val) {
-                            setState(() {
-                              _selectedDeptId = val;
-                              _currentPage = 1;
-                            });
-                            _loadUsers();
-                          },
+                                  child: Text(d['name'] ?? ''),
+                                ),
+                              ),
+                            ],
+                            onChanged: (val) {
+                              setState(() {
+                                _selectedDeptId = val;
+                                _currentPage = 1;
+                              });
+                              _loadUsers();
+                            },
+                          ),
                         ),
-                      ),
-                    ),
-
-                    // Role Filter
-                    Container(
-                      width: 180,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: AppTheme.border),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String?>(
-                                  isExpanded: true,
-                          menuMaxHeight: 300,
-                          borderRadius: BorderRadius.circular(10),
-                          dropdownColor: AppTheme.surfaceWhite,
-                          value: _selectedRole,
-                          isDense: true,
-                          style: const TextStyle(fontSize: 13, color: AppTheme.textPrimary),
-                          items: const [
-                            DropdownMenuItem<String?>(value: null, child: Text('Role: All Roles')),
-                            DropdownMenuItem<String?>(value: 'USER', child: Text('Role: Students / Users')),
-                            DropdownMenuItem<String?>(value: 'ADMIN', child: Text('Role: Administrators')),
-                          ],
-                          onChanged: (val) {
-                            setState(() {
-                              _selectedRole = val;
-                              _currentPage = 1;
-                            });
-                            _loadUsers();
-                          },
+                        SizedBox(
+                          width: 170,
+                          child: AdminSelect<String?>(
+                            label: 'Role',
+                            value: _selectedRole,
+                            items: const [
+                              DropdownMenuItem<String?>(
+                                value: null,
+                                child: Text('All roles'),
+                              ),
+                              DropdownMenuItem<String?>(
+                                value: 'USER',
+                                child: Text('Students / users'),
+                              ),
+                              DropdownMenuItem<String?>(
+                                value: 'ADMIN',
+                                child: Text('Administrators'),
+                              ),
+                            ],
+                            onChanged: (val) {
+                              setState(() {
+                                _selectedRole = val;
+                                _currentPage = 1;
+                              });
+                              _loadUsers();
+                            },
+                          ),
                         ),
-                      ),
-                    ),
-
-                    // Status Filter
-                    Container(
-                      width: 180,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: AppTheme.border),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<bool?>(
-                                  isExpanded: true,
-                          menuMaxHeight: 300,
-                          borderRadius: BorderRadius.circular(10),
-                          dropdownColor: AppTheme.surfaceWhite,
-                          value: _selectedIsActive,
-                          isDense: true,
-                          style: const TextStyle(fontSize: 13, color: AppTheme.textPrimary),
-                          items: const [
-                            DropdownMenuItem<bool?>(value: null, child: Text('Status: All Statuses')),
-                            DropdownMenuItem<bool?>(value: true, child: Text('Status: Active Only')),
-                            DropdownMenuItem<bool?>(value: false, child: Text('Status: Deactivated Only')),
-                          ],
-                          onChanged: (val) {
-                            setState(() {
-                              _selectedIsActive = val;
-                              _currentPage = 1;
-                            });
-                            _loadUsers();
-                          },
+                        SizedBox(
+                          width: 160,
+                          child: AdminSelect<bool?>(
+                            label: 'Status',
+                            value: _selectedIsActive,
+                            items: const [
+                              DropdownMenuItem<bool?>(
+                                value: null,
+                                child: Text('All statuses'),
+                              ),
+                              DropdownMenuItem<bool?>(
+                                value: true,
+                                child: Text('Active'),
+                              ),
+                              DropdownMenuItem<bool?>(
+                                value: false,
+                                child: Text('Deactivated'),
+                              ),
+                            ],
+                            onChanged: (val) {
+                              setState(() {
+                                _selectedIsActive = val;
+                                _currentPage = 1;
+                              });
+                              _loadUsers();
+                            },
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-
-                    // Refresh Button
-                    OutlinedButton.icon(
-                      onPressed: _loadUsers,
-                      icon: const Icon(Icons.refresh, size: 16),
-                      label: const Text('Refresh', style: TextStyle(fontSize: 13)),
-                      style: OutlinedButton.styleFrom(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      ),
-                    ),
-
-                    // Download Roster Template (.xlsx)
-                    OutlinedButton.icon(
-                      onPressed: _downloadTemplate,
-                      icon: const Icon(Icons.download_rounded, size: 16),
-                      label: const Text('Template (.xlsx)', style: TextStyle(fontSize: 13)),
-                      style: OutlinedButton.styleFrom(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      ),
-                    ),
-
-                    // Import Roster (.xlsx / .csv)
-                    OutlinedButton.icon(
-                      onPressed: _showImportRosterDialog,
-                      icon: const Icon(Icons.upload_file_rounded, size: 16),
-                      label: const Text('Import Roster', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                      style: OutlinedButton.styleFrom(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      ),
-                    ),
-
-                    // Add Single User
-                    FilledButton.icon(
-                      onPressed: _showAddUserDialog,
-                      icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
-                      label: const Text('Add User', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppTheme.primary,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      ),
+                    const SizedBox(height: 16),
+                    const Divider(),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _downloadTemplate,
+                          icon: const Icon(Icons.download_rounded, size: 16),
+                          label: const Text('Template (.xlsx)'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _showImportRosterDialog,
+                          icon: const Icon(
+                            Icons.upload_file_outlined,
+                            size: 16,
+                          ),
+                          label: const Text('Import Roster'),
+                        ),
+                        FilledButton.icon(
+                          onPressed: _showAddUserDialog,
+                          icon: const Icon(Icons.add_rounded, size: 16),
+                          label: const Text('Add User'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
             ),
-
             const SizedBox(height: 20),
 
             // User Table Card
@@ -1051,7 +1243,7 @@ class _UsersScreenState extends State<UsersScreen> {
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: AppTheme.border),
+                side: const BorderSide(color: AppTheme.adminBorder),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(20.0),
@@ -1061,10 +1253,20 @@ class _UsersScreenState extends State<UsersScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('User Directory ($_totalUsers total)',
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                        Text('Page $_currentPage of $_totalPages',
-                            style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                        Text(
+                          'User Directory ($_totalUsers total)',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          'Page $_currentPage of $_totalPages',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.textMuted,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -1073,7 +1275,12 @@ class _UsersScreenState extends State<UsersScreen> {
                     else if (_error != null)
                       Padding(
                         padding: const EdgeInsets.all(24),
-                        child: Center(child: Text(_error!, style: const TextStyle(color: AppTheme.danger))),
+                        child: Center(
+                          child: Text(
+                            _error!,
+                            style: const TextStyle(color: AppTheme.danger),
+                          ),
+                        ),
                       )
                     else
                       _buildUsersTable(_users),
@@ -1094,24 +1301,68 @@ class _UsersScreenState extends State<UsersScreen> {
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 40),
         alignment: Alignment.center,
-        child: const Text('No users found matching current filters.', style: TextStyle(color: AppTheme.textMuted)),
+        child: const Text(
+          'No users found matching current filters.',
+          style: TextStyle(color: AppTheme.textMuted),
+        ),
       );
     }
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        headingRowColor: WidgetStateProperty.all(AppTheme.surfaceSubtle),
+    return AdminTable(
+      table: DataTable(
+        headingRowColor: WidgetStateProperty.all(AppTheme.adminTableHeader),
         columns: const [
-          DataColumn(label: Text('Student / User', style: TextStyle(fontWeight: FontWeight.w700))),
-          DataColumn(label: Text('Roll / ID', style: TextStyle(fontWeight: FontWeight.w700))),
-          DataColumn(label: Text('Department', style: TextStyle(fontWeight: FontWeight.w700))),
-          DataColumn(label: Text('Role', style: TextStyle(fontWeight: FontWeight.w700))),
-          DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.w700))),
-          DataColumn(label: Text('Total Orders', style: TextStyle(fontWeight: FontWeight.w700))),
-          DataColumn(label: Text('Pages Printed', style: TextStyle(fontWeight: FontWeight.w700))),
-          DataColumn(label: Text('Spent', style: TextStyle(fontWeight: FontWeight.w700))),
-          DataColumn(label: Text('Actions', style: TextStyle(fontWeight: FontWeight.w700))),
+          DataColumn(
+            label: Text(
+              'Student / User',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          DataColumn(
+            label: Text(
+              'Roll / ID',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          DataColumn(
+            label: Text(
+              'Department',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          DataColumn(
+            label: Text('Role', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          DataColumn(
+            label: Text(
+              'Status',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          DataColumn(
+            numeric: true,
+            label: Text(
+              'Total Orders',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          DataColumn(
+            numeric: true,
+            label: Text(
+              'Pages Printed',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          DataColumn(
+            numeric: true,
+            label: Text('Spent', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          DataColumn(
+            label: Text(
+              'Actions',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
         ],
         rows: users.map((u) {
           final isActive = u['is_active'] == true;
@@ -1124,67 +1375,75 @@ class _UsersScreenState extends State<UsersScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(u['full_name'] ?? 'Unnamed User', style: const TextStyle(fontWeight: FontWeight.w600)),
-                    Text(u['email'] ?? u['phone'] ?? '-', style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+                    Text(
+                      u['full_name'] ?? 'Unnamed User',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      u['email'] ?? u['phone'] ?? '-',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppTheme.textMuted,
+                      ),
+                    ),
                   ],
                 ),
               ),
               DataCell(Text(u['roll_number'] ?? '-')),
               DataCell(
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primarySurface,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    u['department_name'] ?? 'Unassigned',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.primary),
+                Text(
+                  u['department_name'] ?? 'Unassigned',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textSecondary,
                   ),
                 ),
               ),
               DataCell(_buildRoleBadge(role)),
               DataCell(_buildActiveBadge(isActive)),
               DataCell(Text('${u['total_orders'] ?? 0}')),
-              DataCell(Text('${u['total_pages'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.bold))),
-              DataCell(Text('₹${((u['total_spent'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}')),
               DataCell(
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      tooltip: 'Edit User Account',
-                      onPressed: () => _showEditUserDialog(u),
+                Text(
+                  '${u['total_pages'] ?? 0}',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+              DataCell(
+                Text(
+                  '₹${((u['total_spent'] as num?)?.toDouble() ?? 0.0).toStringAsFixed(2)}',
+                ),
+              ),
+              DataCell(
+                AdminRowActions(
+                  label: 'Actions for ${u['full_name'] ?? 'user'}',
+                  actions: [
+                    AdminTableAction(
+                      'Edit User Account',
+                      Icons.edit_outlined,
+                      () => _showEditUserDialog(u),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.receipt_long_outlined, size: 18, color: AppTheme.primary),
-                      tooltip: 'View Print Jobs',
-                      onPressed: () {
-                        Navigator.of(context).pushNamed(
-                          '/admin/reports',
-                          arguments: {'user_id': u['id']},
-                        );
-                      },
-                    ),
-                    IconButton(
-                      icon: Icon(
-                        isActive ? Icons.block_outlined : Icons.check_circle_outline,
-                        size: 18,
-                        color: isActive ? AppTheme.warning : AppTheme.success,
+                    AdminTableAction(
+                      'View Print Jobs',
+                      Icons.receipt_long_outlined,
+                      () => Navigator.of(context).pushNamed(
+                        '/admin/reports',
+                        arguments: {'user_id': u['id']},
                       ),
-                      tooltip: isActive ? 'Deactivate User' : 'Reactivate User',
-                      onPressed: () => _toggleUserStatus(u, !isActive),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline, size: 18, color: AppTheme.danger),
-                      tooltip: 'Delete User',
-                      onPressed: () => _confirmDeleteUser(u),
+                    AdminTableAction(
+                      isActive ? 'Deactivate User' : 'Reactivate User',
+                      Icons.block_outlined,
+                      () => _toggleUserStatus(u, !isActive),
+                    ),
+                    AdminTableAction(
+                      'Delete User',
+                      Icons.delete_outline,
+                      () => _confirmDeleteUser(u),
+                      destructive: true,
                     ),
                   ],
                 ),
               ),
-
             ],
           );
         }).toList(),
@@ -1215,7 +1474,9 @@ class _UsersScreenState extends State<UsersScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: isActive ? AppTheme.success.withOpacity(0.12) : AppTheme.danger.withOpacity(0.12),
+        color: isActive
+            ? AppTheme.success.withOpacity(0.12)
+            : AppTheme.danger.withOpacity(0.12),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
@@ -1230,11 +1491,16 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   Widget _buildPaginationControls() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 16,
+      runSpacing: 12,
       children: [
-        Text('Showing ${_users.isEmpty ? 0 : (_currentPage - 1) * _limit + 1} - ${((_currentPage - 1) * _limit + _users.length)} of $_totalUsers',
-            style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+        Text(
+          'Showing ${_users.isEmpty ? 0 : (_currentPage - 1) * _limit + 1} - ${((_currentPage - 1) * _limit + _users.length)} of $_totalUsers',
+          style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+        ),
         Row(
           children: [
             OutlinedButton(
@@ -1262,12 +1528,14 @@ class _UsersScreenState extends State<UsersScreen> {
     );
   }
 }
+
 class NeverScrollableCardImpossiblePhysics extends ScrollPhysics {
   const NeverScrollableCardImpossiblePhysics({super.parent});
   @override
   NeverScrollableCardImpossiblePhysics applyTo(ScrollPhysics? ancestor) {
     return NeverScrollableCardImpossiblePhysics(parent: buildParent(ancestor));
   }
+
   @override
   bool shouldAcceptUserOffset(ScrollMetrics position) => false;
 }

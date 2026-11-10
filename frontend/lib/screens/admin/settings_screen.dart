@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../../config/theme.dart';
+import '../../widgets/admin/admin_controls.dart';
 import '../../widgets/ui_feedback.dart';
+import '../../widgets/admin/admin_spinner.dart';
 import '../../services/admin_api_service.dart';
 import 'admin_shell.dart';
 
@@ -71,7 +74,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _otpTtlCtrl.text = (data['otp_ttl_minutes'] ?? 1440).toString();
           _otpAttemptsCtrl.text = (data['max_otp_attempts'] ?? 5).toString();
           _printRetriesCtrl.text = (data['max_print_retries'] ?? 2).toString();
-          _heartbeatTimeoutCtrl.text = (data['heartbeat_timeout_seconds'] ?? 45).toString();
+          _heartbeatTimeoutCtrl.text = (data['heartbeat_timeout_seconds'] ?? 45)
+              .toString();
           _isLoading = false;
         });
       }
@@ -101,13 +105,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final retries = int.tryParse(_printRetriesCtrl.text.trim());
       final hbTimeout = int.tryParse(_heartbeatTimeoutCtrl.text.trim());
 
-      if (rate == null || rate < 0) throw Exception('Please enter a valid per-page rate.');
-      if (fee == null || fee < 0) throw Exception('Please enter a valid base fee.');
-      if (uploadMb == null || uploadMb <= 0) throw Exception('Max upload MB must be greater than zero.');
-      if (otpTtl == null || otpTtl <= 0) throw Exception('OTP TTL must be greater than zero.');
-      if (otpAttempts == null || otpAttempts <= 0) throw Exception('Max OTP attempts must be greater than zero.');
-      if (retries == null || retries < 0) throw Exception('Print retries cannot be negative.');
-      if (hbTimeout == null || hbTimeout < 5) throw Exception('Heartbeat timeout must be at least 5 seconds.');
+      if (rate == null || rate < 0) {
+        throw Exception('Please enter a valid per-page rate.');
+      }
+      if (fee == null || fee < 0) {
+        throw Exception('Please enter a valid base fee.');
+      }
+      if (uploadMb == null || uploadMb <= 0) {
+        throw Exception('Max upload MB must be greater than zero.');
+      }
+      if (otpTtl == null || otpTtl <= 0) {
+        throw Exception('OTP TTL must be greater than zero.');
+      }
+      if (otpAttempts == null || otpAttempts <= 0) {
+        throw Exception('Max OTP attempts must be greater than zero.');
+      }
+      if (retries == null || retries < 0) {
+        throw Exception('Print retries cannot be negative.');
+      }
+      if (hbTimeout == null || hbTimeout < 5) {
+        throw Exception('Heartbeat timeout must be at least 5 seconds.');
+      }
 
       final updated = await AdminApiService.updateSettings({
         'per_page_rate': rate,
@@ -140,7 +158,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     return AdminShell(
       currentSection: AdminNavSection.settings,
-      title: 'Platform Settings',
+      title: 'Settings',
       onRefresh: _loadSettings,
       body: _buildBody(),
     );
@@ -166,15 +184,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   decoration: BoxDecoration(
                     color: AppTheme.success.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppTheme.success.withOpacity(0.3)),
+                    border: Border.all(
+                      color: AppTheme.success.withOpacity(0.3),
+                    ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.check_circle_outline, color: AppTheme.success, size: 20),
+                      const Icon(
+                        Icons.check_circle_outline,
+                        color: AppTheme.success,
+                        size: 20,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Text(_successMessage!,
-                            style: const TextStyle(color: AppTheme.success, fontWeight: FontWeight.w600)),
+                        child: Text(
+                          _successMessage!,
+                          style: const TextStyle(
+                            color: AppTheme.success,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -191,11 +220,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.error_outline, color: AppTheme.danger, size: 20),
+                      const Icon(
+                        Icons.error_outline,
+                        color: AppTheme.danger,
+                        size: 20,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Text(_error!,
-                            style: const TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w600)),
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(
+                            color: AppTheme.danger,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -203,34 +241,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
               // Card 1: Print Pricing Configuration
               _buildSectionCard(
-                icon: Icons.payments_outlined,
-                title: 'Print Pricing Rules',
-                description: 'Set default page rates and service fees applied to user print orders.',
+                title: 'Pricing',
                 children: [
-                  Row(
+                  AdminFieldRow(
                     children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _rateCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: InputDecoration(
-                            labelText: 'Standard Page Rate (₹)',
-                            hintText: '2.00',
-                            prefixIcon: const Icon(Icons.currency_rupee, size: 18),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      TextField(
+                        controller: _rateCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Page rate (INR)',
+                          hintText: '2.00',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: TextField(
-                          controller: _feeCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: InputDecoration(
-                            labelText: 'Base Convenience Fee (₹)',
-                            hintText: '0.00',
-                            prefixIcon: const Icon(Icons.receipt_outlined, size: 18),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      TextField(
+                        controller: _feeCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Base fee (INR)',
+                          hintText: '0.00',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                       ),
@@ -242,18 +279,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
               // Card 2: Document & Storage Rules
               _buildSectionCard(
-                icon: Icons.cloud_upload_outlined,
-                title: 'Upload & Storage Limitations',
-                description: 'Configure maximum permissible document file sizes allowed on the kiosk.',
+                title: 'Uploads',
                 children: [
                   TextField(
                     controller: _uploadMbCtrl,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
-                      labelText: 'Maximum Upload Size (MB)',
+                      labelText: 'Max upload (MB)',
                       hintText: '50',
-                      prefixIcon: const Icon(Icons.file_present_outlined, size: 18),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
                 ],
@@ -262,64 +298,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
               // Card 3: Security & OTP Lifecycles
               _buildSectionCard(
-                icon: Icons.lock_clock_outlined,
-                title: 'Security & Verification Timers',
-                description: 'Manage expiration windows for pickup codes and OTP validation attempts.',
+                title: 'Codes & retries',
                 children: [
-                  Row(
+                  AdminFieldRow(
                     children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _otpTtlCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: 'Pickup Code Validity (Minutes)',
-                            hintText: '1440',
-                            prefixIcon: const Icon(Icons.timer_outlined, size: 18),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      TextField(
+                        controller: _otpTtlCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: 'Code expiry (minutes)',
+                          hintText: '1440',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: TextField(
-                          controller: _otpAttemptsCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: 'Max Verification Attempts',
-                            hintText: '5',
-                            prefixIcon: const Icon(Icons.security, size: 18),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      TextField(
+                        controller: _otpAttemptsCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: 'Verification attempts',
+                          hintText: '5',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 16),
-                  Row(
+                  AdminFieldRow(
                     children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _printRetriesCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: 'Max Automated Print Retries',
-                            hintText: '2',
-                            prefixIcon: const Icon(Icons.replay_outlined, size: 18),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      TextField(
+                        controller: _printRetriesCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: 'Print retries',
+                          hintText: '2',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: TextField(
-                          controller: _heartbeatTimeoutCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: 'Station Heartbeat Timeout (Seconds)',
-                            hintText: '45',
-                            prefixIcon: const Icon(Icons.wifi_tethering_outlined, size: 18),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      TextField(
+                        controller: _heartbeatTimeoutCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: 'Heartbeat timeout (seconds)',
+                          hintText: '45',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                       ),
@@ -332,9 +360,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               // Card 4: Administrator Profile & Mailer Status
               if (_settingsData != null)
                 _buildSectionCard(
-                  icon: Icons.admin_panel_settings_outlined,
-                  title: 'Administrator Identity & Mailer',
-                  description: 'Active platform credentials and student mailer status.',
+                  title: 'Email',
                   children: [
                     Container(
                       padding: const EdgeInsets.all(14),
@@ -344,11 +370,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       child: Column(
                         children: [
-                          _buildDetailRow('Active Administrator Email', _settingsData!['current_admin_email'] ?? 'Not configured'),
+                          _buildDetailRow(
+                            'Administrator',
+                            _settingsData!['current_admin_email'] ??
+                                'Not configured',
+                          ),
                           const Divider(height: 16),
-                          _buildDetailRow('Email OTP Provider', '${_settingsData!['email_provider']} (${_settingsData!['smtp_host']})'),
+                          _buildDetailRow(
+                            'Provider',
+                            '${_settingsData!['email_provider'] ?? 'Not configured'}${_settingsData!['smtp_host'] == null ? '' : ' (${_settingsData!['smtp_host']})'}',
+                          ),
                           const Divider(height: 16),
-                          _buildDetailRow('Sender Address', _settingsData!['smtp_user'] ?? 'Not configured'),
+                          _buildDetailRow(
+                            'Sender',
+                            _settingsData!['smtp_user'] ?? 'Not configured',
+                          ),
                         ],
                       ),
                     ),
@@ -357,11 +393,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 20),
 
               // Card 5: Production Database Health & Schema Status
-              if (_dbStatus != null)
+              if (_dbStatus?['status'] != null)
                 _buildSectionCard(
-                  icon: Icons.storage_rounded,
-                  title: 'Production Database Health & Telemetry',
-                  description: 'Live MySQL connection parameters and database storage metrics.',
+                  title: 'Database',
                   children: [
                     Container(
                       padding: const EdgeInsets.all(16),
@@ -374,38 +408,81 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text('Connection Status', style: TextStyle(fontSize: 13, color: AppTheme.textMuted)),
+                              const Text(
+                                'Connection Status',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppTheme.textMuted,
+                                ),
+                              ),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
                                 decoration: BoxDecoration(
                                   color: AppTheme.success.withOpacity(0.12),
                                   borderRadius: BorderRadius.circular(20),
                                 ),
                                 child: Row(
                                   children: [
-                                    Container(width: 8, height: 8, decoration: const BoxDecoration(color: AppTheme.success, shape: BoxShape.circle)),
+                                    Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: const BoxDecoration(
+                                        color: AppTheme.success,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
                                     const SizedBox(width: 6),
-                                    Text('${_dbStatus!['status']} (${_dbStatus!['latency_ms']} ms)',
-                                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.success)),
+                                    Text(
+                                      '${_dbStatus!['status']} (${_dbStatus!['latency_ms']} ms)',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppTheme.success,
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
                             ],
                           ),
                           const Divider(height: 18),
-                          _buildDetailRow('Database Target', _dbStatus!['database_url_masked'] ?? '127.0.0.1:3306/printer'),
+                          _buildDetailRow(
+                            'Database',
+                            _dbStatus!['database_url_masked'] ??
+                                '127.0.0.1:3306/printer',
+                          ),
                           const Divider(height: 18),
-                          _buildDetailRow('Runtime Environment', (_dbStatus!['environment'] ?? 'production').toString().toUpperCase()),
+                          _buildDetailRow(
+                            'Environment',
+                            (_dbStatus!['environment'] ?? 'production')
+                                .toString()
+                                .toUpperCase(),
+                          ),
                           const Divider(height: 18),
                           Wrap(
                             spacing: 12,
                             runSpacing: 8,
                             alignment: WrapAlignment.spaceAround,
                             children: [
-                              _buildStatBadge('Departments', '${_dbStatus!['total_departments']}'),
-                              _buildStatBadge('Users', '${_dbStatus!['total_users']}'),
-                              _buildStatBadge('Printers', '${_dbStatus!['total_printers']}'),
-                              _buildStatBadge('Print Jobs', '${_dbStatus!['total_print_jobs']}'),
+                              _buildStatBadge(
+                                'Departments',
+                                '${_dbStatus!['total_departments']}',
+                              ),
+                              _buildStatBadge(
+                                'Users',
+                                '${_dbStatus!['total_users']}',
+                              ),
+                              _buildStatBadge(
+                                'Printers',
+                                '${_dbStatus!['total_printers']}',
+                              ),
+                              _buildStatBadge(
+                                'Print Jobs',
+                                '${_dbStatus!['total_print_jobs']}',
+                              ),
                             ],
                           ),
                         ],
@@ -421,15 +498,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: AppTheme.primary,
-                    padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 28,
+                      vertical: 16,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   onPressed: _isSaving ? null : _handleSave,
                   icon: _isSaving
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: AdminSpinner(size: 18, color: Colors.white),
+                        )
                       : const Icon(Icons.save_outlined, size: 20),
-                  label: Text(_isSaving ? 'Applying Settings...' : 'Save Configuration',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  label: Text(
+                    _isSaving ? 'Saving...' : 'Save changes',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 40),
@@ -441,78 +532,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildSectionCard({
-    required IconData icon,
     required String title,
-    required String description,
     required List<Widget> children,
   }) {
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppTheme.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(22.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primarySurface,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(icon, color: AppTheme.primary, size: 20),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 2),
-                      Text(description, style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            ...children,
-          ],
-        ),
-      ),
-    );
+    return AdminSection(title: title, children: children);
   }
 
   Widget _buildDetailRow(String label, String value) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(fontSize: 13, color: AppTheme.textMuted)),
-        Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+        ),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+        ),
       ],
     );
   }
 
   Widget _buildStatBadge(String label, String count) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.border),
-      ),
-      child: Column(
-        children: [
-          Text(count, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.primary)),
-          const SizedBox(height: 2),
-          Text(label, style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
-        ],
-      ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          count,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textPrimary,
+          ),
+        ),
+      ],
     );
   }
 }

@@ -8,7 +8,7 @@ void main() {
   testWidgets('DepartmentDetailDialog renders and handles unauthenticated state gracefully', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.lightTheme,
+        theme: AppTheme.adminTheme,
         home: const Scaffold(
           body: DepartmentDetailDialog(
             departmentId: 1,
@@ -34,14 +34,14 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.lightTheme,
+        theme: AppTheme.adminTheme,
         home: const DepartmentsScreen(),
       ),
     );
 
     await tester.pumpAndSettle();
 
-    expect(find.text('Department Management'), findsOneWidget);
+    expect(find.text('Departments'), findsWidgets);
     expect(find.text('Retry'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

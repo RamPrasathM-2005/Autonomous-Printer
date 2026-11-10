@@ -14,7 +14,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.lightTheme,
+        theme: AppTheme.adminTheme,
         home: const ReportsScreen(),
       ),
     );
@@ -37,7 +37,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.lightTheme,
+        theme: AppTheme.adminTheme,
         home: const ReportsScreen(initialDepartmentId: 2),
       ),
     );
@@ -56,7 +56,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.lightTheme,
+        theme: AppTheme.adminTheme,
         home: const ReportsScreen(initialPrinterId: 'printer_lab_01'),
       ),
     );
@@ -75,7 +75,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.lightTheme,
+        theme: AppTheme.adminTheme,
         home: Scaffold(
           body: JobDetailDialog(
             jobId: 'job_test_001',

@@ -4,12 +4,12 @@ import 'package:frontend/config/theme.dart';
 import 'package:frontend/widgets/admin/stat_card.dart';
 
 void main() {
-  testWidgets('StatCard renders title, value, icon, and optional badge', (
+  testWidgets('Metric renders title, value and optional status without decorative icon', (
     tester,
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.lightTheme,
+        theme: AppTheme.adminTheme,
         home: Scaffold(
           body: StatCard(
             title: 'Total Print Jobs',
@@ -26,6 +26,6 @@ void main() {
     expect(find.text('Total Print Jobs'), findsOneWidget);
     expect(find.text('1,240'), findsOneWidget);
     expect(find.text('98%'), findsOneWidget);
-    expect(find.byIcon(Icons.receipt_long_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.receipt_long_rounded), findsNothing);
   });
 }

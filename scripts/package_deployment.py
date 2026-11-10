@@ -26,7 +26,7 @@ def copy_tree(source, target):
         if path.is_file() and safe_file(path):
             destination = target / path.relative_to(source)
             destination.parent.mkdir(parents=True, exist_ok=True)
-            if path.suffix in {'.sh', '.py', '.yaml', '.conf', '.example'}:
+            if path.suffix in {'.sh', '.py', '.yaml', '.conf', '.example'} or path.name == 'achuppori':
                 destination.write_text(path.read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
             else:
                 shutil.copyfile(path, destination)

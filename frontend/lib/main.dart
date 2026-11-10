@@ -51,10 +51,12 @@ class PrintApp extends StatelessWidget {
             deptId = args['department_id'] as int?;
             printerId = args['printer_id'] as String?;
           }
-          return _adminPage(ReportsScreen(
-            initialDepartmentId: deptId,
-            initialPrinterId: printerId,
-          ));
+          return _adminPage(
+            ReportsScreen(
+              initialDepartmentId: deptId,
+              initialPrinterId: printerId,
+            ),
+          );
         },
       },
       onGenerateRoute: (settings) {
@@ -102,5 +104,5 @@ class PrintApp extends StatelessWidget {
   }
 
   Widget _adminPage(Widget page) =>
-      Theme(data: AppTheme.lightTheme, child: page);
+      Theme(data: AppTheme.adminTheme, child: page);
 }

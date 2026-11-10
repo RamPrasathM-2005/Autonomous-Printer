@@ -12,7 +12,9 @@ Future<void> capture(WidgetTester tester, GlobalKey key, String name) async {
         await (key.currentContext!.findRenderObject() as RenderRepaintBoundary)
             .toImage();
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    final output = File('build/ui-review-20261109/$name.png');
+    final output = File(
+      '${Platform.environment['UI_REVIEW_OUTPUT'] ?? 'build/ui-review-20261109'}/$name.png',
+    );
     await output.parent.create(recursive: true);
     await output.writeAsBytes(bytes!.buffer.asUint8List());
     image.dispose();

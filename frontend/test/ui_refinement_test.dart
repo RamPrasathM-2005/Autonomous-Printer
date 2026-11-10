@@ -304,7 +304,8 @@ void main() {
       RepaintBoundary(
         key: boundary,
         child: MaterialApp(
-          theme: AppTheme.lightTheme,
+          theme: AppTheme.adminTheme,
+          debugShowCheckedModeBanner: false,
           routes: {
             '/admin/departments': (_) =>
                 const Scaffold(body: Text('Department destination')),
@@ -318,6 +319,7 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 16));
     await capture(tester, boundary, 'admin-loading-390');
     await tester.tap(find.byTooltip('Administrator account'));
     await tester.pump(const Duration(milliseconds: 300));
