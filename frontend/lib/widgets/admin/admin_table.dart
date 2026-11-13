@@ -31,7 +31,7 @@ class _AdminTableState extends State<AdminTable> {
     return Tooltip(
       message: label(child),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 200),
+        constraints: const BoxConstraints(maxWidth: 180),
         child: DefaultTextStyle.merge(
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -55,7 +55,13 @@ class _AdminTableState extends State<AdminTable> {
                 selected: row.selected,
                 onSelectChanged: row.onSelectChanged,
                 onLongPress: row.onLongPress,
-                color: row.color,
+                color:
+                    row.color ??
+                    WidgetStateProperty.resolveWith(
+                      (states) => states.contains(WidgetState.hovered)
+                          ? AppTheme.primary.withValues(alpha: .035)
+                          : null,
+                    ),
                 mouseCursor: row.mouseCursor,
                 cells: row.cells
                     .map(
@@ -111,7 +117,7 @@ class _AdminTableState extends State<AdminTable> {
           child: SingleChildScrollView(
             controller: _scroll,
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: 10),
             child: ConstrainedBox(
               constraints: BoxConstraints(minWidth: constraints.maxWidth),
               child: table,
@@ -148,10 +154,16 @@ class AdminRowActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PopupMenuButton<int>(
     tooltip: label,
+    position: PopupMenuPosition.under,
+    constraints: const BoxConstraints(minWidth: 200, maxWidth: 300),
     icon: const Icon(Icons.more_horiz, size: 20),
     onSelected: (index) => actions[index].onSelected(),
     itemBuilder: (context) => [
-      for (var index = 0; index < actions.length; index++)
+      for (var index = 0; index < actions.length; index++) ...[
+        if (index > 0 &&
+            actions[index].destructive &&
+            !actions[index - 1].destructive)
+          const PopupMenuDivider(),
         PopupMenuItem(
           value: index,
           child: Row(
@@ -176,6 +188,7 @@ class AdminRowActions extends StatelessWidget {
             ],
           ),
         ),
+      ],
     ],
   );
 }

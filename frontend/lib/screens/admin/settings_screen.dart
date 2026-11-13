@@ -1,3 +1,6 @@
+import '../../widgets/admin/admin_primitives.dart';
+import '../../widgets/admin/admin_toolbar.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../config/theme.dart';
@@ -170,73 +173,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24.0),
-      child: Center(
+      padding: adminPageInsets(context),
+      child: Align(
+        alignment: Alignment.topLeft,
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 900),
+          constraints: const BoxConstraints(maxWidth: 1040),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (_successMessage != null)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 20),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppTheme.success.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: AppTheme.success.withOpacity(0.3),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.check_circle_outline,
-                        color: AppTheme.success,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          _successMessage!,
-                          style: const TextStyle(
-                            color: AppTheme.success,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: AdminAlert(
+                    error: false,
+                    child: Text(_successMessage!),
                   ),
                 ),
 
               if (_error != null)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 20),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppTheme.danger.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppTheme.danger.withOpacity(0.3)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.error_outline,
-                        color: AppTheme.danger,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          _error!,
-                          style: const TextStyle(
-                            color: AppTheme.danger,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: AdminAlert(error: true, child: Text(_error!)),
                 ),
 
               // Card 1: Print Pricing Configuration
@@ -245,7 +202,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 children: [
                   AdminFieldRow(
                     children: [
-                      TextField(
+                      AdminInput(
                         controller: _rateCtrl,
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
@@ -258,7 +215,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
                       ),
-                      TextField(
+                      AdminInput(
                         controller: _feeCtrl,
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
@@ -281,7 +238,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _buildSectionCard(
                 title: 'Uploads',
                 children: [
-                  TextField(
+                  AdminInput(
                     controller: _uploadMbCtrl,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
@@ -302,7 +259,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 children: [
                   AdminFieldRow(
                     children: [
-                      TextField(
+                      AdminInput(
                         controller: _otpTtlCtrl,
                         keyboardType: TextInputType.number,
                         decoration: InputDecoration(
@@ -313,7 +270,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
                       ),
-                      TextField(
+                      AdminInput(
                         controller: _otpAttemptsCtrl,
                         keyboardType: TextInputType.number,
                         decoration: InputDecoration(
@@ -329,7 +286,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 16),
                   AdminFieldRow(
                     children: [
-                      TextField(
+                      AdminInput(
                         controller: _printRetriesCtrl,
                         keyboardType: TextInputType.number,
                         decoration: InputDecoration(
@@ -340,7 +297,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
                       ),
-                      TextField(
+                      AdminInput(
                         controller: _heartbeatTimeoutCtrl,
                         keyboardType: TextInputType.number,
                         decoration: InputDecoration(
@@ -405,8 +362,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       child: Column(
                         children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 12,
+                            runSpacing: 10,
                             children: [
                               const Text(
                                 'Connection Status',
@@ -425,6 +385,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   borderRadius: BorderRadius.circular(20),
                                 ),
                                 child: Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Container(
                                       width: 8,
@@ -499,11 +460,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   style: FilledButton.styleFrom(
                     backgroundColor: AppTheme.primary,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 28,
-                      vertical: 16,
+                      horizontal: 18,
+                      vertical: 12,
                     ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(6),
                     ),
                   ),
                   onPressed: _isSaving ? null : _handleSave,
@@ -538,24 +499,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return AdminSection(title: title, children: children);
   }
 
-  Widget _buildDetailRow(String label, String value) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
-        ),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+  Widget _buildDetailRow(String label, String value) => LayoutBuilder(
+    builder: (context, constraints) {
+      final caption = Text(
+        label,
+        style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+      );
+      final content = Text(
+        value,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+      );
+      if (constraints.maxWidth < 480) {
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [caption, const SizedBox(height: 6), content],
           ),
-        ),
-      ],
-    );
-  }
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: caption),
+          const SizedBox(width: 24),
+          Flexible(flex: 2, child: content),
+        ],
+      );
+    },
+  );
 
   Widget _buildStatBadge(String label, String count) {
     return Row(

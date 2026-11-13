@@ -91,13 +91,13 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(changes, isEmpty);
-      await tester.tap(find.byType(DropdownButton<int?>));
+      await tester.tap(find.byType(AdminSelect<int?>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Science').last);
       await tester.pumpAndSettle();
       expect(changes, [2]);
       expect(form.currentState!.validate(), isTrue);
-      await tester.tap(find.byType(DropdownButton<int?>));
+      await tester.tap(find.byType(AdminSelect<int?>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('All departments').last);
       await tester.pumpAndSettle();

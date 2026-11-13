@@ -1,3 +1,5 @@
+import '../../widgets/admin/admin_primitives.dart';
+import '../../widgets/admin/admin_toolbar.dart';
 import '../../widgets/admin/admin_table.dart';
 
 import 'package:flutter/material.dart';
@@ -65,7 +67,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+        builder: (ctx, setDialogState) => AdminDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
@@ -80,22 +82,11 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (formError != null)
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: AppTheme.dangerSurface,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      formError!,
-                      style: const TextStyle(
-                        color: AppTheme.danger,
-                        fontSize: 12,
-                      ),
-                    ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: AdminAlert(error: true, child: Text(formError!)),
                   ),
-                TextField(
+                AdminInput(
                   controller: codeCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Department Code (e.g. MECH, CSE)',
@@ -104,7 +95,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                   textCapitalization: TextCapitalization.characters,
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                AdminInput(
                   controller: nameCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Department Name',
@@ -112,7 +103,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                AdminInput(
                   controller: descCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Description (Optional)',
@@ -179,7 +170,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+        builder: (ctx, setDialogState) => AdminDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
@@ -194,22 +185,11 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (formError != null)
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: AppTheme.dangerSurface,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      formError!,
-                      style: const TextStyle(
-                        color: AppTheme.danger,
-                        fontSize: 12,
-                      ),
-                    ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: AdminAlert(error: true, child: Text(formError!)),
                   ),
-                TextField(
+                AdminInput(
                   controller: codeCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Department Code',
@@ -218,7 +198,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                   textCapitalization: TextCapitalization.characters,
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                AdminInput(
                   controller: nameCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Department Name',
@@ -226,7 +206,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                AdminInput(
                   controller: descCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Description (Optional)',
@@ -287,7 +267,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
   Future<void> _confirmDeleteDepartment(Map<String, dynamic> dept) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AdminDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         title: const Text(
           'Delete Department',
@@ -317,7 +297,8 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AdminToast(
+            width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
             content: Text(e.toString().replaceFirst('Exception: ', '')),
             backgroundColor: AppTheme.danger,
           ),
@@ -460,7 +441,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
               ),
             )
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+              padding: adminPageInsets(context),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -481,16 +462,17 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                   Card(
                     elevation: 0,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(8),
                       side: const BorderSide(color: AppTheme.adminBorder),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(16),
-                      child: AdminFieldRow(
-                        children: [
-                          SizedBox(
-                            height: 40,
-                            child: TextField(
+                      child: AdminToolbar(
+                        fields: [
+                          AdminFilter(
+                            width: 280,
+                            grow: true,
+                            child: AdminInput(
                               decoration: InputDecoration(
                                 hintText: 'Search departments',
                                 hintStyle: const TextStyle(
@@ -521,9 +503,8 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                                   setState(() => _searchQuery = val),
                             ),
                           ),
-                          // Sort dropdown
-                          SizedBox(
-                            width: 180,
+                          AdminFilter(
+                            width: 200,
                             child: AdminSelect<String>(
                               value: _sortBy,
                               items: const [
@@ -568,7 +549,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                   Card(
                     elevation: 0,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(8),
                       side: const BorderSide(color: AppTheme.adminBorder),
                     ),
                     child: Padding(
@@ -729,32 +710,10 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                                         ),
                                       ),
                                       DataCell(
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            const Icon(
-                                              Icons.people_alt_outlined,
-                                              size: 15,
-                                              color: AppTheme.textSecondary,
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Text('${d['users_count'] ?? 0}'),
-                                          ],
-                                        ),
+                                        Text('${d['users_count'] ?? 0}'),
                                       ),
                                       DataCell(
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            const Icon(
-                                              Icons.print_outlined,
-                                              size: 15,
-                                              color: AppTheme.textSecondary,
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Text('${d['printers_count'] ?? 0}'),
-                                          ],
-                                        ),
+                                        Text('${d['printers_count'] ?? 0}'),
                                       ),
                                       DataCell(
                                         InkWell(
@@ -795,56 +754,39 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                                         ),
                                       ),
                                       DataCell(
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.history_rounded,
-                                                size: 18,
-                                                color: AppTheme.primary,
+                                        AdminRowActions(
+                                          label: 'Actions for $deptName',
+                                          actions: [
+                                            AdminTableAction(
+                                              'View Printing Activities',
+                                              Icons.history_rounded,
+                                              () => DepartmentDetailDialog.show(
+                                                context,
+                                                deptId,
+                                                deptName,
+                                                initialTabIndex: 2,
                                               ),
-                                              tooltip:
-                                                  'View Printing Activities',
-                                              onPressed: () =>
-                                                  DepartmentDetailDialog.show(
-                                                    context,
-                                                    deptId,
-                                                    deptName,
-                                                    initialTabIndex: 2,
-                                                  ),
                                             ),
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.visibility_outlined,
-                                                size: 18,
+                                            AdminTableAction(
+                                              'View Details',
+                                              Icons.visibility_outlined,
+                                              () => DepartmentDetailDialog.show(
+                                                context,
+                                                deptId,
+                                                deptName,
                                               ),
-                                              tooltip: 'View Details',
-                                              onPressed: () =>
-                                                  DepartmentDetailDialog.show(
-                                                    context,
-                                                    deptId,
-                                                    deptName,
-                                                  ),
                                             ),
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.edit_outlined,
-                                                size: 18,
-                                              ),
-                                              tooltip: 'Edit Department',
-                                              onPressed: () =>
+                                            AdminTableAction(
+                                              'Edit Department',
+                                              Icons.edit_outlined,
+                                              () =>
                                                   _showEditDepartmentDialog(d),
                                             ),
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.delete_outline,
-                                                size: 18,
-                                                color: AppTheme.danger,
-                                              ),
-                                              tooltip: 'Delete Department',
-                                              onPressed: () =>
-                                                  _confirmDeleteDepartment(d),
+                                            AdminTableAction(
+                                              'Delete Department',
+                                              Icons.delete_outline,
+                                              () => _confirmDeleteDepartment(d),
+                                              destructive: true,
                                             ),
                                           ],
                                         ),

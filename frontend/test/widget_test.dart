@@ -16,10 +16,23 @@ void main() {
       Theme.of(userContext).textTheme.bodyMedium?.fontFamily,
       AppTheme.userFont,
     );
+    expect(
+      Theme.of(userContext).textTheme.headlineSmall?.fontFamily,
+      AppTheme.headingFont,
+    );
+    expect(Theme.of(userContext).scaffoldBackgroundColor, AppTheme.userCanvas);
     Navigator.of(userContext).pushNamed('/admin/login');
     await tester.pumpAndSettle();
     final adminContext = tester.element(find.byType(AdminLoginScreen));
-    expect(Theme.of(adminContext).textTheme.bodyMedium?.fontFamily, 'Inter');
+    expect(Theme.of(adminContext).textTheme.bodyMedium?.fontFamily, 'Manrope');
+    expect(
+      Theme.of(adminContext).textTheme.headlineSmall?.fontFamily,
+      isNot(AppTheme.headingFont),
+    );
+    expect(
+      Theme.of(adminContext).scaffoldBackgroundColor,
+      AppTheme.adminCanvas,
+    );
     Navigator.of(adminContext).pop();
     await tester.pumpAndSettle();
     expect(
@@ -28,6 +41,13 @@ void main() {
           .bodyMedium
           ?.fontFamily,
       AppTheme.userFont,
+    );
+    expect(
+      Theme.of(tester.element(find.byType(UploadScreen)))
+          .textTheme
+          .headlineSmall
+          ?.fontFamily,
+      AppTheme.headingFont,
     );
   });
 }

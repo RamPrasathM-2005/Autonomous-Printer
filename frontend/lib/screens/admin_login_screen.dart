@@ -1,10 +1,12 @@
+import '../widgets/admin/admin_primitives.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
 import '../services/admin_auth_service.dart';
-import '../widgets/app_scaffold.dart';
+import '../widgets/admin/admin_spinner.dart';
 
 class AdminLoginScreen extends StatefulWidget {
   const AdminLoginScreen({super.key});
@@ -96,10 +98,12 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => AppScaffold(
-    minimal: false,
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppTheme.adminCanvas,
     appBar: AppBar(
-      title: const Text('Autonomous Printer'),
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      title: const Text('Achuppori'),
       leading: IconButton(
         tooltip: 'Back to printing',
         icon: const Icon(Icons.arrow_back),
@@ -114,7 +118,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
           constraints: const BoxConstraints(maxWidth: 440),
           child: Card(
             child: Padding(
-              padding: const EdgeInsets.all(32),
+              padding: const EdgeInsets.all(28),
               child: AutofillGroup(
                 child: Form(
                   key: _form,
@@ -125,12 +129,12 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                       const Align(
                         alignment: Alignment.centerLeft,
                         child: CircleAvatar(
-                          radius: 26,
+                          radius: 22,
                           backgroundColor: AppTheme.primarySurface,
                           child: Icon(
                             Icons.admin_panel_settings_outlined,
                             color: AppTheme.primary,
-                            size: 28,
+                            size: 24,
                           ),
                         ),
                       ),
@@ -158,7 +162,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                         FilledButton.icon(
                           icon: const Icon(Icons.dashboard_rounded),
                           label: const Text('Go to Dashboard'),
-                          onPressed: () => Navigator.of(context).pushReplacementNamed('/admin/dashboard'),
+                          onPressed: () =>
+                              Navigator.of(context)
+                                  .pushReplacementNamed('/admin/dashboard'),
                         ),
                         const SizedBox(height: 12),
                         OutlinedButton(
@@ -166,7 +172,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                           child: const Text('Sign out'),
                         ),
                       ] else ...[
-                        TextFormField(
+                        AdminFormInput(
                           controller: _email,
                           enabled: !_busy,
                           keyboardType: TextInputType.emailAddress,
@@ -184,7 +190,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                               : null,
                         ),
                         const SizedBox(height: 18),
-                        TextFormField(
+                        AdminFormInput(
                           controller: _password,
                           enabled: !_busy,
                           obscureText: _hidden,
@@ -220,9 +226,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                               ? const SizedBox(
                                   width: 20,
                                   height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
+                                  child: AdminSpinner(color: Colors.white),
                                 )
                               : const Text('Sign in'),
                         ),

@@ -1,3 +1,6 @@
+import '../../widgets/admin/admin_primitives.dart';
+import '../../widgets/admin/admin_badge.dart';
+import '../../widgets/admin/admin_toolbar.dart';
 import '../../widgets/admin/admin_table.dart';
 
 import 'package:flutter/material.dart';
@@ -55,97 +58,24 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Widget _buildStatusChip(String status) {
-    Color bg;
-    Color text;
-    IconData icon;
-
-    switch (status.toUpperCase()) {
-      case 'COMPLETED':
-        bg = AppTheme.successSurface;
-        text = AppTheme.success;
-        icon = Icons.check_circle_outline;
-        break;
-      case 'FAILED':
-      case 'FINAL_FAILED':
-        bg = AppTheme.dangerSurface;
-        text = AppTheme.danger;
-        icon = Icons.error_outline;
-        break;
-      case 'CANCELLED':
-        bg = AppTheme.warningSurface;
-        text = AppTheme.warning;
-        icon = Icons.cancel_outlined;
-        break;
-      case 'PRINTING':
-        bg = AppTheme.primarySurface;
-        text = AppTheme.primary;
-        icon = Icons.sync_rounded;
-        break;
-      case 'QUEUED':
-      default:
-        bg = AppTheme.surfaceSubtle;
-        text = AppTheme.textSecondary;
-        icon = Icons.hourglass_empty_rounded;
-        break;
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: text),
-          const SizedBox(width: 4),
-          Text(
-            status,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: text,
-            ),
-          ),
-        ],
-      ),
+    final tone = switch (status.toUpperCase()) {
+      'COMPLETED' => AdminTone.success,
+      'FAILED' || 'FINAL_FAILED' => AdminTone.danger,
+      'CANCELLED' => AdminTone.warning,
+      'PRINTING' => AdminTone.blue,
+      _ => AdminTone.neutral,
+    };
+    final words = status.toLowerCase().replaceAll('_', ' ');
+    return AdminBadge(
+      words.isEmpty ? '-' : '${words[0].toUpperCase()}${words.substring(1)}',
+      tone: tone,
     );
   }
 
-  Widget _buildColorTypeChip(bool isColor) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: isColor ? const Color(0xFFFAF5FF) : AppTheme.surfaceSubtle,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: isColor ? const Color(0xFFE9D5FF) : AppTheme.adminBorder,
-          width: 1,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircleAvatar(
-            radius: 3,
-            backgroundColor: isColor
-                ? AppTheme.primary
-                : AppTheme.textSecondary,
-          ),
-          const SizedBox(width: 5),
-          Text(
-            isColor ? 'Color' : 'B&W',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: isColor ? const Color(0xFF7E22CE) : AppTheme.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildColorTypeChip(bool isColor) => AdminBadge(
+    isColor ? 'Color' : 'B&W',
+    tone: isColor ? AdminTone.blue : AdminTone.neutral,
+  );
 
   Widget _buildMetricsGrid(Map<String, dynamic> data) {
     final depts = data['total_departments']?.toString() ?? '0';
@@ -197,7 +127,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
             color: AppTheme.successSurface,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(color: AppTheme.successBorder),
           ),
           child: Text(
@@ -247,7 +177,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         final colorCard = Card(
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(8),
             side: const BorderSide(color: AppTheme.adminBorder),
           ),
           child: Padding(
@@ -367,7 +297,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         final healthCard = Card(
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(8),
             side: const BorderSide(color: AppTheme.adminBorder),
           ),
           child: Padding(
@@ -509,7 +439,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         side: const BorderSide(color: AppTheme.adminBorder),
       ),
       child: Padding(
@@ -758,7 +688,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         side: const BorderSide(color: AppTheme.adminBorder),
       ),
       child: Padding(
@@ -863,7 +793,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     SizedBox(
                       width: 220,
                       height: 38,
-                      child: TextField(
+                      child: AdminInput(
                         decoration: InputDecoration(
                           hintText: 'Search recent activity...',
                           hintStyle: const TextStyle(
@@ -1200,7 +1130,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
             )
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+              padding: adminPageInsets(context),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

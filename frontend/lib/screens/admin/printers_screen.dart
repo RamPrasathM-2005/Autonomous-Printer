@@ -1,3 +1,6 @@
+import '../../widgets/admin/admin_primitives.dart';
+import '../../widgets/admin/admin_badge.dart';
+import '../../widgets/admin/admin_toolbar.dart';
 import '../../widgets/admin/admin_table.dart';
 
 import 'dart:async';
@@ -126,7 +129,8 @@ class _PrintersScreenState extends State<PrintersScreen>
       await _loadData();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          AdminToast(
+            width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
             content: Text('Printer status updated successfully.'),
             backgroundColor: AppTheme.success,
           ),
@@ -135,7 +139,8 @@ class _PrintersScreenState extends State<PrintersScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AdminToast(
+            width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
             content: Text('Failed to update status: $e'),
             backgroundColor: AppTheme.danger,
           ),
@@ -175,30 +180,13 @@ class _PrintersScreenState extends State<PrintersScreen>
     final created = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+        builder: (ctx, setDialogState) => AdminDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppTheme.primarySurface,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(
-                  Icons.print_outlined,
-                  color: AppTheme.primary,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Text(
-                'Register printer',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ],
+          title: Text(
+            'Register printer',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           content: SizedBox(
             width: 480,
@@ -207,10 +195,10 @@ class _PrintersScreenState extends State<PrintersScreen>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TextField(
+                  AdminInput(
                     controller: cupsCtrl,
                     decoration: InputDecoration(
-                      labelText: 'CUPS Printer Name (Queue) *',
+                      labelText: 'Queue name *',
                       hintText: 'e.g. HP_LaserJet_400_M401dn_E9A0F4',
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
@@ -218,7 +206,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                     ),
                   ),
                   const SizedBox(height: 14),
-                  TextField(
+                  AdminInput(
                     controller: nameCtrl,
                     decoration: InputDecoration(
                       labelText: 'Display Name *',
@@ -284,10 +272,10 @@ class _PrintersScreenState extends State<PrintersScreen>
                         setDialogState(() => selectedDeptId = val),
                   ),
                   const SizedBox(height: 14),
-                  TextField(
+                  AdminInput(
                     controller: locationCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Location / Notes (Optional)',
+                      labelText: 'Location',
                       hintText: 'e.g. Lab Corner, Ground Floor',
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
@@ -295,19 +283,16 @@ class _PrintersScreenState extends State<PrintersScreen>
                     ),
                   ),
                   const SizedBox(height: 14),
-                  SwitchListTile(
+                  AdminToggle(
                     dense: true,
                     title: const Text(
-                      'Printer Enabled & Active',
+                      'Enabled',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    subtitle: const Text(
-                      'Available for student print releases',
-                      style: TextStyle(fontSize: 11),
-                    ),
+
                     value: isEnabled,
                     contentPadding: EdgeInsets.zero,
                     onChanged: (v) => setDialogState(() => isEnabled = v),
@@ -331,7 +316,8 @@ class _PrintersScreenState extends State<PrintersScreen>
                     dispName.isEmpty ||
                     selectedServerId == null) {
                   ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(
+                    AdminToast(
+                      width: MediaQuery.sizeOf(ctx).width >= 480 ? 420 : null,
                       content: Text(
                         'Please complete CUPS Name, Display Name, and Print Agent.',
                       ),
@@ -358,7 +344,8 @@ class _PrintersScreenState extends State<PrintersScreen>
                 } catch (e) {
                   if (ctx.mounted) {
                     ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(
+                      AdminToast(
+                        width: MediaQuery.sizeOf(ctx).width >= 480 ? 420 : null,
                         content: Text('Error: $e'),
                         backgroundColor: AppTheme.danger,
                       ),
@@ -377,7 +364,8 @@ class _PrintersScreenState extends State<PrintersScreen>
       await _loadData();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          AdminToast(
+            width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
             content: Text('Printer mapped and activated successfully.'),
             backgroundColor: AppTheme.success,
           ),
@@ -398,7 +386,7 @@ class _PrintersScreenState extends State<PrintersScreen>
     final updated = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+        builder: (ctx, setDialogState) => AdminDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
@@ -412,7 +400,7 @@ class _PrintersScreenState extends State<PrintersScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextField(
+                  AdminInput(
                     controller: nameCtrl,
                     decoration: InputDecoration(
                       labelText: 'Display Name',
@@ -467,7 +455,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                         setDialogState(() => selectedDeptId = val),
                   ),
                   const SizedBox(height: 12),
-                  TextField(
+                  AdminInput(
                     controller: locationCtrl,
                     decoration: InputDecoration(
                       labelText: 'Location / Notes',
@@ -477,7 +465,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                     ),
                   ),
                   const SizedBox(height: 12),
-                  SwitchListTile(
+                  AdminToggle(
                     title: const Text(
                       'Printer Enabled',
                       style: TextStyle(
@@ -526,7 +514,8 @@ class _PrintersScreenState extends State<PrintersScreen>
                 } catch (e) {
                   if (ctx.mounted) {
                     ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(
+                      AdminToast(
+                        width: MediaQuery.sizeOf(ctx).width >= 480 ? 420 : null,
                         content: Text('Failed: $e'),
                         backgroundColor: AppTheme.danger,
                       ),
@@ -547,7 +536,7 @@ class _PrintersScreenState extends State<PrintersScreen>
   Future<void> _deletePrinter(Map<String, dynamic> printer) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AdminDialog(
         title: const Text('Delete Printer Mapping'),
         content: Text(
           'Are you sure you want to remove "${printer['display_name']}" from Print Agent?',
@@ -572,7 +561,8 @@ class _PrintersScreenState extends State<PrintersScreen>
         await _loadData();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            AdminToast(
+              width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
               content: Text('Printer mapping deleted successfully.'),
             ),
           );
@@ -580,7 +570,8 @@ class _PrintersScreenState extends State<PrintersScreen>
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
+            AdminToast(
+              width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
               content: Text('Delete failed: $e'),
               backgroundColor: AppTheme.danger,
             ),
@@ -633,7 +624,7 @@ class _PrintersScreenState extends State<PrintersScreen>
         Container(
           width: double.infinity,
           color: Theme.of(context).cardColor,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          padding: adminPageInsets(context),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final tabs = SizedBox(
@@ -683,7 +674,7 @@ class _PrintersScreenState extends State<PrintersScreen>
     return RefreshIndicator(
       onRefresh: _loadData,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
+        padding: adminPageInsets(context),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -725,64 +716,57 @@ class _PrintersScreenState extends State<PrintersScreen>
             // Filter Bar
             Card(
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(8),
               ),
               elevation: 0,
               color: Theme.of(context).cardColor,
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
-                child: LayoutBuilder(
-                  builder: (context, constraints) => Wrap(
-                    spacing: 16,
-                    runSpacing: 12,
-                    children: [
-                      SizedBox(
-                        width: constraints.maxWidth < 480
-                            ? constraints.maxWidth
-                            : constraints.maxWidth - 152,
-                        child: TextField(
-                          decoration: InputDecoration(
-                            hintText: 'Search printers...',
-                            prefixIcon: const Icon(Icons.search, size: 20),
-                            isDense: true,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          onChanged: (val) => setState(
-                            () => _searchQuery = val.trim().toLowerCase(),
+                child: AdminToolbar(
+                  fields: [
+                    AdminFilter(
+                      width: 280,
+                      grow: true,
+                      child: AdminInput(
+                        decoration: InputDecoration(
+                          hintText: 'Search printers...',
+                          prefixIcon: const Icon(Icons.search, size: 20),
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
                           ),
                         ),
-                      ),
-                      SizedBox(
-                        width: constraints.maxWidth < 480
-                            ? constraints.maxWidth
-                            : 136,
-                        child: AdminSelect<String>(
-                          value: _statusFilter,
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'ALL',
-                              child: Text('All Statuses'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'ACTIVE',
-                              child: Text('Active Only'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'INACTIVE',
-                              child: Text('Inactive Only'),
-                            ),
-                          ],
-                          onChanged: (val) {
-                            if (val != null) {
-                              setState(() => _statusFilter = val);
-                            }
-                          },
+                        onChanged: (val) => setState(
+                          () => _searchQuery = val.trim().toLowerCase(),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                    AdminFilter(
+                      width: 180,
+                      child: AdminSelect<String>(
+                        value: _statusFilter,
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'ALL',
+                            child: Text('All Statuses'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'ACTIVE',
+                            child: Text('Active Only'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'INACTIVE',
+                            child: Text('Inactive Only'),
+                          ),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => _statusFilter = val);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -791,7 +775,7 @@ class _PrintersScreenState extends State<PrintersScreen>
             // Printers Data Table
             Card(
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(8),
               ),
               elevation: 0,
               color: Theme.of(context).cardColor,
@@ -809,7 +793,7 @@ class _PrintersScreenState extends State<PrintersScreen>
         padding: const EdgeInsets.symmetric(vertical: 40),
         alignment: Alignment.center,
         child: const Text(
-          'No printers found matching criteria.',
+          'No printers match these filters.',
           style: TextStyle(color: AppTheme.textMuted),
         ),
       );
@@ -929,27 +913,13 @@ class _PrintersScreenState extends State<PrintersScreen>
                 ),
               ),
               DataCell(
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isActive
-                        ? AppTheme.success.withOpacity(0.12)
-                        : AppTheme.danger.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    isActive
-                        ? 'ACTIVE'
-                        : (isEnabled ? 'VALIDATION PENDING' : 'DISABLED'),
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: isActive ? AppTheme.success : AppTheme.danger,
-                    ),
-                  ),
+                AdminBadge(
+                  isActive
+                      ? 'Active'
+                      : (isEnabled ? 'Validation pending' : 'Disabled'),
+                  tone: isActive
+                      ? AdminTone.success
+                      : (isEnabled ? AdminTone.warning : AdminTone.neutral),
                 ),
               ),
               DataCell(
@@ -992,7 +962,7 @@ class _PrintersScreenState extends State<PrintersScreen>
 
   Widget _buildAgentsTab() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24.0),
+      padding: adminPageInsets(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1013,7 +983,7 @@ class _PrintersScreenState extends State<PrintersScreen>
           const SizedBox(height: 16),
           Card(
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(8),
             ),
             elevation: 0,
             color: Theme.of(context).cardColor,
@@ -1110,27 +1080,11 @@ class _PrintersScreenState extends State<PrintersScreen>
                         ),
                       ),
                       DataCell(
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isOnline
-                                ? AppTheme.success.withOpacity(0.12)
-                                : AppTheme.danger.withOpacity(0.12),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            isOnline ? 'ONLINE' : 'OFFLINE',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: isOnline
-                                  ? AppTheme.success
-                                  : AppTheme.danger,
-                            ),
-                          ),
+                        AdminBadge(
+                          isOnline ? 'Online' : 'Offline',
+                          tone: isOnline
+                              ? AdminTone.success
+                              : AdminTone.neutral,
                         ),
                       ),
                       DataCell(Text('${a['printer_count'] ?? 0}')),
@@ -1185,30 +1139,13 @@ class _PrintersScreenState extends State<PrintersScreen>
     final createdAgent = await showDialog<Map<String, dynamic>?>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+        builder: (ctx, setDialogState) => AdminDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppTheme.primarySurface,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(
-                  Icons.router_outlined,
-                  color: AppTheme.primary,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Text(
-                'Add Print Agent',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ],
+          title: Text(
+            'Add Print Agent',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           content: SizedBox(
             width: 440,
@@ -1217,11 +1154,6 @@ class _PrintersScreenState extends State<PrintersScreen>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Connect a departmental Raspberry Pi Print Agent station.',
-                    style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
-                  ),
-                  const SizedBox(height: 16),
                   AdminSelect<int?>(
                     value: selectedDeptId,
                     decoration: InputDecoration(
@@ -1246,7 +1178,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                         setDialogState(() => selectedDeptId = val),
                   ),
                   const SizedBox(height: 14),
-                  TextField(
+                  AdminInput(
                     controller: ipCtrl,
                     decoration: InputDecoration(
                       labelText: 'Raspberry Pi Static IP Address *',
@@ -1257,7 +1189,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                     ),
                   ),
                   const SizedBox(height: 14),
-                  TextField(
+                  AdminInput(
                     controller: nameCtrl,
                     decoration: InputDecoration(
                       labelText: 'Print Agent Name *',
@@ -1268,7 +1200,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                     ),
                   ),
                   const SizedBox(height: 14),
-                  TextField(
+                  AdminInput(
                     controller: descCtrl,
                     decoration: InputDecoration(
                       labelText: 'Description / Location (Optional)',
@@ -1294,7 +1226,8 @@ class _PrintersScreenState extends State<PrintersScreen>
                 final ip = ipCtrl.text.trim();
                 if (name.isEmpty || ip.isEmpty) {
                   ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(
+                    AdminToast(
+                      width: MediaQuery.sizeOf(ctx).width >= 480 ? 420 : null,
                       content: Text(
                         'Please enter both Print Agent Name and Static IP.',
                       ),
@@ -1315,7 +1248,8 @@ class _PrintersScreenState extends State<PrintersScreen>
                 } catch (e) {
                   if (ctx.mounted) {
                     ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(
+                      AdminToast(
+                        width: MediaQuery.sizeOf(ctx).width >= 480 ? 420 : null,
                         content: Text('Error: $e'),
                         backgroundColor: AppTheme.danger,
                       ),
@@ -1383,7 +1317,7 @@ class _PrintersScreenState extends State<PrintersScreen>
           });
           if (isLoadingCups) refreshPrinters();
 
-          return AlertDialog(
+          return AdminDialog(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -1679,7 +1613,14 @@ class _PrintersScreenState extends State<PrintersScreen>
                                                     ScaffoldMessenger.of(
                                                       ctx,
                                                     ).showSnackBar(
-                                                      SnackBar(
+                                                      AdminToast(
+                                                        width:
+                                                            MediaQuery.sizeOf(
+                                                                  ctx,
+                                                                ).width >=
+                                                                480
+                                                            ? 420
+                                                            : null,
                                                         content: Text(
                                                           'Printer "$dispName" mapped. Waiting for station confirmation.',
                                                         ),
@@ -1693,7 +1634,14 @@ class _PrintersScreenState extends State<PrintersScreen>
                                                     ScaffoldMessenger.of(
                                                       ctx,
                                                     ).showSnackBar(
-                                                      SnackBar(
+                                                      AdminToast(
+                                                        width:
+                                                            MediaQuery.sizeOf(
+                                                                  ctx,
+                                                                ).width >=
+                                                                480
+                                                            ? 420
+                                                            : null,
                                                         content: Text(
                                                           'Failed to map: $e',
                                                         ),
@@ -1731,7 +1679,7 @@ class _PrintersScreenState extends State<PrintersScreen>
     final updated = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+        builder: (ctx, setDialogState) => AdminDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
@@ -1769,7 +1717,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                         setDialogState(() => selectedDeptId = val),
                   ),
                   const SizedBox(height: 12),
-                  TextField(
+                  AdminInput(
                     controller: ipCtrl,
                     decoration: InputDecoration(
                       labelText: 'Static IP Address',
@@ -1779,7 +1727,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TextField(
+                  AdminInput(
                     controller: nameCtrl,
                     decoration: InputDecoration(
                       labelText: 'Print Agent Name',
@@ -1789,7 +1737,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TextField(
+                  AdminInput(
                     controller: locCtrl,
                     decoration: InputDecoration(
                       labelText: 'Location / Notes',
@@ -1828,7 +1776,8 @@ class _PrintersScreenState extends State<PrintersScreen>
                 } catch (e) {
                   if (ctx.mounted) {
                     ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(
+                      AdminToast(
+                        width: MediaQuery.sizeOf(ctx).width >= 480 ? 420 : null,
                         content: Text('Failed: $e'),
                         backgroundColor: AppTheme.danger,
                       ),
@@ -1849,7 +1798,7 @@ class _PrintersScreenState extends State<PrintersScreen>
   Future<void> _deleteAgent(Map<String, dynamic> agent) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AdminDialog(
         title: const Text('Delete Print Agent'),
         content: Text(
           'Are you sure you want to delete "${agent['name']}"?\nAll associated printers will also be removed.',
@@ -1874,13 +1823,17 @@ class _PrintersScreenState extends State<PrintersScreen>
         await _loadData();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Print Agent deleted successfully.')),
+            AdminToast(
+              width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
+              content: Text('Print Agent deleted successfully.'),
+            ),
           );
         }
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
+            AdminToast(
+              width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
               content: Text('Delete failed: $e'),
               backgroundColor: AppTheme.danger,
             ),

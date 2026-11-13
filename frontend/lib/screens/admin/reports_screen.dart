@@ -1,3 +1,9 @@
+import '../../widgets/admin/admin_chart.dart';
+import '../../widgets/admin/admin_date_range.dart';
+import '../../widgets/admin/admin_pagination.dart';
+import '../../widgets/admin/admin_badge.dart';
+import '../../widgets/admin/admin_primitives.dart';
+import '../../widgets/admin/admin_toolbar.dart';
 import '../../widgets/admin/admin_table.dart';
 
 import 'dart:typed_data';
@@ -231,36 +237,18 @@ class _ReportsScreenState extends State<ReportsScreen>
 
   Future<void> _pickCustomDateRange() async {
     final now = DateTime.now();
-    final picked = await showDateRangePicker(
+    final picked = await showDialog<DateTimeRange>(
       context: context,
-      firstDate: DateTime(2025, 1, 1),
-      lastDate: DateTime(now.year + 1, 12, 31),
-      initialDateRange: _customStartDate != null && _customEndDate != null
-          ? DateTimeRange(start: _customStartDate!, end: _customEndDate!)
-          : DateTimeRange(
-              start: now.subtract(const Duration(days: 30)),
-              end: now,
-            ),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: AppTheme.primary,
-              onPrimary: Colors.white,
-              onSurface: AppTheme.textPrimary,
-            ),
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480, maxHeight: 620),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: child!,
+      builder: (_) => AdminDateRangePicker(
+        firstDate: DateTime(2025, 1, 1),
+        lastDate: DateTime(now.year + 1, 12, 31),
+        initialRange: _customStartDate != null && _customEndDate != null
+            ? DateTimeRange(start: _customStartDate!, end: _customEndDate!)
+            : DateTimeRange(
+                start: now.subtract(const Duration(days: 30)),
+                end: now,
               ),
-            ),
-          ),
-        );
-      },
+      ),
     );
 
     if (picked != null && mounted) {
@@ -288,7 +276,8 @@ class _ReportsScreenState extends State<ReportsScreen>
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      AdminToast(
+        width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
         content: Text('Generating $format export, please wait...'),
         duration: const Duration(seconds: 2),
       ),
@@ -341,7 +330,8 @@ class _ReportsScreenState extends State<ReportsScreen>
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AdminToast(
+            width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
             content: Text('$format report downloaded successfully!'),
             backgroundColor: AppTheme.success,
           ),
@@ -350,7 +340,8 @@ class _ReportsScreenState extends State<ReportsScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AdminToast(
+            width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
             content: Text('Export failed: $e'),
             backgroundColor: AppTheme.danger,
           ),
@@ -375,7 +366,7 @@ class _ReportsScreenState extends State<ReportsScreen>
           final recipients = (dispatchResult?['recipients'] as List?) ?? [];
           return PopScope(
             canPop: !isTriggering,
-            child: AlertDialog(
+            child: AdminDialog(
               title: const Text('Email reports'),
               content: SizedBox(
                 width: 520,
@@ -464,14 +455,14 @@ class _ReportsScreenState extends State<ReportsScreen>
   Widget build(BuildContext context) {
     return AdminShell(
       currentSection: AdminNavSection.reports,
-      title: 'Department Reports',
+      title: 'Reports',
       onRefresh: _fetchAnalyticsReport,
       body: _isLoading
           ? const AdminContentSkeleton(showMetrics: true)
           : _errorMessage != null
           ? _buildErrorView()
           : SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              padding: adminPageInsets(context),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -521,14 +512,13 @@ class _ReportsScreenState extends State<ReportsScreen>
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(8),
         side: const BorderSide(color: AppTheme.adminBorder),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final isWide = constraints.maxWidth > 950;
             final isMobile = constraints.maxWidth < 600;
 
             final scopeDropdown = AdminSelect<int?>(
@@ -645,7 +635,7 @@ class _ReportsScreenState extends State<ReportsScreen>
               children: [
                 OutlinedButton.icon(
                   icon: const Icon(
-                    Icons.picture_as_pdf_rounded,
+                    Icons.download_outlined,
                     color: AppTheme.danger,
                     size: 16,
                   ),
@@ -656,15 +646,15 @@ class _ReportsScreenState extends State<ReportsScreen>
                       vertical: 10,
                     ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(6),
                     ),
                   ),
                   onPressed: () => _handleExport('PDF'),
                 ),
                 OutlinedButton.icon(
                   icon: const Icon(
-                    Icons.table_chart_rounded,
-                    color: Color(0xFF107C41),
+                    Icons.download_outlined,
+                    color: AppTheme.textSecondary,
                     size: 16,
                   ),
                   label: const Text('Excel'),
@@ -674,15 +664,15 @@ class _ReportsScreenState extends State<ReportsScreen>
                       vertical: 10,
                     ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(6),
                     ),
                   ),
                   onPressed: () => _handleExport('EXCEL'),
                 ),
                 OutlinedButton.icon(
                   icon: const Icon(
-                    Icons.grid_on_rounded,
-                    color: Colors.blueGrey,
+                    Icons.download_outlined,
+                    color: AppTheme.textSecondary,
                     size: 16,
                   ),
                   label: const Text('CSV'),
@@ -692,7 +682,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                       vertical: 10,
                     ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(6),
                     ),
                   ),
                   onPressed: () => _handleExport('CSV'),
@@ -707,7 +697,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                       vertical: 10,
                     ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(6),
                     ),
                   ),
                   onPressed: _showScheduledDispatchDialog,
@@ -718,38 +708,23 @@ class _ReportsScreenState extends State<ReportsScreen>
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (isWide)
+                if (isMobile) ...[
+                  scopeDropdown,
+                  const SizedBox(height: 16),
+                  printerDropdown,
+                  const SizedBox(height: 16),
+                  colorDropdown,
+                ] else
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Expanded(flex: 3, child: scopeDropdown),
                       const SizedBox(width: 12),
                       Expanded(flex: 3, child: printerDropdown),
                       const SizedBox(width: 12),
                       Expanded(flex: 2, child: colorDropdown),
-                      const SizedBox(width: 12),
-                      exportButtons,
                     ],
-                  )
-                else ...[
-                  if (isMobile) ...[
-                    scopeDropdown,
-                    const SizedBox(height: 10),
-                    printerDropdown,
-                    const SizedBox(height: 10),
-                    colorDropdown,
-                  ] else
-                    Row(
-                      children: [
-                        Expanded(child: scopeDropdown),
-                        const SizedBox(width: 10),
-                        Expanded(child: printerDropdown),
-                        const SizedBox(width: 10),
-                        Expanded(child: colorDropdown),
-                      ],
-                    ),
-                  const SizedBox(height: 12),
-                  exportButtons,
-                ],
+                  ),
                 const SizedBox(height: 14),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -777,11 +752,6 @@ class _ReportsScreenState extends State<ReportsScreen>
                       _buildPeriodPresetChip('This Year', 'this_year'),
                       const SizedBox(width: 6),
                       ActionChip(
-                        avatar: const Icon(
-                          Icons.calendar_today_rounded,
-                          size: 14,
-                          color: AppTheme.primary,
-                        ),
                         label: Text(
                           _periodPreset == 'custom' &&
                                   _customStartDate != null &&
@@ -811,6 +781,11 @@ class _ReportsScreenState extends State<ReportsScreen>
                     ],
                   ),
                 ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Divider(height: 1),
+                ),
+                Align(alignment: Alignment.centerRight, child: exportButtons),
               ],
             );
           },
@@ -1080,117 +1055,19 @@ class _ReportsScreenState extends State<ReportsScreen>
     );
   }
 
-  Widget _buildMonthlyTrendCard(List<Map<String, dynamic>> trends) {
-    int maxPages = 1;
-    for (var t in trends) {
-      final p = t['pages'] as int? ?? 0;
-      if (p > maxPages) maxPages = p;
-    }
-
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppTheme.adminBorder),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Monthly Printing Volume Trend',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-                Row(
-                  children: [
-                    CircleAvatar(radius: 4, backgroundColor: AppTheme.primary),
-                    SizedBox(width: 4),
-                    Text(
-                      'Pages',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              height: 170,
-              child: trends.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'No monthly records in window',
-                        style: TextStyle(color: AppTheme.textSecondary),
-                      ),
-                    )
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: trends.map((t) {
-                        final pages = t['pages'] as int? ?? 0;
-                        final label = t['period_label']?.toString() ?? '';
-                        final heightFactor = maxPages > 0
-                            ? (pages / maxPages).clamp(0.04, 1.0)
-                            : 0.04;
-
-                        return Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              Text(
-                                '$pages',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppTheme.primary,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Container(
-                                width: 22,
-                                height: 110 * heightFactor,
-                                decoration: BoxDecoration(
-                                  color: AppTheme.primary,
-                                  borderRadius: const BorderRadius.vertical(
-                                    top: Radius.circular(4),
-                                  ),
-                                  gradient: LinearGradient(
-                                    begin: Alignment.bottomCenter,
-                                    end: Alignment.topCenter,
-                                    colors: [
-                                      AppTheme.primary.withValues(alpha: 0.8),
-                                      AppTheme.primary,
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 9.5,
-                                  color: AppTheme.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _buildMonthlyTrendCard(List<Map<String, dynamic>> trends) =>
+      AdminBarChart(
+        title: 'Monthly print volume',
+        unit: 'pages',
+        points: trends
+            .map(
+              (row) => AdminChartPoint(
+                row['period_label']?.toString() ?? '',
+                row['pages'] as num? ?? 0,
+              ),
+            )
+            .toList(),
+      );
 
   Widget _buildColorBreakdownCard(Map<String, dynamic> s) {
     final total = (s['total_pages'] as int?) ?? 0;
@@ -1203,7 +1080,7 @@ class _ReportsScreenState extends State<ReportsScreen>
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         side: const BorderSide(color: AppTheme.adminBorder),
       ),
       child: Padding(
@@ -1220,7 +1097,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: SizedBox(
-                height: 24,
+                height: 12,
                 child: Row(
                   children: [
                     Expanded(
@@ -1324,7 +1201,7 @@ class _ReportsScreenState extends State<ReportsScreen>
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         side: const BorderSide(color: AppTheme.adminBorder),
       ),
       child: Padding(
@@ -1411,7 +1288,7 @@ class _ReportsScreenState extends State<ReportsScreen>
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         side: const BorderSide(color: AppTheme.adminBorder),
       ),
       child: Padding(
@@ -1500,89 +1377,19 @@ class _ReportsScreenState extends State<ReportsScreen>
     );
   }
 
-  Widget _buildDailyActivityCard(List<Map<String, dynamic>> daily) {
-    int maxJobs = 1;
-    for (var d in daily) {
-      final j = d['jobs'] as int? ?? 0;
-      if (j > maxJobs) maxJobs = j;
-    }
-
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppTheme.adminBorder),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Daily Printing Activity Timeline',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-                Text(
-                  'Jobs / Day',
-                  style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 120,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: daily.map((d) {
-                  final jobs = d['jobs'] as int? ?? 0;
-                  final label = d['period_label']?.toString() ?? '';
-                  final hFactor = maxJobs > 0
-                      ? (jobs / maxJobs).clamp(0.05, 1.0)
-                      : 0.05;
-
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 1),
-                      child: Tooltip(
-                        message: '$label: $jobs jobs (${d['pages']} pages)',
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Container(
-                              height: 90 * hFactor,
-                              decoration: BoxDecoration(
-                                color: jobs > 0
-                                    ? const Color(0xFF10B981)
-                                    : const Color(0xFFE2E8F0),
-                                borderRadius: const BorderRadius.vertical(
-                                  top: Radius.circular(3),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              label.split(' ').last,
-                              style: const TextStyle(
-                                fontSize: 8,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
+  Widget _buildDailyActivityCard(List<Map<String, dynamic>> daily) =>
+      AdminBarChart(
+        title: 'Daily print activity',
+        unit: 'jobs',
+        points: daily
+            .map(
+              (row) => AdminChartPoint(
+                row['period_label']?.toString() ?? '',
+                row['jobs'] as num? ?? 0,
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+            )
+            .toList(),
+      );
 
   // ----------------- TABBED PERFORMANCE TABLES -----------------
 
@@ -1590,7 +1397,7 @@ class _ReportsScreenState extends State<ReportsScreen>
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(8),
         side: const BorderSide(color: AppTheme.adminBorder),
       ),
       child: Padding(
@@ -1608,8 +1415,8 @@ class _ReportsScreenState extends State<ReportsScreen>
               ],
             ),
             const SizedBox(height: 16),
-            SizedBox(
-              height: 540,
+            AnimatedBuilder(
+              animation: _tabController,
               child: TabBarView(
                 controller: _tabController,
                 children: [
@@ -1619,6 +1426,22 @@ class _ReportsScreenState extends State<ReportsScreen>
                   _buildUserDemographicsView(),
                 ],
               ),
+              builder: (context, child) {
+                final index = _tabController.index;
+                final count = index == 0
+                    ? (_reportData!['department_performance'] as List? ?? [])
+                          .length
+                    : index == 1
+                    ? (_reportData!['printer_stats'] as List? ?? []).length
+                    : _jobLogs.length;
+                final height = index == 3
+                    ? 460.0
+                    : (index == 2 ? 240.0 : 100.0) + count.clamp(0, 6) * 64;
+                return SizedBox(
+                  height: height.clamp(index == 2 ? 300.0 : 200.0, 624.0),
+                  child: child,
+                );
+              },
             ),
           ],
         ),
@@ -2022,7 +1845,7 @@ class _ReportsScreenState extends State<ReportsScreen>
           child: Row(
             children: [
               Expanded(
-                child: TextField(
+                child: AdminInput(
                   controller: _searchController,
                   decoration: InputDecoration(
                     hintText:
@@ -2162,9 +1985,6 @@ class _ReportsScreenState extends State<ReportsScreen>
                         final isSuccess = status == 'COMPLETED';
                         final isFailed =
                             status == 'FAILED' || status == 'FINAL_FAILED';
-                        final color = isSuccess
-                            ? AppTheme.success
-                            : (isFailed ? AppTheme.danger : AppTheme.warning);
                         final amount =
                             (job['amount'] as num?)?.toDouble() ?? 0.0;
 
@@ -2205,23 +2025,13 @@ class _ReportsScreenState extends State<ReportsScreen>
                             ),
                             DataCell(Text('Rs. ${amount.toStringAsFixed(2)}')),
                             DataCell(
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: color.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  status,
-                                  style: TextStyle(
-                                    color: color,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
+                              AdminBadge(
+                                adminStatusLabel(status),
+                                tone: isSuccess
+                                    ? AdminTone.success
+                                    : isFailed
+                                    ? AdminTone.danger
+                                    : AdminTone.warning,
                               ),
                             ),
                             DataCell(
@@ -2239,7 +2049,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                                     ),
                                   );
                                 },
-                                tooltip: 'Inspect Job Diagnostic Audit',
+                                tooltip: 'View job',
                               ),
                             ),
                           ],
@@ -2251,49 +2061,23 @@ class _ReportsScreenState extends State<ReportsScreen>
         ),
 
         // Pagination row
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Showing ${((_jobsPage - 1) * _jobsPageSize) + 1} - ${(_jobsPage * _jobsPageSize).clamp(0, _jobsTotal)} of $_jobsTotal jobs',
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.textSecondary,
-                ),
-              ),
-              Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.chevron_left_rounded),
-                    onPressed: _jobsPage > 1
-                        ? () {
-                            setState(() => _jobsPage--);
-                            _fetchDetailedJobLogs();
-                          }
-                        : null,
-                  ),
-                  Text(
-                    'Page $_jobsPage of $_jobsTotalPages',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.chevron_right_rounded),
-                    onPressed: _jobsPage < _jobsTotalPages
-                        ? () {
-                            setState(() => _jobsPage++);
-                            _fetchDetailedJobLogs();
-                          }
-                        : null,
-                  ),
-                ],
-              ),
-            ],
-          ),
+        AdminPagination(
+          summary:
+              'Showing ${_jobsTotal == 0 ? 0 : ((_jobsPage - 1) * _jobsPageSize) + 1} - ${(_jobsPage * _jobsPageSize).clamp(0, _jobsTotal)} of $_jobsTotal jobs',
+          page: _jobsPage,
+          pages: _jobsTotalPages,
+          onPrevious: _jobsPage > 1
+              ? () {
+                  setState(() => _jobsPage--);
+                  _fetchDetailedJobLogs();
+                }
+              : null,
+          onNext: _jobsPage < _jobsTotalPages
+              ? () {
+                  setState(() => _jobsPage++);
+                  _fetchDetailedJobLogs();
+                }
+              : null,
         ),
       ],
     );
@@ -2315,7 +2099,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: AppTheme.adminTableHeader,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(8),
               border: Border.all(color: AppTheme.adminBorder),
             ),
             child: Column(

@@ -131,7 +131,7 @@ class _DepartmentDetailDialogState extends State<DepartmentDetailDialog>
         child: Padding(
           padding: EdgeInsets.all(32),
           child: Text(
-            'No users currently associated with this department.',
+            'No users in this department.',
             style: TextStyle(color: AppTheme.textMuted),
           ),
         ),
@@ -517,7 +517,7 @@ class _DepartmentDetailDialogState extends State<DepartmentDetailDialog>
                   children: [
                     AdminSpinner(),
                     SizedBox(height: 16),
-                    Text('Loading department information...'),
+                    Text('Loading department...'),
                   ],
                 ),
               )
@@ -551,73 +551,53 @@ class _DepartmentDetailDialogState extends State<DepartmentDetailDialog>
                   Padding(
                     padding: const EdgeInsets.all(20),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: AppTheme.primarySurface,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            Icons.business_rounded,
-                            color: AppTheme.primary,
-                            size: 24,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      _detail!['name'] ?? widget.departmentName,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.textPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.primarySurface,
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      _detail!['code'] ?? '',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.primaryDark,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                              Text(
+                                _detail!['name'] ?? widget.departmentName,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                              if (_detail!['description'] != null)
+                              if ((_detail!['code'] ?? '')
+                                  .toString()
+                                  .isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  _detail!['code'],
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.primaryDark,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                              if ((_detail!['description'] ?? '')
+                                  .toString()
+                                  .isNotEmpty) ...[
+                                const SizedBox(height: 6),
                                 Text(
                                   _detail!['description'],
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontSize: 12,
                                     color: AppTheme.textSecondary,
                                   ),
                                 ),
+                              ],
                             ],
                           ),
                         ),
+                        const SizedBox(width: 12),
                         IconButton(
-                          icon: const Icon(Icons.close),
+                          tooltip: 'Close department',
+                          icon: const Icon(Icons.close, size: 20),
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                       ],
@@ -690,14 +670,16 @@ class _DepartmentDetailDialogState extends State<DepartmentDetailDialog>
                   // Dialog Footer Actions
                   Padding(
                     padding: const EdgeInsets.all(16),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
                         OutlinedButton(
                           onPressed: () => Navigator.of(context).pop(),
                           child: const Text('Close'),
                         ),
-                        const SizedBox(width: 12),
+
                         FilledButton.icon(
                           icon: const Icon(Icons.assessment_outlined, size: 18),
                           label: const Text('Department Report'),

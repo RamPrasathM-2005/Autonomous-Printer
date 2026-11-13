@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/theme.dart';
 import '../../services/admin_auth_service.dart';
+import '../../widgets/admin/admin_primitives.dart';
 
 enum AdminNavSection {
   dashboard,
@@ -12,13 +13,14 @@ enum AdminNavSection {
   settings,
 }
 
-class AdminShell extends StatelessWidget {
+final _sidebarCollapsed = ValueNotifier<bool>(false);
+
+class AdminShell extends StatefulWidget {
   final AdminNavSection currentSection;
   final Widget body;
   final String title;
   final List<Widget>? actions;
   final VoidCallback? onRefresh;
-
   const AdminShell({
     super.key,
     required this.currentSection,
@@ -27,392 +29,444 @@ class AdminShell extends StatelessWidget {
     this.actions,
     this.onRefresh,
   });
+  @override
+  State<AdminShell> createState() => _AdminShellState();
+}
 
-  Future<void> _handleLogout(BuildContext context) async {
+class _AdminShellState extends State<AdminShell> {
+  Map<String, dynamic>? _profile;
+  @override
+  void initState() {
+    super.initState();
+    AdminAuthService.currentAdmin().then((value) {
+      if (mounted) setState(() => _profile = value);
+    });
+  }
+
+  Future<void> _logout() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (context) => AdminDialog(
         title: const Text('Sign out'),
         content: const Text('Sign out of your administrator account?'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
+            onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.danger),
-            onPressed: () => Navigator.of(ctx).pop(true),
+            onPressed: () => Navigator.pop(context, true),
             child: const Text('Sign out'),
           ),
         ],
       ),
     );
-
-    if (confirmed == true && context.mounted) {
-      await AdminAuthService.logout();
-      if (context.mounted) {
-        Navigator.of(context)
-            .pushNamedAndRemoveUntil('/admin/login', (_) => false);
-      }
+    if (confirmed != true) return;
+    await AdminAuthService.logout();
+    if (mounted) {
+      Navigator.of(context)
+          .pushNamedAndRemoveUntil('/admin/login', (_) => false);
     }
   }
 
-  void _navigateTo(BuildContext context, AdminNavSection section) {
-    if (section == currentSection) return;
-
-    switch (section) {
-      case AdminNavSection.dashboard:
-        Navigator.of(context).pushReplacementNamed('/admin/dashboard');
-        break;
-      case AdminNavSection.departments:
-        Navigator.of(context).pushReplacementNamed('/admin/departments');
-        break;
-      case AdminNavSection.reports:
-        Navigator.of(context).pushReplacementNamed('/admin/reports');
-        break;
-      case AdminNavSection.printers:
-        Navigator.of(context).pushReplacementNamed('/admin/printers');
-        break;
-      case AdminNavSection.users:
-        Navigator.of(context).pushReplacementNamed('/admin/users');
-        break;
-      case AdminNavSection.settings:
-        Navigator.of(context).pushReplacementNamed('/admin/settings');
-        break;
-    }
+  void _navigate(AdminNavSection section, {bool drawer = false}) {
+    if (drawer) Navigator.of(context).pop();
+    if (section == widget.currentSection) return;
+    final path = switch (section) {
+      AdminNavSection.dashboard => '/admin/dashboard',
+      AdminNavSection.departments => '/admin/departments',
+      AdminNavSection.reports => '/admin/reports',
+      AdminNavSection.printers => '/admin/printers',
+      AdminNavSection.users => '/admin/users',
+      AdminNavSection.settings => '/admin/settings',
+    };
+    Navigator.of(context).pushReplacementNamed(path);
   }
 
-  Widget _buildNavTile(
-    BuildContext context, {
-    required AdminNavSection section,
-    required String label,
-    required IconData icon,
-    bool isDrawer = false,
-  }) {
-    final isSelected = currentSection == section;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-      child: Semantics(
-        selected: isSelected,
-        child: Material(
-          color: isSelected ? const Color(0xFFE0EAFE) : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () {
-              if (isDrawer) Navigator.of(context).pop();
-              _navigateTo(context, section);
-            },
-            child: Container(
-              decoration: BoxDecoration(
-                border: Border(
-                  left: BorderSide(
-                    color: isSelected ? AppTheme.primary : Colors.transparent,
-                    width: 3,
-                  ),
-                ),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 11),
-              child: Row(
-                children: [
-                  Icon(
-                    icon,
-                    size: 20,
-                    color: isSelected
-                        ? AppTheme.primary
-                        : AppTheme.textSecondary,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: isSelected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                        color: isSelected
-                            ? AppTheme.primaryDark
-                            : AppTheme.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+  Widget _account({required bool compact}) {
+    final email = (_profile?['email'] ?? '').toString();
+    return PopupMenuButton<String>(
+      tooltip: 'Administrator account',
+      position: PopupMenuPosition.over,
+      constraints: const BoxConstraints(minWidth: 220, maxWidth: 300),
+      onSelected: (value) {
+        if (value == 'logout') {
+          _logout();
+        }
+        if (value == 'customer') {
+          Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
+        }
+      },
+      itemBuilder: (context) => [
+        if (compact && email.isNotEmpty)
+          PopupMenuItem(
+            enabled: false,
+            child: Text(email, overflow: TextOverflow.ellipsis),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSidebar(BuildContext context, {bool isDrawer = false}) {
-    return Container(
-      width: 220,
-      decoration: const BoxDecoration(
-        color: AppTheme.adminSidebar,
-        border: Border(
-          right: BorderSide(color: AppTheme.adminBorder, width: 1),
-        ),
-      ),
-      child: Column(
-        children: [
-          // Drawer branding; desktop branding is in the navbar.
-          if (isDrawer)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
-              decoration: const BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: AppTheme.adminBorder, width: 1),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Image.asset(
-                    'assets/images/achuppori-logo.png',
-                    width: 28,
-                    height: 28,
-                    fit: BoxFit.contain,
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Achuppori',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
-                        Text(
-                          'Administration',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 12),
-          // Nav Items
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.zero,
-              children: [
-                _buildNavTile(
-                  context,
-                  section: AdminNavSection.dashboard,
-                  label: 'Dashboard',
-                  icon: Icons.dashboard_outlined,
-                  isDrawer: isDrawer,
-                ),
-                _buildNavTile(
-                  context,
-                  section: AdminNavSection.departments,
-                  label: 'Departments',
-                  icon: Icons.business_outlined,
-                  isDrawer: isDrawer,
-                ),
-                _buildNavTile(
-                  context,
-                  section: AdminNavSection.reports,
-                  label: 'Reports',
-                  icon: Icons.assessment_outlined,
-                  isDrawer: isDrawer,
-                ),
-                _buildNavTile(
-                  context,
-                  section: AdminNavSection.printers,
-                  label: 'Printers',
-                  icon: Icons.print_outlined,
-                  isDrawer: isDrawer,
-                ),
-                _buildNavTile(
-                  context,
-                  section: AdminNavSection.users,
-                  label: 'Users',
-                  icon: Icons.people_outline,
-                  isDrawer: isDrawer,
-                ),
-                _buildNavTile(
-                  context,
-                  section: AdminNavSection.settings,
-                  label: 'Settings',
-                  icon: Icons.settings_outlined,
-                  isDrawer: isDrawer,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isDesktop = MediaQuery.of(context).size.width >= 900;
-
-    return Scaffold(
-      backgroundColor: AppTheme.adminCanvas,
-      appBar: AppBar(
-        backgroundColor: AppTheme.surfaceWhite,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading: !isDesktop,
-        titleSpacing: 0,
-        title: Row(
-          children: [
-            if (isDesktop)
-              Container(
-                width: 220,
-                height: 56,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                decoration: const BoxDecoration(
-                  color: AppTheme.adminSidebar,
-                  border: Border(
-                    right: BorderSide(color: AppTheme.adminBorder),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Image.asset(
-                      'assets/images/achuppori-logo.png',
-                      width: 26,
-                      height: 26,
-                      fit: BoxFit.contain,
-                    ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Text(
-                        'Achuppori',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: isDesktop ? 24 : 0),
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textPrimary,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          if (onRefresh != null)
-            IconButton(
-              tooltip: 'Refresh data',
-              icon: const Icon(
-                Icons.refresh_rounded,
-                color: AppTheme.textSecondary,
-              ),
-              onPressed: onRefresh,
-            ),
-          ...?actions,
-          PopupMenuButton<String>(
-            tooltip: 'Administrator account',
-            offset: const Offset(0, 44),
-            onSelected: (value) {
-              if (value == 'logout') {
-                _handleLogout(context);
-              } else if (value == 'customer') {
-                Navigator.of(context)
-                    .pushNamedAndRemoveUntil('/', (_) => false);
-              }
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(
-                value: 'customer',
-                child: Row(
-                  children: [
-                    Icon(Icons.open_in_new_rounded, size: 18),
-                    SizedBox(width: 10),
-                    Text('User App'),
-                  ],
-                ),
-              ),
-              PopupMenuDivider(),
-              PopupMenuItem(
-                value: 'logout',
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.logout_rounded,
-                      size: 18,
-                      color: AppTheme.danger,
-                    ),
-                    SizedBox(width: 10),
-                    Text('Sign out', style: TextStyle(color: AppTheme.danger)),
-                  ],
-                ),
-              ),
+        const PopupMenuItem(
+          value: 'customer',
+          child: Row(
+            children: [
+              Icon(Icons.open_in_new, size: 16),
+              SizedBox(width: 10),
+              Text('User App'),
             ],
-            icon: const CircleAvatar(
-              radius: 17,
-              backgroundColor: AppTheme.primarySurface,
-              child: Icon(
-                Icons.person_outline_rounded,
+          ),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: 'logout',
+          child: Row(
+            children: [
+              Icon(Icons.logout, size: 16, color: Color(0xFFB42318)),
+              SizedBox(width: 10),
+              Text('Sign out', style: TextStyle(color: Color(0xFFB42318))),
+            ],
+          ),
+        ),
+      ],
+      child: Padding(
+        padding: EdgeInsets.all(compact ? 8 : 12),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: AppTheme.primarySurface,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Icon(
+                Icons.person_outline,
                 size: 19,
                 color: AppTheme.primaryDark,
               ),
             ),
-          ),
-          const SizedBox(width: 12),
-        ],
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: AppTheme.adminBorder),
+            if (!compact) ...[
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Administrator',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (email.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Tooltip(
+                        message: email,
+                        child: Text(
+                          email,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(
+                Icons.unfold_more,
+                size: 16,
+                color: AppTheme.textSecondary,
+              ),
+            ],
+          ],
         ),
       ),
-      drawer: isDesktop
-          ? null
-          : Drawer(child: _buildSidebar(context, isDrawer: true)),
-      body: SizedBox.expand(
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [AppTheme.adminCanvas, Color(0xFFF5F8FD)],
+    );
+  }
+
+  Widget _nav(
+    AdminNavSection section,
+    String label,
+    IconData icon,
+    bool collapsed,
+    bool drawer,
+  ) {
+    final selected = section == widget.currentSection;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: Tooltip(
+          message: collapsed ? label : '',
+          child: Material(
+            color: selected ? const Color(0xFFEAF0FF) : Colors.transparent,
+            borderRadius: BorderRadius.circular(6),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(6),
+              onTap: () => _navigate(section, drawer: drawer),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                child: Row(
+                  mainAxisAlignment: collapsed
+                      ? MainAxisAlignment.center
+                      : MainAxisAlignment.start,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 18,
+                      color: selected
+                          ? AppTheme.primaryDark
+                          : AppTheme.textSecondary,
+                    ),
+                    if (!collapsed) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          label,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: selected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: selected
+                                ? AppTheme.primaryDark
+                                : AppTheme.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (isDesktop) _buildSidebar(context),
-              Expanded(child: body),
-            ],
           ),
         ),
       ),
     );
   }
+
+  Widget _group(String title, bool collapsed) => Padding(
+    padding: EdgeInsets.fromLTRB(22, collapsed ? 12 : 24, 16, 8),
+    child: collapsed
+        ? const Divider()
+        : Text(
+            title,
+            style: const TextStyle(
+              fontSize: 11,
+              color: AppTheme.textSecondary,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+  );
+
+  Widget _sidebar(bool collapsed, {bool drawer = false}) => Container(
+    width: collapsed ? 68 : 240,
+    decoration: const BoxDecoration(
+      color: AppTheme.adminSidebar,
+      border: Border(right: BorderSide(color: AppTheme.adminBorder)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 64,
+          padding: EdgeInsets.symmetric(horizontal: collapsed ? 6 : 16),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: AppTheme.adminBorder)),
+          ),
+          child: Row(
+            children: [
+              if (!collapsed) ...[
+                Image.asset(
+                  'assets/images/achuppori-logo.png',
+                  width: 26,
+                  height: 26,
+                  fit: BoxFit.contain,
+                ),
+                const SizedBox(width: 9),
+                const Expanded(
+                  child: Text(
+                    'Achuppori',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+              if (collapsed) const Spacer(),
+              IconButton(
+                tooltip: drawer
+                    ? 'Close navigation menu'
+                    : collapsed
+                    ? 'Expand sidebar'
+                    : 'Collapse sidebar',
+                onPressed: () {
+                  if (drawer) {
+                    Navigator.of(context).pop();
+                  } else {
+                    _sidebarCollapsed.value = !collapsed;
+                  }
+                },
+                icon: Icon(
+                  drawer
+                      ? Icons.close
+                      : collapsed
+                      ? Icons.last_page
+                      : Icons.first_page,
+                  size: 19,
+                ),
+              ),
+              if (collapsed) const Spacer(),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              _group('Workspace', collapsed),
+              _nav(
+                AdminNavSection.dashboard,
+                'Dashboard',
+                Icons.space_dashboard_outlined,
+                collapsed,
+                drawer,
+              ),
+              _nav(
+                AdminNavSection.departments,
+                'Departments',
+                Icons.business_outlined,
+                collapsed,
+                drawer,
+              ),
+              _nav(
+                AdminNavSection.reports,
+                'Reports',
+                Icons.bar_chart_outlined,
+                collapsed,
+                drawer,
+              ),
+              _group('Management', collapsed),
+              _nav(
+                AdminNavSection.printers,
+                'Printers',
+                Icons.print_outlined,
+                collapsed,
+                drawer,
+              ),
+              _nav(
+                AdminNavSection.users,
+                'Users',
+                Icons.people_outline,
+                collapsed,
+                drawer,
+              ),
+            ],
+          ),
+        ),
+        _nav(
+          AdminNavSection.settings,
+          'Settings',
+          Icons.settings_outlined,
+          collapsed,
+          drawer,
+        ),
+        const SizedBox(height: 8),
+        const Divider(height: 1),
+        _account(compact: collapsed),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: _sidebarCollapsed,
+    builder: (context, collapsed, _) {
+      final desktop = MediaQuery.sizeOf(context).width >= 900;
+      return Scaffold(
+        backgroundColor: AppTheme.adminCanvas,
+        drawer: desktop
+            ? null
+            : Drawer(
+                width: 280,
+                shape: const RoundedRectangleBorder(),
+                child: _sidebar(false, drawer: true),
+              ),
+        body: SafeArea(
+          child: Row(
+            children: [
+              if (desktop) _sidebar(collapsed),
+              Expanded(
+                child: Column(
+                  children: [
+                    Container(
+                      height: 64,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: desktop ? 24 : 12,
+                      ),
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        border: Border(
+                          bottom: BorderSide(color: AppTheme.adminBorder),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          if (!desktop) ...[
+                            Builder(
+                              builder: (context) => IconButton(
+                                tooltip: 'Open navigation menu',
+                                onPressed: () =>
+                                    Scaffold.of(context).openDrawer(),
+                                icon: const Icon(Icons.menu, size: 20),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: Text(
+                              widget.title,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -.3,
+                              ),
+                            ),
+                          ),
+                          if (widget.onRefresh != null)
+                            IconButton(
+                              tooltip: 'Refresh data',
+                              onPressed: widget.onRefresh,
+                              icon: const Icon(Icons.refresh, size: 18),
+                            ),
+                          ...?widget.actions,
+                          if (!desktop) _account(compact: true),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1640),
+                          child: SizedBox.expand(child: widget.body),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }

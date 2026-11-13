@@ -9,10 +9,10 @@ class AppTheme {
   static const userFont = 'Manrope';
   static const headingFont = 'DM Serif Display';
   static const userCanvas = Color(0xFFF3F7FE);
-  static const adminCanvas = Color(0xFFEDF2F9);
-  static const adminSidebar = Color(0xFFF3F6FC);
-  static const adminBorder = Color(0xFFCCD8E9);
-  static const adminTableHeader = Color(0xFFEAF0F9);
+  static const adminCanvas = Color(0xFFF5F7FB);
+  static const adminSidebar = Color(0xFFFAFBFE);
+  static const adminBorder = Color(0xFFDEE4EE);
+  static const adminTableHeader = Color(0xFFF1F4F9);
 
   static const userHeading = TextStyle(
     fontFamily: headingFont,
@@ -229,17 +229,96 @@ class AppTheme {
   static ThemeData get adminTheme {
     final base = lightTheme;
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(7),
+      borderRadius: BorderRadius.circular(6),
     );
     const text = TextStyle(
-      fontFamily: 'Inter',
+      fontFamily: 'Manrope',
       fontSize: 13,
       fontWeight: FontWeight.w500,
     );
     return base.copyWith(
       scaffoldBackgroundColor: adminCanvas,
+      popupMenuTheme: base.popupMenuTheme.copyWith(
+        elevation: 2,
+        color: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: const Color(0x18101828),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(6),
+          side: const BorderSide(color: adminBorder),
+        ),
+        textStyle: const TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 13,
+          color: textPrimary,
+        ),
+      ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: Colors.white,
+        dayShape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+        ),
+        surfaceTintColor: Colors.transparent,
+        headerBackgroundColor: Colors.white,
+        headerForegroundColor: textPrimary,
+        dayStyle: const TextStyle(fontFamily: 'Manrope', fontSize: 12),
+        weekdayStyle: const TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 11,
+          color: textSecondary,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: primary,
+        linearTrackColor: Color(0xFFEAF0FF),
+        linearMinHeight: 6,
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: Colors.white,
+        elevation: 3,
+        behavior: SnackBarBehavior.floating,
+        contentTextStyle: const TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 13,
+          color: textPrimary,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(6),
+          side: const BorderSide(color: adminBorder),
+        ),
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: const Color(0xFF182230),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        textStyle: const TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 12,
+          color: Colors.white,
+        ),
+        waitDuration: const Duration(milliseconds: 350),
+      ),
+      textTheme: base.textTheme.apply(fontFamily: 'Manrope'),
+      primaryTextTheme: base.primaryTextTheme.apply(fontFamily: 'Manrope'),
+      dividerTheme: const DividerThemeData(
+        color: adminBorder,
+        thickness: 1,
+        space: 1,
+      ),
+      scrollbarTheme: ScrollbarThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.dragged)
+              ? primary.withValues(alpha: .55)
+              : const Color(0xFFBBC7DA),
+        ),
+        thickness: const WidgetStatePropertyAll(5),
+        radius: const Radius.circular(4),
+      ),
       cardTheme: base.cardTheme.copyWith(
-        elevation: 0.5,
+        elevation: 0,
+        margin: EdgeInsets.zero,
         shadowColor: const Color(0x141A3A66),
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
@@ -251,7 +330,7 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: primary,
           foregroundColor: Colors.white,
-          minimumSize: const Size(36, 36),
+          minimumSize: const Size(40, 40),
           textStyle: text,
           shape: shape,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -262,7 +341,7 @@ class AppTheme {
           backgroundColor: primary,
           foregroundColor: Colors.white,
           elevation: 0,
-          minimumSize: const Size(36, 36),
+          minimumSize: const Size(40, 40),
           textStyle: text,
           shape: shape,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -272,7 +351,7 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: textPrimary,
           side: const BorderSide(color: adminBorder),
-          minimumSize: const Size(36, 36),
+          minimumSize: const Size(40, 40),
           textStyle: text,
           shape: shape,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -283,7 +362,7 @@ class AppTheme {
           foregroundColor: primaryDark,
           textStyle: text,
           shape: shape,
-          minimumSize: const Size(36, 36),
+          minimumSize: const Size(40, 40),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         ),
       ),
@@ -292,25 +371,32 @@ class AppTheme {
           foregroundColor: textSecondary,
           iconSize: 18,
           shape: shape,
-          minimumSize: const Size(36, 36),
+          minimumSize: const Size(40, 40),
         ),
       ),
       inputDecorationTheme: base.inputDecorationTheme.copyWith(
         isDense: true,
+        filled: true,
+        fillColor: Colors.white,
+        hintStyle: const TextStyle(
+          fontFamily: 'Manrope',
+          fontSize: 13,
+          color: textSecondary,
+        ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 12,
-          vertical: 12,
+          vertical: 14,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(6),
           borderSide: const BorderSide(color: adminBorder),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(6),
           borderSide: const BorderSide(color: adminBorder),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(6),
           borderSide: const BorderSide(color: primary, width: 1.5),
         ),
       ),
@@ -343,13 +429,13 @@ class AppTheme {
         columnSpacing: 24,
         horizontalMargin: 16,
         headingTextStyle: TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: 'Manrope',
           fontSize: 12,
           fontWeight: FontWeight.w500,
           color: textSecondary,
         ),
         dataTextStyle: TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: 'Manrope',
           fontSize: 13,
           color: textPrimary,
         ),

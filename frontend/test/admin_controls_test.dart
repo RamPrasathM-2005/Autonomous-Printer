@@ -1,3 +1,6 @@
+import 'package:frontend/widgets/admin/admin_primitives.dart';
+import 'package:frontend/widgets/admin/admin_controls.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -18,7 +21,7 @@ import 'ui_review_capture.dart';
 
 void main() {
   setUpAll(() async {
-    for (final family in ['Inter', 'Roboto', 'Ahem', 'monospace']) {
+    for (final family in ['Manrope', 'Inter', 'Roboto', 'Ahem', 'monospace']) {
       final loader = FontLoader(family)
         ..addFont(rootBundle.load('assets/fonts/Manrope-Regular.ttf'));
       await loader.load();
@@ -35,7 +38,7 @@ void main() {
     }
   });
 
-  for (final width in [390.0, 1280.0]) {
+  for (final width in [320.0, 390.0, 1280.0]) {
     for (final screen in [
       'printers',
       'users',
@@ -102,16 +105,14 @@ void main() {
                 ),
               );
               await tester.pumpAndSettle();
-              expect(find.byType(AlertDialog), findsOneWidget);
+              expect(find.byType(AdminDialog), findsOneWidget);
               expect(tester.takeException(), isNull);
               await tester.tap(find.text('Cancel').last);
               await tester.pumpAndSettle();
             }
             if (screen == 'users') {
-              await tester.ensureVisible(
-                find.byType(DropdownButton<int?>).first,
-              );
-              await tester.tap(find.byType(DropdownButton<int?>).first);
+              await tester.ensureVisible(find.byType(AdminSelect<int?>).first);
+              await tester.tap(find.byType(AdminSelect<int?>).first);
               await tester.pumpAndSettle();
               await capture(tester, boundary, 'users-select-${width.toInt()}');
               await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -128,12 +129,12 @@ void main() {
               await tester.ensureVisible(button);
               await tester.tap(button);
               await tester.pumpAndSettle();
-              expect(find.byType(AlertDialog), findsOneWidget);
+              expect(find.byType(AdminDialog), findsOneWidget);
               expect(tester.takeException(), isNull);
               await capture(tester, boundary, '$screen-form-${width.toInt()}');
               await tester.tap(find.text('Cancel').last);
               await tester.pumpAndSettle();
-              expect(find.byType(AlertDialog), findsNothing);
+              expect(find.byType(AdminDialog), findsNothing);
             }
             if (screen == 'printers') {
               await tester.tap(find.text('Agents (1)'));
@@ -149,7 +150,21 @@ void main() {
               expect(find.text('Delete Agent'), findsOneWidget);
               await tester.tap(find.text('Edit Agent'));
               await tester.pumpAndSettle();
-              expect(find.byType(AlertDialog), findsOneWidget);
+              expect(find.byType(AdminDialog), findsOneWidget);
+              expect(tester.takeException(), isNull);
+              await tester.tap(find.text('Cancel').last);
+              await tester.pumpAndSettle();
+            }
+            if (screen == 'departments') {
+              final menu = find.byType(PopupMenuButton<int>).first;
+              await tester.ensureVisible(menu);
+              await tester.tap(menu);
+              await tester.pumpAndSettle();
+              expect(find.text('View Printing Activities'), findsOneWidget);
+              expect(find.text('View Details'), findsOneWidget);
+              await tester.tap(find.text('Edit Department'));
+              await tester.pumpAndSettle();
+              expect(find.byType(AdminDialog), findsOneWidget);
               expect(tester.takeException(), isNull);
               await tester.tap(find.text('Cancel').last);
               await tester.pumpAndSettle();
@@ -169,6 +184,11 @@ void main() {
             if (request.method != 'GET') mutations.add(request.method);
             final path = request.url.path.replaceFirst('/achuppori', '');
             final dynamic data = switch (path) {
+              '/api/auth/admin/me' => {
+                'email': 'admin.ui@nec.edu.in',
+                'role': 'ADMIN',
+                'full_name': 'UI Administrator',
+              },
               '/api/departments/1' => {
                 'id': 1,
                 'name': 'Engineering',
