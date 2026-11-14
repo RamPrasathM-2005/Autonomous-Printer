@@ -32,7 +32,7 @@ class StatCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(6),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -42,7 +42,7 @@ class StatCard extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: 12,
                 height: 1.35,
                 fontWeight: FontWeight.w500,
                 color: AppTheme.textSecondary,
@@ -57,7 +57,7 @@ class StatCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 26,
+                      fontSize: 28,
                       height: 1.15,
                       fontWeight: FontWeight.w600,
                       letterSpacing: -0.5,
@@ -88,53 +88,59 @@ class StatCard extends StatelessWidget {
   );
 }
 
-/// Equal-height summary cards keep related values on a consistent grid.
+/// A flat summary band keeps counts together without separate card frames.
 class AdminMetrics extends StatelessWidget {
   final List<Widget> children;
   const AdminMetrics({super.key, required this.children});
-
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final columns = constraints.maxWidth < 300
+      final columns = constraints.maxWidth < 260
           ? 1
-          : constraints.maxWidth < 900
+          : constraints.maxWidth < 760
           ? 2
           : 4;
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (
-            var row = 0;
-            row < (children.length / columns).ceil();
-            row++
-          ) ...[
-            if (row > 0) const SizedBox(height: 12),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var col = 0; col < columns; col++) ...[
-                    if (col > 0) const SizedBox(width: 12),
-                    Expanded(
-                      child: row * columns + col >= children.length
-                          ? const SizedBox()
-                          : Container(
-                              constraints: const BoxConstraints(minHeight: 100),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                border: Border.all(color: AppTheme.adminBorder),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: children[row * columns + col],
-                            ),
-                    ),
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: AppTheme.adminBorder)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (
+              var row = 0;
+              row < (children.length / columns).ceil();
+              row++
+            ) ...[
+              if (row > 0) const SizedBox(height: 12),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var col = 0; col < columns; col++)
+                      Expanded(
+                        child: row * columns + col < children.length
+                            ? DecoratedBox(
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    left: col > 0
+                                        ? const BorderSide(
+                                            color: AppTheme.adminBorder,
+                                          )
+                                        : BorderSide.none,
+                                  ),
+                                ),
+                                child: children[row * columns + col],
+                              )
+                            : const SizedBox(),
+                      ),
                   ],
-                ],
+                ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       );
     },
   );

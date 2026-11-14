@@ -111,6 +111,12 @@ void main() {
               await tester.pumpAndSettle();
             }
             if (screen == 'users') {
+              if (width < 600) {
+                await tester.ensureVisible(find.text('Filters').first);
+                await tester.tap(find.text('Filters').first);
+                await tester.pumpAndSettle();
+              }
+
               await tester.ensureVisible(find.byType(AdminSelect<int?>).first);
               await tester.tap(find.byType(AdminSelect<int?>).first);
               await tester.pumpAndSettle();
@@ -214,8 +220,8 @@ void main() {
                     'mysql+pymysql://app:***@127.0.0.1:3306/achuppori',
                 'total_departments': 1,
                 'total_users': 1,
-                'total_jobs': 2,
-                'total_documents': 2,
+                'total_printers': 1,
+                'total_print_jobs': 2,
               },
               '/api/departments' => [
                 {'id': 1, 'name': 'Engineering', 'code': 'ENG'},
@@ -243,18 +249,25 @@ void main() {
                 },
               ],
               '/api/admin/users' => {
-                'users': [
-                  {
-                    'id': 1,
-                    'email': 'student_long_department_test@nec.edu.in',
-                    'full_name': 'Sample Student',
+                'users': List.generate(
+                  9,
+                  (index) => {
+                    'id': index + 1,
+                    'email': 'student_${index + 1}@nec.edu.in',
+                    'full_name': index == 1
+                        ? 'Sample Student With A Longer Name'
+                        : 'Sample Student ${index + 1}',
+                    'roll_number': '241040${48 + index}',
                     'role': 'USER',
-                    'is_active': true,
+                    'is_active': index < 7,
                     'department_id': 1,
                     'department_name': 'Computer Science and Engineering',
+                    'total_orders': index % 3,
+                    'total_pages': index * 4,
+                    'total_spent': index * 8.0,
                   },
-                ],
-                'total': 1,
+                ),
+                'total': 9,
                 'total_pages': 1,
               },
               _ => <String, dynamic>{},

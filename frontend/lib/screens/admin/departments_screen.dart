@@ -429,7 +429,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: AppTheme.textSecondary),
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 16),
                       FilledButton.icon(
                         onPressed: _loadDepartments,
                         icon: const Icon(Icons.refresh_rounded),
@@ -453,17 +453,17 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                       label: const Text('New Department'),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 12),
                   // KPI Ribbon
                   _buildKpiRibbon(),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
 
                   // Search & Filter Toolbar
                   Card(
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
-                      side: const BorderSide(color: AppTheme.adminBorder),
+                      side: BorderSide.none,
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(16),
@@ -543,17 +543,17 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 12),
 
                   // Departments Table
                   Card(
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
-                      side: const BorderSide(color: AppTheme.adminBorder),
+                      side: BorderSide.none,
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

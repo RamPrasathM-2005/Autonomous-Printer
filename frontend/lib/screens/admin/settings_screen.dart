@@ -232,7 +232,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
 
               // Card 2: Document & Storage Rules
               _buildSectionCard(
@@ -251,7 +251,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
 
               // Card 3: Security & OTP Lifecycles
               _buildSectionCard(
@@ -312,7 +312,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
 
               // Card 4: Administrator Profile & Mailer Status
               if (_settingsData != null)
@@ -347,7 +347,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ],
                 ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
 
               // Card 5: Production Database Health & Schema Status
               if (_dbStatus?['status'] != null)
@@ -430,19 +430,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             children: [
                               _buildStatBadge(
                                 'Departments',
-                                '${_dbStatus!['total_departments']}',
+                                '${_dbStatus!['total_departments'] ?? '—'}',
                               ),
                               _buildStatBadge(
                                 'Users',
-                                '${_dbStatus!['total_users']}',
+                                '${_dbStatus!['total_users'] ?? '—'}',
                               ),
                               _buildStatBadge(
                                 'Printers',
-                                '${_dbStatus!['total_printers']}',
+                                '${_dbStatus!['total_printers'] ?? '—'}',
                               ),
                               _buildStatBadge(
                                 'Print Jobs',
-                                '${_dbStatus!['total_print_jobs']}',
+                                '${_dbStatus!['total_print_jobs'] ?? '—'}',
                               ),
                             ],
                           ),

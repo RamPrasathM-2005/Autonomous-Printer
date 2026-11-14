@@ -1014,12 +1014,17 @@ class _UsersScreenState extends State<UsersScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
 
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: AdminToolbar(
+                  activeFilterCount: [
+                    _selectedDeptId != null,
+                    _selectedRole != null,
+                    _selectedIsActive != null,
+                  ].where((active) => active).length,
                   fields: [
                     AdminFilter(
                       width: 250,
@@ -1140,17 +1145,17 @@ class _UsersScreenState extends State<UsersScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
 
             // User Table Card
             Card(
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
-                side: const BorderSide(color: AppTheme.adminBorder),
+                side: BorderSide.none,
               ),
               child: Padding(
-                padding: const EdgeInsets.all(20.0),
+                padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

@@ -83,7 +83,7 @@ class _AdminShellState extends State<AdminShell> {
     Navigator.of(context).pushReplacementNamed(path);
   }
 
-  Widget _account({required bool compact}) {
+  Widget _account({required bool compact, bool dark = false}) {
     final email = (_profile?['email'] ?? '').toString();
     return PopupMenuButton<String>(
       tooltip: 'Administrator account',
@@ -134,13 +134,13 @@ class _AdminShellState extends State<AdminShell> {
               width: 32,
               height: 32,
               decoration: BoxDecoration(
-                color: AppTheme.primarySurface,
+                color: dark ? const Color(0xFF28436A) : AppTheme.primarySurface,
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.person_outline,
                 size: 19,
-                color: AppTheme.primaryDark,
+                color: dark ? const Color(0xFFD5E5FF) : AppTheme.primaryDark,
               ),
             ),
             if (!compact) ...[
@@ -150,9 +150,10 @@ class _AdminShellState extends State<AdminShell> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Administrator',
                       style: TextStyle(
+                        color: dark ? Colors.white : AppTheme.textPrimary,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -164,9 +165,11 @@ class _AdminShellState extends State<AdminShell> {
                         child: Text(
                           email,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: AppTheme.textSecondary,
+                            color: dark
+                                ? const Color(0xFFAAC0DD)
+                                : AppTheme.textSecondary,
                           ),
                         ),
                       ),
@@ -175,10 +178,10 @@ class _AdminShellState extends State<AdminShell> {
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(
+              Icon(
                 Icons.unfold_more,
                 size: 16,
-                color: AppTheme.textSecondary,
+                color: dark ? const Color(0xFFAAC0DD) : AppTheme.textSecondary,
               ),
             ],
           ],
@@ -203,7 +206,7 @@ class _AdminShellState extends State<AdminShell> {
         child: Tooltip(
           message: collapsed ? label : '',
           child: Material(
-            color: selected ? const Color(0xFFEAF0FF) : Colors.transparent,
+            color: selected ? const Color(0xFF254779) : Colors.transparent,
             borderRadius: BorderRadius.circular(6),
             child: InkWell(
               borderRadius: BorderRadius.circular(6),
@@ -221,9 +224,7 @@ class _AdminShellState extends State<AdminShell> {
                     Icon(
                       icon,
                       size: 18,
-                      color: selected
-                          ? AppTheme.primaryDark
-                          : AppTheme.textSecondary,
+                      color: selected ? Colors.white : const Color(0xFFB2C5DF),
                     ),
                     if (!collapsed) ...[
                       const SizedBox(width: 10),
@@ -237,8 +238,8 @@ class _AdminShellState extends State<AdminShell> {
                                 ? FontWeight.w600
                                 : FontWeight.w500,
                             color: selected
-                                ? AppTheme.primaryDark
-                                : AppTheme.textPrimary,
+                                ? Colors.white
+                                : const Color(0xFFD7E2F0),
                           ),
                         ),
                       ),
@@ -256,12 +257,12 @@ class _AdminShellState extends State<AdminShell> {
   Widget _group(String title, bool collapsed) => Padding(
     padding: EdgeInsets.fromLTRB(22, collapsed ? 12 : 24, 16, 8),
     child: collapsed
-        ? const Divider()
+        ? const Divider(color: Color(0xFF294262))
         : Text(
             title,
             style: const TextStyle(
               fontSize: 11,
-              color: AppTheme.textSecondary,
+              color: Color(0xFF91AACC),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -271,7 +272,7 @@ class _AdminShellState extends State<AdminShell> {
     width: collapsed ? 68 : 240,
     decoration: const BoxDecoration(
       color: AppTheme.adminSidebar,
-      border: Border(right: BorderSide(color: AppTheme.adminBorder)),
+      border: Border(right: BorderSide(color: Color(0xFF294262))),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -280,22 +281,33 @@ class _AdminShellState extends State<AdminShell> {
           height: 64,
           padding: EdgeInsets.symmetric(horizontal: collapsed ? 6 : 16),
           decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: AppTheme.adminBorder)),
+            border: Border(bottom: BorderSide(color: Color(0xFF294262))),
           ),
           child: Row(
             children: [
               if (!collapsed) ...[
-                Image.asset(
-                  'assets/images/achuppori-logo.png',
-                  width: 26,
-                  height: 26,
-                  fit: BoxFit.contain,
+                Container(
+                  width: 30,
+                  height: 30,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Image.asset(
+                    'assets/images/achuppori-logo.png',
+                    fit: BoxFit.contain,
+                  ),
                 ),
                 const SizedBox(width: 9),
                 const Expanded(
                   child: Text(
                     'Achuppori',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ],
@@ -314,6 +326,7 @@ class _AdminShellState extends State<AdminShell> {
                   }
                 },
                 icon: Icon(
+                  color: const Color(0xFFD7E2F0),
                   drawer
                       ? Icons.close
                       : collapsed
@@ -378,8 +391,8 @@ class _AdminShellState extends State<AdminShell> {
           drawer,
         ),
         const SizedBox(height: 8),
-        const Divider(height: 1),
-        _account(compact: collapsed),
+        const Divider(height: 1, color: Color(0xFF294262)),
+        _account(compact: collapsed, dark: true),
       ],
     ),
   );

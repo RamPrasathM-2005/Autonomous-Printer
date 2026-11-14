@@ -9,10 +9,10 @@ class AppTheme {
   static const userFont = 'Manrope';
   static const headingFont = 'DM Serif Display';
   static const userCanvas = Color(0xFFF3F7FE);
-  static const adminCanvas = Color(0xFFF5F7FB);
-  static const adminSidebar = Color(0xFFFAFBFE);
+  static const adminCanvas = Color(0xFFFFFFFF);
+  static const adminSidebar = Color(0xFF132443);
   static const adminBorder = Color(0xFFDEE4EE);
-  static const adminTableHeader = Color(0xFFF1F4F9);
+  static const adminTableHeader = Color(0xFFEEF3FA);
 
   static const userHeading = TextStyle(
     fontFamily: headingFont,
@@ -323,7 +323,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
-          side: const BorderSide(color: adminBorder),
+          side: BorderSide.none,
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(

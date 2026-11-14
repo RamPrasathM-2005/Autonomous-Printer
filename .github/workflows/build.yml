@@ -2,6 +2,13 @@ name: Build and test
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      upload_web_artifacts:
+        description: Upload built web files (requires available artifact storage)
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -44,6 +51,9 @@ jobs:
         working-directory: frontend
       - run: python run-server.py build --build
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.upload_web_artifacts
         with:
           name: web-${{ matrix.os }}
           path: frontend/build/web
+          if-no-files-found: error
+          retention-days: 1

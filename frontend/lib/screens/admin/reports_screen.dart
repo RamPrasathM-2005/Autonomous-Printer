@@ -467,11 +467,11 @@ class _ReportsScreenState extends State<ReportsScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildHeaderFilterToolbar(),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 12),
                   _buildKPICardsGrid(),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
                   _buildVisualAnalyticsSection(),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
                   _buildTabbedTablesSection(),
                   const SizedBox(height: 40),
                 ],
@@ -513,7 +513,7 @@ class _ReportsScreenState extends State<ReportsScreen>
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: const BorderSide(color: AppTheme.adminBorder),
+        side: BorderSide.none,
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -1081,10 +1081,10 @@ class _ReportsScreenState extends State<ReportsScreen>
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: const BorderSide(color: AppTheme.adminBorder),
+        side: BorderSide.none,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1202,10 +1202,10 @@ class _ReportsScreenState extends State<ReportsScreen>
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: const BorderSide(color: AppTheme.adminBorder),
+        side: BorderSide.none,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1289,10 +1289,10 @@ class _ReportsScreenState extends State<ReportsScreen>
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: const BorderSide(color: AppTheme.adminBorder),
+        side: BorderSide.none,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1398,10 +1398,10 @@ class _ReportsScreenState extends State<ReportsScreen>
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: const BorderSide(color: AppTheme.adminBorder),
+        side: BorderSide.none,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

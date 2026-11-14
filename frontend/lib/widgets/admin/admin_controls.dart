@@ -308,41 +308,90 @@ class AdminTabs extends StatelessWidget {
   );
 }
 
-/// Secondary settings can collapse without disposing their controllers or state.
-class AdminSection extends StatelessWidget {
+/// Settings use a label column and a form column, with preserved collapsed state.
+class AdminSection extends StatefulWidget {
   final String title;
   final List<Widget> children;
   const AdminSection({super.key, required this.title, required this.children});
-
   @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(8),
-      side: const BorderSide(color: AppTheme.adminBorder),
+  State<AdminSection> createState() => _AdminSectionState();
+}
+
+class _AdminSectionState extends State<AdminSection> {
+  bool _expanded = true;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(vertical: 20),
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: AppTheme.adminBorder)),
     ),
-    clipBehavior: Clip.antiAlias,
-    child: ExpansionTile(
-      key: PageStorageKey('admin-section-$title'),
-      initiallyExpanded: true,
-      maintainState: true,
-      dense: true,
-      tilePadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-      childrenPadding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
-      shape: const Border(),
-      collapsedShape: const Border(),
-      iconColor: AppTheme.textSecondary,
-      collapsedIconColor: AppTheme.textSecondary,
-      title: Text(
-        title,
-        style: const TextStyle(
-          fontFamily: 'Manrope',
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-          color: AppTheme.textPrimary,
-        ),
-      ),
-      children: children,
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final heading = Semantics(
+          expanded: _expanded,
+          child: TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: AppTheme.textPrimary,
+              padding: EdgeInsets.zero,
+              alignment: Alignment.centerLeft,
+            ),
+            onPressed: () => setState(() => _expanded = !_expanded),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    widget.title,
+                    style: const TextStyle(
+                      fontFamily: 'Manrope',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Icon(
+                  _expanded
+                      ? Icons.keyboard_arrow_up
+                      : Icons.keyboard_arrow_down,
+                  size: 18,
+                ),
+              ],
+            ),
+          ),
+        );
+        final content = ExcludeFocus(
+          excluding: !_expanded,
+          child: Offstage(
+            offstage: !_expanded,
+            child: TickerMode(
+              enabled: _expanded,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: widget.children,
+              ),
+            ),
+          ),
+        );
+        if (constraints.maxWidth < 720) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              heading,
+              if (_expanded) const SizedBox(height: 12),
+              content,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 180, child: heading),
+            const SizedBox(width: 28),
+            Expanded(child: content),
+          ],
+        );
+      },
     ),
   );
 }

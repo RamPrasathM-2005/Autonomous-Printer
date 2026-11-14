@@ -711,7 +711,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                 ),
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
 
             // Filter Bar
             Card(
@@ -723,6 +723,7 @@ class _PrintersScreenState extends State<PrintersScreen>
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: AdminToolbar(
+                  activeFilterCount: _statusFilter == 'ALL' ? 0 : 1,
                   fields: [
                     AdminFilter(
                       width: 280,

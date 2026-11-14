@@ -7,6 +7,19 @@ import 'package:flutter_test/flutter_test.dart';
 
 Future<void> capture(WidgetTester tester, GlobalKey key, String name) async {
   if (Platform.environment['UI_REVIEW_FLUTTER_ROOT'] == null) return;
+  // Asset decoding uses real asynchronous work in widget tests. Wait for local
+  // images before capturing, then paint the decoded frame (including the logo).
+  final assets = tester
+      .widgetList<Image>(find.byType(Image))
+      .map((widget) => widget.image)
+      .whereType<AssetImage>()
+      .toList();
+  await tester.runAsync(() async {
+    for (final asset in assets) {
+      await precacheImage(asset, key.currentContext!);
+    }
+  });
+  await tester.pump(const Duration(milliseconds: 16));
   await tester.runAsync(() async {
     final image =
         await (key.currentContext!.findRenderObject() as RenderRepaintBoundary)

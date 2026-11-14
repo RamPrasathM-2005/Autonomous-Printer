@@ -178,10 +178,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(8),
-            side: const BorderSide(color: AppTheme.adminBorder),
+            side: BorderSide.none,
           ),
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -298,10 +298,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(8),
-            side: const BorderSide(color: AppTheme.adminBorder),
+            side: BorderSide.none,
           ),
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -440,10 +440,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: const BorderSide(color: AppTheme.adminBorder),
+        side: BorderSide.none,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -689,10 +689,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: const BorderSide(color: AppTheme.adminBorder),
+        side: BorderSide.none,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1118,7 +1118,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: AppTheme.textSecondary),
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 16),
                       FilledButton.icon(
                         onPressed: _loadMetrics,
                         icon: const Icon(Icons.refresh_rounded),
@@ -1136,17 +1136,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 children: [
                   // Metrics Cards
                   _buildMetricsGrid(_metrics!),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
 
                   // Color breakdown & System Health
                   _buildColorAndHealthRow(_metrics!),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
 
                   // Department Breakdown Summary
                   _buildDepartmentSummaryTable(
                     _metrics!['department_summary'] ?? [],
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
 
                   // Recent Printing Activity
                   _buildRecentActivityTable(_metrics!['recent_activity'] ?? []),
