@@ -1,3 +1,4 @@
+import '../widgets/receipt_printer.dart';
 import '../widgets/app_scaffold.dart';
 import '../widgets/help_action.dart';
 import '../widgets/user_action.dart';
@@ -36,6 +37,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
   final _api = ApiService();
   PaymentInitiateResponse? _payment;
   bool _busy = false;
+  String _busyLabel = 'Preparing checkout';
   bool _testPaymentMode = false;
   String? _message;
   @override
@@ -48,6 +50,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
   Future<void> _loadCapabilities() async {
     setState(() {
       _busy = true;
+      _busyLabel = 'Preparing checkout';
       _message = null;
     });
     try {
@@ -112,6 +115,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
     if (_busy) return;
     setState(() {
       _busy = true;
+      _busyLabel = 'Processing payment';
       _message = null;
     });
     try {
@@ -178,6 +182,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
   Future<void> _check() async {
     setState(() {
       _busy = true;
+      _busyLabel = 'Checking payment';
       _message = null;
     });
     try {
@@ -221,7 +226,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
     if (confirmed != true || !mounted) return;
 
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _busyLabel = 'Cancelling order';
+    });
     try {
       await _api.cancelOrder(widget.order.id);
       OrderRecoveryService().clearActiveOrder();
@@ -298,47 +306,67 @@ class _PaymentScreenState extends State<PaymentScreen> {
           child: Divider(height: 1, color: AppTheme.border),
         ),
       ),
-      body: UiProcessingOverlay(
-        isProcessing: _busy,
-        title: 'Processing payment',
-        message: 'Confirming payment',
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 900),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final isWide = constraints.maxWidth >= 700;
+      body: _busy
+          ? SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
+              child: ReceiptPrinter(
+                amount: amount,
+                status: _busyLabel,
+                processing: true,
+              ),
+            )
+          : UiProcessingOverlay(
+              isProcessing: false,
+              title: 'Processing payment',
+              message: 'Confirming payment',
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 16,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 900),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isWide = constraints.maxWidth >= 700;
 
-                  final detailsCard = _buildDetailsCard(order, settings, items);
-                  final summaryCard = _buildSummaryCard(order, amount, items);
+                        final detailsCard = _buildDetailsCard(
+                          order,
+                          settings,
+                          items,
+                        );
+                        final summaryCard = _buildSummaryCard(
+                          order,
+                          amount,
+                          items,
+                        );
 
-                  if (isWide) {
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(flex: 3, child: detailsCard),
-                        const SizedBox(width: 16),
-                        Expanded(flex: 2, child: summaryCard),
-                      ],
-                    );
-                  }
+                        if (isWide) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(flex: 3, child: detailsCard),
+                              const SizedBox(width: 16),
+                              Expanded(flex: 2, child: summaryCard),
+                            ],
+                          );
+                        }
 
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      detailsCard,
-                      const SizedBox(height: 14),
-                      summaryCard,
-                    ],
-                  );
-                },
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            detailsCard,
+                            const SizedBox(height: 14),
+                            summaryCard,
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-      ),
     );
   }
 

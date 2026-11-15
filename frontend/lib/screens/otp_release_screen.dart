@@ -16,6 +16,7 @@ import '../services/api_service.dart';
 import '../services/order_recovery_service.dart';
 import '../widgets/invoice_preview_dialog.dart';
 import '../widgets/ui_state.dart';
+import '../widgets/receipt_printer.dart';
 import 'upload_screen.dart';
 
 class OtpReleaseScreen extends StatefulWidget {
@@ -118,6 +119,8 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
         );
       } catch (_) {}
 
+      if (!mounted) return;
+
       final existingPrinter =
           order.printSettings.toJson()['cups_printer_name'] ??
           order.printSettings.toJson()['selected_printer'] ??
@@ -183,10 +186,15 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
       final updated = await _getOrder();
       if (!mounted) return;
       final status = updated.status.toUpperCase();
-      if (widget.loadOrder == null && (_lastPrinterRefresh == null || DateTime.now().difference(_lastPrinterRefresh!).inSeconds >= 10)) {
+      if (widget.loadOrder == null &&
+          (_lastPrinterRefresh == null ||
+              DateTime.now().difference(_lastPrinterRefresh!).inSeconds >=
+                  10)) {
         _lastPrinterRefresh = DateTime.now();
         try {
-          final printers = await _apiService.fetchPrinters(serverId: updated.printServerId);
+          final printers = await _apiService.fetchPrinters(
+            serverId: updated.printServerId,
+          );
           if (!mounted) return;
           setState(() => _availablePrinters = printers);
         } catch (_) {}
@@ -214,17 +222,28 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
           });
           _pollingTimer?.cancel();
         }
-      } else if (['FAILED', 'REFUNDED', 'CANCELLED', 'EXPIRED'].contains(status)) {
+      } else if ([
+        'FAILED',
+        'REFUNDED',
+        'CANCELLED',
+        'EXPIRED',
+      ].contains(status)) {
         setState(() {
           _printStatus = status;
           _printProgress = 0;
-          _errorMessage = updated.errorMessage ?? 'Order ${status.toLowerCase()}. Check your payment status or contact the attendant.';
+          _errorMessage =
+              updated.errorMessage ??
+              'Order ${status.toLowerCase()}. Check your payment status or contact the attendant.';
           _otpData = null;
         });
         _pollingTimer?.cancel();
       }
     } catch (_) {
-      if (mounted) setState(() => _errorMessage = 'Connection lost. Print status unconfirmed.');
+      if (mounted) {
+        setState(
+          () => _errorMessage = 'Connection lost. Print status unconfirmed.',
+        );
+      }
     } finally {
       _pollingInFlight = false;
     }
@@ -232,7 +251,9 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
 
   String get _friendlyPrinterName {
     for (final printer in _availablePrinters) {
-      if (printer.cupsQueueName == _selectedPrinterName) return printer.displayName;
+      if (printer.cupsQueueName == _selectedPrinterName) {
+        return printer.displayName;
+      }
     }
     return _selectedPrinterName ?? 'Station printer';
   }
@@ -296,6 +317,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
         );
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _isSubmittingPrinter = false;
         _errorMessage = userError(e);
@@ -334,7 +356,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
       configs: widget.configs,
       documents: widget.documents,
       paymentId: widget.paymentId,
-      otp: otpCode.isNotEmpty ? otpCode : null,
+      otp: _canShowReleaseCode && otpCode.isNotEmpty ? otpCode : null,
     );
   }
 
@@ -347,7 +369,9 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
     buffer.writeln('Station ID: ${order.printServerId}');
     buffer.writeln('Status: PAID (Verified)');
     buffer.writeln('Assigned Printer: $_fullPrinterWithHardwareTag');
-    buffer.writeln('Release OTP: ${_getResolvedOtpCode()}');
+    if (_canShowReleaseCode) {
+      buffer.writeln('Release OTP: ${_getResolvedOtpCode()}');
+    }
     buffer.writeln('Total Pages: ${order.totalPages}');
     buffer.writeln('Total Amount Paid: ${order.formattedAmount}');
     if (widget.paymentId != null) {
@@ -513,13 +537,6 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                           const SizedBox(height: 14),
                         ],
 
-                        // 3. OTP section (after lock - only when awaiting release, never when printing or completed)
-                        if ((_otpRevealed || _isPrinterLocked) &&
-                            _printStatus == 'WAITING') ...[
-                          _buildOtpSection(),
-                          const SizedBox(height: 14),
-                        ],
-
                         // Cancel & Refund (only while waiting for release)
                         if (_printStatus == 'WAITING') ...[
                           Center(
@@ -582,90 +599,131 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
   }
 
   // 1. Payment Summary
-  Widget _buildPaymentSummary() {
-    final order = _order;
-    if (order == null) return const SizedBox.shrink();
+  bool get _canShowReleaseCode =>
+      _isPrinterLocked &&
+      _otpRevealed &&
+      _otpData != null &&
+      [
+        'WAITING_FOR_OTP',
+        'PAID',
+        'JOB_QUEUED',
+      ].contains(_order?.status.toUpperCase());
 
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceWhite,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.successBorder),
-        boxShadow: AppTheme.cardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  Widget _buildPaymentSummary() {
+    final order = _order!;
+    final status = order.status.toUpperCase();
+    final confirmed = [
+      'PAID',
+      'WAITING_FOR_OTP',
+      'JOB_QUEUED',
+      'RELEASED',
+      'PRINTING',
+      'COMPLETED',
+      'SUCCESS',
+    ].contains(status);
+    return ReceiptPrinter(
+      key: ValueKey('${order.id}:$_canShowReleaseCode'),
+      amount: '${order.currency} ${order.amount.toStringAsFixed(2)}',
+      status: confirmed
+          ? 'Payment confirmed'
+          : 'Order ${status.toLowerCase().replaceAll('_', ' ')}',
+      receipt: confirmed
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Text(
-                  'Payment Confirmed',
+                  'ACHUPPORI',
+                  textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.primary,
+                    letterSpacing: 2,
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.successSurface,
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(color: AppTheme.successBorder),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.check_rounded,
-                        size: 11,
-                        color: AppTheme.success,
-                      ),
-                      SizedBox(width: 4),
-                      Text(
-                        'PAID',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.success,
-                        ),
-                      ),
-                    ],
+                const SizedBox(height: 6),
+                const Text(
+                  'PRINT RECEIPT',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 10,
+                    letterSpacing: 2,
+                    color: AppTheme.textSecondary,
                   ),
                 ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, color: AppTheme.border),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                _receiptLine('Order', '#${order.id}'),
+                const Divider(height: 32),
+                for (final item in order.printSettings.items) ...[
+                  Text(
+                    item.filename,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    '${item.pages} pages / ${item.copies} ${item.copies == 1 ? 'copy' : 'copies'} / ${item.colour ? 'Color' : 'B&W'}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                _receiptLine('Printed pages', '${order.totalPages}'),
                 _receiptLine(
-                  'Amount',
+                  'Total paid',
                   '${order.currency} ${order.amount.toStringAsFixed(2)}',
-                  valueStyle: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.success,
+                ),
+                const Divider(height: 28),
+                const Text(
+                  'ORDER REFERENCE',
+                  style: TextStyle(
+                    fontSize: 10,
+                    letterSpacing: 1,
+                    color: AppTheme.textSecondary,
                   ),
                 ),
-                _receiptLine('Pages', '${order.totalPages}'),
-                if (widget.paymentId != null && widget.paymentId!.isNotEmpty)
-                  _receiptLine('Transaction', widget.paymentId!),
+                const SizedBox(height: 6),
+                SelectableText(
+                  order.id,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
+                if (widget.paymentId?.isNotEmpty == true) ...[
+                  const SizedBox(height: 12),
+                  const Text(
+                    'TRANSACTION',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  SelectableText(
+                    widget.paymentId!,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+                if (_canShowReleaseCode) ...[
+                  const Divider(height: 28),
+                  _buildOtpSection(),
+                ] else ...[
+                  const SizedBox(height: 20),
+                  Text(
+                    _printStatus == 'WAITING'
+                        ? 'Select a printer to get your release OTP.'
+                        : 'Release code no longer available.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                ],
               ],
-            ),
-          ),
-        ],
-      ),
+            )
+          : null,
     );
   }
 
@@ -757,7 +815,10 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
               children: [
                 if (_availablePrinters.isEmpty)
                   Container(
-                    padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 24,
+                      horizontal: 16,
+                    ),
                     alignment: Alignment.center,
                     child: Column(
                       children: [
@@ -790,19 +851,22 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                 else
                   LayoutBuilder(
                     builder: (ctx, constraints) {
-                      final isWide = constraints.maxWidth > 400 && _availablePrinters.length > 1;
+                      final isWide =
+                          constraints.maxWidth > 400 &&
+                          _availablePrinters.length > 1;
                       return Wrap(
                         spacing: 12,
                         runSpacing: 12,
-                        children: _availablePrinters.asMap().entries.map((entry) {
+                        children: _availablePrinters.asMap().entries.map((
+                          entry,
+                        ) {
                           final idx = entry.key;
                           final p = entry.value;
                           return SizedBox(
-                            width: isWide ? (constraints.maxWidth - 12) / 2 : double.infinity,
-                            child: _dynamicPrinterCard(
-                              printer: p,
-                              index: idx,
-                            ),
+                            width: isWide
+                                ? (constraints.maxWidth - 12) / 2
+                                : double.infinity,
+                            child: _dynamicPrinterCard(printer: p, index: idx),
                           );
                         }).toList(),
                       );
@@ -862,15 +926,14 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
     );
   }
 
-  Widget _dynamicPrinterCard({
-    required Printer printer,
-    required int index,
-  }) {
+  Widget _dynamicPrinterCard({required Printer printer, required int index}) {
     final name = printer.cupsQueueName;
     final isSelected = _selectedPrinterName == name;
     final isLocked = _isPrinterLocked;
     final accentColor = index % 2 == 0 ? AppTheme.primary : AppTheme.success;
-    final tag = name.contains('_') ? name.split('_').last : (name.length > 8 ? name.substring(name.length - 6) : name);
+    final tag = name.contains('_')
+        ? name.split('_').last
+        : (name.length > 8 ? name.substring(name.length - 6) : name);
     final isReady = printer.isAvailable;
 
     return GestureDetector(
@@ -961,13 +1024,22 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 2),
-            Text(isReady ? (printer.state == 'BUSY' ? 'Busy' : 'Available') : printer.state.replaceAll('_', ' ').toLowerCase(),
-              style: TextStyle(fontSize: 11, color: isReady ? AppTheme.success : AppTheme.danger)),
+            Text(
+              isReady
+                  ? (printer.state == 'BUSY' ? 'Busy' : 'Available')
+                  : printer.state.replaceAll('_', ' ').toLowerCase(),
+              style: TextStyle(
+                fontSize: 11,
+                color: isReady ? AppTheme.success : AppTheme.danger,
+              ),
+            ),
             const SizedBox(height: 2),
             Text(
               printer.model != null && printer.model!.isNotEmpty
                   ? printer.model!
-                  : (printer.location != null && printer.location!.isNotEmpty ? printer.location! : 'Unit ${index + 1}'),
+                  : (printer.location != null && printer.location!.isNotEmpty
+                        ? printer.location!
+                        : 'Unit ${index + 1}'),
               style: TextStyle(
                 fontSize: 11,
                 color: isSelected ? AppTheme.textSecondary : AppTheme.textMuted,
@@ -981,31 +1053,61 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                 if (printer.supportsColor)
                   Container(
                     margin: const EdgeInsets.only(right: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1.5,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.purple.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(3),
                     ),
-                    child: const Text('Color', style: TextStyle(fontSize: 9, color: Colors.purple, fontWeight: FontWeight.w600)),
+                    child: const Text(
+                      'Color',
+                      style: TextStyle(
+                        fontSize: 9,
+                        color: Colors.purple,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   )
                 else
                   Container(
                     margin: const EdgeInsets.only(right: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1.5,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.grey.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(3),
                     ),
-                    child: const Text('B&W', style: TextStyle(fontSize: 9, color: Colors.black87, fontWeight: FontWeight.w600)),
+                    child: const Text(
+                      'B&W',
+                      style: TextStyle(
+                        fontSize: 9,
+                        color: Colors.black87,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 if (printer.supportsDuplex)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1.5,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.blue.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(3),
                     ),
-                    child: const Text('Duplex', style: TextStyle(fontSize: 9, color: Colors.blue, fontWeight: FontWeight.w600)),
+                    child: const Text(
+                      'Duplex',
+                      style: TextStyle(
+                        fontSize: 9,
+                        color: Colors.blue,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -1017,209 +1119,67 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
 
   // 3. OTP Section
   Widget _buildOtpSection() {
-    if (!_otpRevealed && !_isPrinterLocked) return const SizedBox.shrink();
-
-    final otpStr = _getResolvedOtpCode();
-
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceWhite,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.successBorder),
-        boxShadow: AppTheme.cardShadow,
-      ),
-      child: Column(
-        children: [
-          // Header with printer lock status
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Release OTP',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textPrimary,
-                  ),
-                ),
-                const Text(
-                  'No expiry',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: AppTheme.success,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
+    if (!_canShowReleaseCode) return const SizedBox.shrink();
+    final code = _getResolvedOtpCode();
+    final validCode = RegExp(r'^\d{6}$').hasMatch(code);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Release OTP',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+        ),
+        const SizedBox(height: 10),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SelectableText(
+            validCode ? code : '------',
+            style: const TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 34,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 8,
+              color: AppTheme.primary,
             ),
           ),
-          const Divider(height: 1, color: AppTheme.border),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                // Printer lock indicator
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppTheme.border),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.lock_rounded,
-                        size: 13,
-                        color: AppTheme.success,
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          _fullPrinterWithHardwareTag,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: AppTheme.textPrimary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // OTP digit boxes
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(6, (i) {
-                    final char = i < otpStr.length ? otpStr[i] : '-';
-                    return Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      width: 44,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: AppTheme.surfaceSubtle,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppTheme.border, width: 1.5),
-                      ),
-                      child: Center(
-                        child: Text(
-                          char,
-                          style: const TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.textPrimary,
-                            fontFamily: 'monospace',
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-                const SizedBox(height: 20),
-
-                // Copy & share row
-                Row(
-                  children: [
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: _copyToClipboard,
-                        child: Container(
-                          height: 42,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            border: Border.all(color: AppTheme.border),
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.copy_rounded,
-                                size: 14,
-                                color: AppTheme.textSecondary,
-                              ),
-                              SizedBox(width: 6),
-                              Text(
-                                'Copy OTP',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppTheme.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: _showInvoicePreview,
-                        child: Container(
-                          height: 42,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: AppTheme.primary,
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.receipt_long_rounded,
-                                size: 14,
-                                color: Colors.white,
-                              ),
-                              SizedBox(width: 6),
-                              Text(
-                                'Invoice',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: _shareReceipt,
-                      child: Container(
-                        height: 42,
-                        width: 42,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          border: Border.all(color: AppTheme.border),
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        child: const Icon(
-                          Icons.share_rounded,
-                          size: 16,
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _fullPrinterWithHardwareTag,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'No expiry',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            TextButton.icon(
+              onPressed: validCode ? _copyToClipboard : null,
+              icon: const Icon(Icons.copy_outlined, size: 16),
+              label: const Text('Copy OTP'),
             ),
-          ),
-        ],
-      ),
+            TextButton.icon(
+              onPressed: _showInvoicePreview,
+              icon: const Icon(Icons.receipt_long_outlined, size: 16),
+              label: const Text('Invoice'),
+            ),
+            IconButton(
+              onPressed: _shareReceipt,
+              tooltip: 'Copy receipt',
+              icon: const Icon(Icons.ios_share_outlined, size: 18),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -1229,7 +1189,12 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
 
     final isCompleted = _printStatus == 'COMPLETED';
     final needsAttention = !isCompleted && _errorMessage != null;
-    final isStopped = ['FAILED', 'REFUNDED', 'CANCELLED', 'EXPIRED'].contains(_printStatus);
+    final isStopped = [
+      'FAILED',
+      'REFUNDED',
+      'CANCELLED',
+      'EXPIRED',
+    ].contains(_printStatus);
 
     return Container(
       decoration: BoxDecoration(
@@ -1269,7 +1234,13 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isCompleted ? 'Print Complete' : (isStopped ? 'Order ${_printStatus.toLowerCase()}' : needsAttention ? 'Printing paused' : 'Printing...'),
+                      isCompleted
+                          ? 'Print Complete'
+                          : (isStopped
+                                ? 'Order ${_printStatus.toLowerCase()}'
+                                : needsAttention
+                                ? 'Printing paused'
+                                : 'Printing...'),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
@@ -1281,7 +1252,9 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                     Text(
                       isCompleted
                           ? 'Collect your pages from $_friendlyPrinterName.'
-                          : (isStopped || needsAttention ? (_errorMessage ?? 'Contact the attendant.') : 'Job running on $_friendlyPrinterName.'),
+                          : (isStopped || needsAttention
+                                ? (_errorMessage ?? 'Contact the attendant.')
+                                : 'Job running on $_friendlyPrinterName.'),
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppTheme.textMuted,
