@@ -190,7 +190,7 @@ void main() {
   );
 
   testWidgets(
-    'Scanner reveal runs once, respects reduced motion, and processing hides order details',
+    'Upward printer feed runs once, respects reduced motion, and processing hides order details',
     (tester) async {
       Widget shell({
         bool reduced = false,
@@ -216,11 +216,17 @@ void main() {
       await tester.pumpWidget(shell());
       await tester.pump(const Duration(milliseconds: 850));
       final reveal = find.byKey(const ValueKey('document-reveal'));
+      final paper = find.byKey(const ValueKey('upward-paper-feed'));
+      expect(
+        tester.widget<FractionalTranslation>(paper).translation.dy,
+        allOf(greaterThan(0), lessThan(1)),
+      );
       expect(
         tester.widget<Opacity>(reveal).opacity,
         allOf(greaterThan(0), lessThan(1)),
       );
       await tester.pumpAndSettle();
+      expect(tester.widget<FractionalTranslation>(paper).translation.dy, 0);
       expect(tester.widget<Opacity>(reveal).opacity, 1);
       await tester.pumpWidget(shell(status: 'Ready for release'));
       expect(tester.widget<Opacity>(reveal).opacity, 1);
