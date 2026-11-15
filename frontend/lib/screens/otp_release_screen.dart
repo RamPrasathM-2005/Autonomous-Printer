@@ -643,7 +643,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'PRINT RECEIPT',
+                  'PRINT CONFIRMATION',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 10,

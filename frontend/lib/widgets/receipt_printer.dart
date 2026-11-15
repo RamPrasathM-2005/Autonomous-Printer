@@ -60,212 +60,243 @@ class _ReceiptPrinterState extends State<ReceiptPrinter>
     super.dispose();
   }
 
-  double _paperPosition(double value) {
-    if (value >= 1) return 1;
-    final step = value * 10;
-    final fraction = ((step - step.floor()) / .72).clamp(0.0, 1.0);
-    return (step.floor() + Curves.easeInOut.transform(fraction)) / 10;
-  }
-
   @override
   Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFF263C61), Color(0xFF132443)],
-                ),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: const Color(0xFF405475)),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x25132443),
-                    blurRadius: 24,
-                    offset: Offset(0, 12),
-                  ),
-                ],
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF152A48),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFF354E70)),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x20132443),
+                blurRadius: 24,
+                offset: Offset(0, 12),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(
-                        Icons.print_outlined,
-                        color: Color(0xFFB9D0FF),
-                        size: 22,
-                      ),
-                      SizedBox(width: 10),
-                      Text(
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.document_scanner_outlined,
+                      size: 20,
+                      color: Color(0xFFA9CCFF),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
                         'Achuppori',
                         style: TextStyle(
                           color: Colors.white,
-                          fontSize: 17,
                           fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      widget.amount,
+                      style: const TextStyle(
+                        color: Color(0xFFD2E2FA),
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE6EDF5),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFF6D85A6)),
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final inset = constraints.maxWidth >= 400 ? 22.0 : 0.0;
+                    return Padding(
+                      padding: EdgeInsets.symmetric(horizontal: inset),
+                      child: Stack(
+                        children: [
+                          Container(
+                            key: const ValueKey('a4-document'),
+                            width: double.infinity,
+                            constraints: BoxConstraints(
+                              minHeight:
+                                  (constraints.maxWidth - inset * 2) *
+                                  297 /
+                                  210,
+                            ),
+                            padding: EdgeInsets.all(
+                              constraints.maxWidth >= 400 ? 28 : 16,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              border: Border.all(
+                                color: const Color(0xFFCCD6E3),
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x17132443),
+                                  blurRadius: 8,
+                                  offset: Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: widget.receipt != null
+                                ? AnimatedBuilder(
+                                    animation: _feed,
+                                    child: widget.receipt,
+                                    builder: (context, child) => Opacity(
+                                      key: const ValueKey('document-reveal'),
+                                      opacity: reduced
+                                          ? 1
+                                          : .25 +
+                                                .75 *
+                                                    Curves.easeOut.transform(
+                                                      _feed.value,
+                                                    ),
+                                      child: ExcludeFocus(
+                                        excluding: _feed.value < 1,
+                                        child: ExcludeSemantics(
+                                          excluding: _feed.value < 1,
+                                          child: IgnorePointer(
+                                            ignoring: _feed.value < 1,
+                                            child: child,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : const _DocumentPlaceholder(),
+                          ),
+                          if (widget.receipt != null && !reduced)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: AnimatedBuilder(
+                                  animation: _feed,
+                                  builder: (context, _) => _feed.value >= 1
+                                      ? const SizedBox.shrink()
+                                      : CustomPaint(
+                                          painter: _ScanLight(_feed.value),
+                                        ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 16, 8, 4),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Row(
+                    children: [
+                      if (widget.processing && !reduced)
+                        const SizedBox.square(
+                          dimension: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Color(0xFF9CC4FF),
+                          ),
+                        )
+                      else
+                        const Icon(
+                          Icons.circle,
+                          size: 7,
+                          color: Color(0xFF8DBAFF),
+                        ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          widget.status,
+                          style: const TextStyle(
+                            color: Color(0xFFD8E5FA),
+                            fontSize: 12,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 18),
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0B182F),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFF344969)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'PRINT ORDER',
-                          style: TextStyle(
-                            color: Color(0xFFA8BBDD),
-                            fontSize: 11,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          widget.amount,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 28,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        Semantics(
-                          liveRegion: true,
-                          child: Row(
-                            children: [
-                              if (widget.processing &&
-                                  !MediaQuery.disableAnimationsOf(context))
-                                const SizedBox.square(
-                                  dimension: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Color(0xFF90B8FF),
-                                  ),
-                                )
-                              else
-                                Icon(
-                                  widget.processing
-                                      ? Icons.more_horiz
-                                      : Icons.receipt_long_outlined,
-                                  size: 18,
-                                  color: const Color(0xFF90B8FF),
-                                ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  widget.status,
-                                  style: const TextStyle(
-                                    color: Color(0xFFD8E5FC),
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    height: 8,
-                    margin: const EdgeInsets.symmetric(horizontal: 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF060E1D),
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (widget.receipt != null)
-              Transform.translate(
-                offset: const Offset(0, -12),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: AnimatedBuilder(
-                    animation: _feed,
-                    child: ClipPath(
-                      clipper: const _PaperEdge(),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.fromLTRB(22, 28, 22, 30),
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              Color(0xFFF5F6F8),
-                              Colors.white,
-                              Color(0xFFFAFAFB),
-                            ],
-                          ),
-                        ),
-                        child: widget.receipt,
-                      ),
-                    ),
-                    builder: (context, child) => ClipRect(
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        heightFactor: _paperPosition(_feed.value),
-                        child: FractionalTranslation(
-                          translation: Offset(
-                            0,
-                            _paperPosition(_feed.value) - 1,
-                          ),
-                          child: ExcludeFocus(
-                            excluding: _feed.value < 1,
-                            child: ExcludeSemantics(
-                              excluding: _feed.value < 1,
-                              child: IgnorePointer(
-                                ignoring: _feed.value < 1,
-                                child: child,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
                 ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _PaperEdge extends CustomClipper<Path> {
-  const _PaperEdge();
+class _DocumentPlaceholder extends StatelessWidget {
+  const _DocumentPlaceholder();
   @override
-  Path getClip(Size size) {
-    final path = Path()
-      ..lineTo(size.width, 0)
-      ..lineTo(size.width, size.height - 5);
-    const teeth = 32;
-    for (var i = teeth * 2; i >= 0; i--) {
-      path.lineTo(
-        size.width * i / (teeth * 2),
-        size.height - (i.isEven ? 5 : 0),
-      );
-    }
-    return path..close();
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(
+          Icons.description_outlined,
+          color: Color(0xFF9AAEC9),
+          size: 30,
+        ),
+        const SizedBox(height: 32),
+        for (final width in [0.7, 1.0, 1.0, 0.85, 1.0, 0.6])
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: FractionallySizedBox(
+              widthFactor: width,
+              child: Container(height: 7, color: const Color(0xFFEDF1F7)),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _ScanLight extends CustomPainter {
+  final double progress;
+  const _ScanLight(this.progress);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final y = Curves.easeInOut.transform(progress) * size.height;
+    final rect = Rect.fromLTRB(
+      0,
+      (y - 34).clamp(0, size.height),
+      size.width,
+      y,
+    );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x001A56DB), Color(0x301A56DB)],
+        ).createShader(rect),
+    );
+    canvas.drawLine(
+      Offset(0, y),
+      Offset(size.width, y),
+      Paint()
+        ..color = const Color(0xFF699FF1)
+        ..strokeWidth = 2,
+    );
   }
 
   @override
-  bool shouldReclip(_PaperEdge oldClipper) => false;
+  bool shouldRepaint(_ScanLight oldDelegate) =>
+      oldDelegate.progress != progress;
 }

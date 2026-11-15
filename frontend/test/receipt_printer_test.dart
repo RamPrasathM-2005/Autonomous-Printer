@@ -133,7 +133,7 @@ void main() {
       expect(find.text('Copy OTP'), findsNothing);
       if (status != 'WAITING_FOR_OTP') {
         expect(find.text('Payment confirmed'), findsNothing);
-        expect(find.text('PRINT RECEIPT'), findsNothing);
+        expect(find.text('PRINT CONFIRMATION'), findsNothing);
       }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -161,7 +161,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 100));
           expect(find.text('Checking payment'), findsOneWidget);
           expect(find.byType(ReceiptPrinter), findsOneWidget);
-          expect(find.text('PRINT RECEIPT'), findsNothing);
+          expect(find.text('PRINT CONFIRMATION'), findsNothing);
           expect(find.text('123456'), findsNothing);
           response.complete(
             http.Response('{"detail":"Payment status unavailable"}', 503),
@@ -190,7 +190,7 @@ void main() {
   );
 
   testWidgets(
-    'Feed runs once, respects reduced motion, and processing has no paper',
+    'Scanner reveal runs once, respects reduced motion, and processing hides order details',
     (tester) async {
       Widget shell({
         bool reduced = false,
@@ -215,25 +215,20 @@ void main() {
       );
       await tester.pumpWidget(shell());
       await tester.pump(const Duration(milliseconds: 850));
-      final feed = find
-          .ancestor(
-            of: find.byType(FractionalTranslation),
-            matching: find.byType(Align),
-          )
-          .first;
+      final reveal = find.byKey(const ValueKey('document-reveal'));
       expect(
-        tester.widget<Align>(feed).heightFactor,
+        tester.widget<Opacity>(reveal).opacity,
         allOf(greaterThan(0), lessThan(1)),
       );
       await tester.pumpAndSettle();
-      expect(tester.widget<Align>(feed).heightFactor, 1);
+      expect(tester.widget<Opacity>(reveal).opacity, 1);
       await tester.pumpWidget(shell(status: 'Ready for release'));
-      expect(tester.widget<Align>(feed).heightFactor, 1);
+      expect(tester.widget<Opacity>(reveal).opacity, 1);
       await tester.pumpWidget(shell(processing: true, reduced: true));
       expect(find.text('Receipt'), findsNothing);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       await tester.pumpWidget(shell(reduced: true));
-      expect(tester.widget<Align>(feed).heightFactor, 1);
+      expect(tester.widget<Opacity>(reveal).opacity, 1);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
