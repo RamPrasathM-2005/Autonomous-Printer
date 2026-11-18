@@ -1,3 +1,5 @@
+import 'package:frontend/widgets/checkout_motion.dart';
+
 import 'dart:async';
 
 import 'package:http/http.dart' as http;
@@ -160,7 +162,8 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 100));
           expect(find.text('Checking payment'), findsOneWidget);
-          expect(find.byType(ReceiptPrinter), findsOneWidget);
+          expect(find.byType(CheckoutOverlay), findsOneWidget);
+          expect(find.byType(ReceiptPrinter), findsNothing);
           expect(find.text('PRINT CONFIRMATION'), findsNothing);
           expect(find.text('123456'), findsNothing);
           response.complete(

@@ -128,5 +128,58 @@ def test_cancelled_order_cannot_be_reactivated_by_confirmation(client, checkout_
     assert client.post(f'/api/orders/{checkout_order}/cancel').status_code == 200
     response = client.post('/api/payments/verify', json=payload)
     assert response.status_code == 409
-    assert db_session.query(Order).first().status == OrderStatus.CANCELLED
+    assert response.json()['error'] == 'ORDER_CLOSED'
+    assert db_session.query(Order).first().status == OrderStatus.REFUNDED
+    assert db_session.query(Payment).first().status == PaymentStatus.REFUNDED
+    assert db_session.query(PrintJob).count() == 0
     assert db_session.query(OTP).count() == 0
+
+@pytest.mark.parametrize('field,value', [('amount', 1), ('currency', 'USD'), ('payment_id', 'pay_wrong'), ('id', 'invalid')])
+def test_refund_response_must_match_capture(client, checkout_order, gateway, db_session, field, value):
+    from app.db.models.refund import Refund, RefundStatus
+    payload = checkout_payload(client, gateway, checkout_order)
+    assert client.post('/api/payments/verify', json=payload).status_code == 200
+    original = gateway.payment.refund
+    def wrong(*args, **kwargs):
+        response = original(*args, **kwargs)
+        response[field] = value
+        return response
+    gateway.payment.refund = wrong
+    client.post(f'/api/orders/{checkout_order}/cancel')
+    db_session.expire_all()
+    assert db_session.query(Payment).first().status == PaymentStatus.CAPTURED
+    assert db_session.query(Refund).first().status == RefundStatus.FAILED
+    assert db_session.query(Order).first().status != OrderStatus.REFUNDED
+
+
+def test_capture_storage_excludes_payer_details(client, checkout_order, gateway, db_session):
+    payload = checkout_payload(client, gateway, checkout_order)
+    gateway.payments[payload['razorpayPaymentId']].update(email='private@example.test', contact='9999999999', card={'last4': '1111'})
+    assert client.post('/api/payments/verify', json=payload).status_code == 200
+    saved = db_session.query(Payment).first().raw_payload
+    assert saved['id'] == payload['razorpayPaymentId']
+    assert not {'email', 'contact', 'card'} & saved.keys()
+
+
+def test_stored_payment_amount_mismatch_blocks_release(client, checkout_order, gateway, db_session):
+    payload = checkout_payload(client, gateway, checkout_order)
+    db_session.query(Payment).first().amount = 1
+    db_session.commit()
+    assert client.post('/api/payments/verify', json=payload).status_code == 409
+    assert db_session.query(OTP).count() == 0
+
+
+def test_late_capture_webhook_refunds_once_without_printing(client, checkout_order, gateway, db_session):
+    from unittest.mock import Mock
+    payload = checkout_payload(client, gateway, checkout_order)
+    assert client.post(f'/api/orders/{checkout_order}/cancel').status_code == 200
+    gateway.payment.refund = Mock(wraps=gateway.payment.refund)
+    body = json.dumps({'event': 'payment.captured', 'payload': {'payment': {
+        'entity': gateway.payments[payload['razorpayPaymentId']]}}}).encode()
+    for _ in range(2):
+        assert client.post('/api/payments/webhook', content=body,
+            headers={'X-Razorpay-Signature': sign_payload(body)}).status_code == 200
+    assert gateway.payment.refund.call_count == 1
+    assert db_session.query(Order).first().status == OrderStatus.REFUNDED
+    assert db_session.query(OTP).count() == 0
+    assert db_session.query(PrintJob).count() == 0

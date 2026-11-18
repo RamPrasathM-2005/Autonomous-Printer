@@ -50,7 +50,7 @@ class PaymentService:
 
     @classmethod
     def create_payment(cls, db, order_id, user_id=None):
-        order = db.query(Order).filter(Order.id == order_id).with_for_update().first()
+        order = db.query(Order).filter(Order.id == order_id).with_for_update().populate_existing().first()
         if not order or (user_id is not None and order.user_id not in (None, user_id)):
             raise AppException(404, "NOT_FOUND", "Order not found.")
         if order.status != OrderStatus.CREATED:
@@ -62,7 +62,7 @@ class PaymentService:
         printers = db.query(Printer).filter_by(server_id=order.print_server_id).all()
         if not any(available(p, station) for p in printers):
             raise AppException(409, "PRINTER_UNAVAILABLE", "Printer unavailable. Please wait before paying.")
-        payment = db.query(Payment).filter(Payment.order_id == order_id).first()
+        payment = db.query(Payment).filter(Payment.order_id == order_id).with_for_update().populate_existing().first()
         if payment and payment.status == PaymentStatus.REFUNDED:
             raise AppException(400, "PAYMENT_REFUNDED", "This payment has been refunded.")
         # Keep the same real gateway order on retry. Replace legacy invented IDs.
@@ -77,9 +77,9 @@ class PaymentService:
         entity = cls._gateway_call(gateway.order.create, {
             "amount": amount, "currency": order.currency,
             "receipt": f"{order.id[:25]}_{uuid.uuid4().hex[:10]}",
-            "notes": {"orderId": order.id},
+            "notes": {"orderId": order.id, "source_app": "achuppori", "collection_head": "PRINTER"},
         })
-        if (not GATEWAY_ORDER.fullmatch(str(entity.get("id", ""))) or
+        if (not isinstance(entity, dict) or not GATEWAY_ORDER.fullmatch(str(entity.get("id", ""))) or
                 entity.get("amount") != amount or entity.get("currency") != order.currency):
             raise AppException(502, "PAYMENT_MISMATCH", "Payment gateway returned an invalid order.")
         if payment is None:
@@ -94,6 +94,11 @@ class PaymentService:
 
     @staticmethod
     def _fulfill(db, order, payment, entity, signature=None):
+        if not isinstance(entity, dict):
+            raise AppException(502, "PAYMENT_MISMATCH", "Invalid payment gateway response.")
+        if (Decimal(str(payment.amount)) != Decimal(str(order.amount)) or
+                payment.currency != order.currency):
+            raise AppException(409, "PAYMENT_MISMATCH", "Stored payment does not match the order.")
         if (entity.get("order_id") != payment.razorpay_order_id or
                 entity.get("amount") != int(Decimal(str(order.amount)) * 100) or
                 entity.get("currency") != order.currency or
@@ -101,6 +106,10 @@ class PaymentService:
             raise AppException(400, "PAYMENT_MISMATCH", "Payment does not match this order.")
         if entity.get("status") != "captured":
             raise AppException(409, "PAYMENT_NOT_CAPTURED", "Payment is not yet captured. Check payment status shortly.")
+        if (payment.status == PaymentStatus.REFUNDED and
+                payment.razorpay_payment_id == entity["id"] and
+                order.status == OrderStatus.REFUNDED):
+            return {"success": False, "orderId": order.id, "status": order.status.value}
         if entity.get("amount_refunded", 0) or payment.status == PaymentStatus.REFUNDED:
             raise AppException(409, "PAYMENT_REFUNDED", "This payment has been refunded.")
         other = db.query(Payment).filter(Payment.razorpay_payment_id == entity["id"], Payment.id != payment.id).first()
@@ -111,13 +120,24 @@ class PaymentService:
                 raise AppException(409, "PAYMENT_CONFLICT", "This order already has a different payment.")
             if order.status in PAID_STATES:
                 return {"success": True, "orderId": order.id, "status": order.status.value}
-        if order.status not in {OrderStatus.CREATED, OrderStatus.PAID, OrderStatus.JOB_QUEUED}:
+        if order.status not in {OrderStatus.CREATED, OrderStatus.PAID, OrderStatus.JOB_QUEUED,
+                                OrderStatus.CANCELLED, OrderStatus.EXPIRED, OrderStatus.FAILED}:
             raise AppException(409, "INVALID_STATE", "This order cannot be released. Contact the station about your payment.")
         payment.status = PaymentStatus.CAPTURED
         payment.razorpay_payment_id = entity["id"]
         payment.razorpay_signature = signature
-        payment.raw_payload = entity
+        # Retain reconciliation evidence without payer contact or instrument data.
+        payment.raw_payload = {key: entity[key] for key in (
+            "id", "order_id", "amount", "currency", "status", "amount_refunded",
+            "method", "captured", "created_at") if key in entity}
         payment.updated_at = datetime.now(timezone.utc)
+        if order.status in {OrderStatus.CANCELLED, OrderStatus.EXPIRED, OrderStatus.FAILED}:
+            # A capture can arrive after cancellation/expiry. Keep its evidence
+            # and refund it; never resurrect the order or issue a print OTP.
+            db.commit()
+            from app.services.refund_service import refund_service
+            refund_service.process_refund(db, order.id, reason="Payment captured after order closed")
+            return {"success": False, "orderId": order.id, "status": order.status.value}
         order.status = OrderStatus.JOB_QUEUED
         if not db.query(PrintJob).filter(PrintJob.order_id == order.id).first():
             db.add(PrintJob(id=f"job_{uuid.uuid4().hex[:12]}", order_id=order.id,
@@ -136,10 +156,10 @@ class PaymentService:
 
     @classmethod
     def verify_or_confirm_payment(cls, db, order_id, rzp_order_id=None, rzp_payment_id=None, rzp_signature=None):
-        order = db.query(Order).filter(Order.id == order_id).with_for_update().first()
+        order = db.query(Order).filter(Order.id == order_id).with_for_update().populate_existing().first()
         if not order:
             raise AppException(404, "NOT_FOUND", "Order not found.")
-        payment = db.query(Payment).filter(Payment.order_id == order_id).first()
+        payment = db.query(Payment).filter(Payment.order_id == order_id).with_for_update().populate_existing().first()
         if not payment:
             raise AppException(400, "PAYMENT_NOT_CREATED", "Start checkout before verifying payment.")
         if rzp_order_id != payment.razorpay_order_id:
@@ -151,26 +171,30 @@ class PaymentService:
             raise AppException(400, "INVALID_SIGNATURE", "Payment signature could not be verified.")
         gateway = cls._gateway_client()
         entity = cls._gateway_call(gateway.payment.fetch, rzp_payment_id)
-        if entity.get("id") != rzp_payment_id:
+        if not isinstance(entity, dict) or entity.get("id") != rzp_payment_id:
             raise AppException(400, "PAYMENT_MISMATCH", "Payment gateway returned a different payment.")
-        return cls._fulfill(db, order, payment, entity, rzp_signature)
+        result = cls._fulfill(db, order, payment, entity, rzp_signature)
+        if not result["success"]:
+            raise AppException(409, "ORDER_CLOSED", "This order is closed. Check its refund status.")
+        return result
 
     @classmethod
     def reconcile_payment(cls, db, order_id):
-        order = db.query(Order).filter(Order.id == order_id).with_for_update().first()
+        order = db.query(Order).filter(Order.id == order_id).with_for_update().populate_existing().first()
         if not order:
             raise AppException(404, "NOT_FOUND", "Order not found.")
         if order.status in PAID_STATES:
             return {"status": "SUCCESS", "orderStatus": order.status.value, "paid": True}
-        payment = db.query(Payment).filter(Payment.order_id == order_id).first()
-        if order.status not in {OrderStatus.CREATED, OrderStatus.PAID, OrderStatus.JOB_QUEUED} or not payment or not GATEWAY_ORDER.fullmatch(payment.razorpay_order_id):
+        payment = db.query(Payment).filter(Payment.order_id == order_id).with_for_update().populate_existing().first()
+        if order.status not in {OrderStatus.CREATED, OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.CANCELLED, OrderStatus.EXPIRED, OrderStatus.FAILED} or not payment or not GATEWAY_ORDER.fullmatch(payment.razorpay_order_id):
             return {"status": "PENDING", "orderStatus": order.status.value, "paid": False}
         gateway = cls._gateway_client()
         result = cls._gateway_call(gateway.order.payments, payment.razorpay_order_id)
         for entity in result.get("items", []):
             if entity.get("status") == "captured":
                 cls._fulfill(db, order, payment, entity)
-                return {"status": "SUCCESS", "orderStatus": order.status.value, "paid": True}
+                return {"status": "SUCCESS" if order.status in PAID_STATES else order.status.value,
+                        "orderStatus": order.status.value, "paid": order.status in PAID_STATES}
         return {"status": "PENDING", "orderStatus": order.status.value, "paid": False}
 
     @classmethod
@@ -194,9 +218,10 @@ class PaymentService:
         if not entity:
             result = cls.reconcile_payment(db, payment.order_id)
             return {"status": "success" if result["paid"] else "pending"}
-        order = db.query(Order).filter(Order.id == payment.order_id).with_for_update().first()
+        order = db.query(Order).filter(Order.id == payment.order_id).with_for_update().populate_existing().first()
         if not order:
             raise AppException(404, "NOT_FOUND", "Associated order not found.")
+        db.refresh(payment, with_for_update=True)
         cls._fulfill(db, order, payment, entity, signature)
         return {"status": "success", "orderId": order.id}
 

@@ -1,4 +1,5 @@
 import uuid
+import re
 from datetime import datetime, timezone
 from decimal import Decimal
 from sqlalchemy.orm import Session
@@ -20,12 +21,20 @@ class RefundService:
         if not pending:
             return
         gateway = payment_service._gateway_client()
-        for refund in pending:
+        for candidate in pending:
+            # Use the same lock order as refund creation and refresh after waiting.
+            order = db.query(Order).filter(Order.id == candidate.order_id).with_for_update().populate_existing().first()
+            refund = db.query(Refund).filter(Refund.id == candidate.id).with_for_update().populate_existing().first()
+            if not order or not refund or refund.status != RefundStatus.PROCESSING:
+                db.rollback()
+                continue
             entity = payment_service._gateway_call(gateway.refund.fetch, refund.razorpay_refund_id)
             payment = db.get(Payment, refund.payment_id)
-            if (entity.get("id") != refund.razorpay_refund_id or
+            if (not isinstance(entity, dict) or not payment or
+                    entity.get("id") != refund.razorpay_refund_id or
                     entity.get("payment_id") != payment.razorpay_payment_id or
-                    entity.get("amount") != int(Decimal(str(refund.amount)) * 100)):
+                    entity.get("amount") != int(Decimal(str(refund.amount)) * 100) or
+                    entity.get("currency") != payment.currency):
                 raise AppException(409, "REFUND_REVIEW_REQUIRED", "Gateway refund does not match the recorded payment.")
             if entity.get("status") == "processed":
                 refund.status = RefundStatus.COMPLETED
@@ -113,7 +122,11 @@ class RefundService:
                 "notes": {"reason": reason, "orderId": order.id},
             })
             rzp_refund_id = response.get("id")
-            if not rzp_refund_id or response.get("status") not in ("processed", "pending"):
+            if (not re.fullmatch(r"rfnd_[A-Za-z0-9]+", str(rzp_refund_id or "")) or
+                    response.get("payment_id") != payment.razorpay_payment_id or
+                    response.get("amount") != int(Decimal(str(refund.amount)) * 100) or
+                    response.get("currency") != payment.currency or
+                    response.get("status") not in ("processed", "pending")):
                 raise ValueError("Gateway refund response is incomplete")
             refund.razorpay_refund_id = rzp_refund_id
             if response["status"] == "pending":

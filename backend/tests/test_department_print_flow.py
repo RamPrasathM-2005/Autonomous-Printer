@@ -140,14 +140,16 @@ def test_pending_gateway_refund_completes_through_worker(client, test_print_serv
     from app.db.models.payment import Payment, PaymentStatus
     from app.services.refund_service import refund_service
     order_id, _ = checkout(client, test_print_server, gateway)
-    gateway.payment.refund = Mock(return_value={"id": "rfnd_PendingFlow", "status": "pending"})
+    payment = db_session.query(Payment).filter(Payment.order_id == order_id).one()
+    gateway.payment.refund = Mock(return_value={"id": "rfnd_PendingFlow", "status": "pending",
+        "payment_id": payment.razorpay_payment_id, "amount": 400, "currency": "INR"})
     result = client.post(f"/api/orders/{order_id}/cancel")
     assert result.status_code == 200
     assert result.json()["refundStatus"] == "PROCESSING"
     payment = db_session.query(Payment).filter(Payment.order_id == order_id).one()
     assert payment.status == PaymentStatus.CAPTURED
     gateway.refund = SimpleNamespace(fetch=Mock(return_value={"id": "rfnd_PendingFlow", "status": "processed",
-        "payment_id": payment.razorpay_payment_id, "amount": 400}))
+        "payment_id": payment.razorpay_payment_id, "amount": 400, "currency": "INR"}))
     refund_service.reconcile_pending(db_session)
     assert db_session.get(Order, order_id).status == OrderStatus.REFUNDED
     assert payment.status == PaymentStatus.REFUNDED

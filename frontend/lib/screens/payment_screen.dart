@@ -1,4 +1,4 @@
-import '../widgets/receipt_printer.dart';
+import '../widgets/checkout_motion.dart';
 import '../widgets/app_scaffold.dart';
 import '../widgets/help_action.dart';
 import '../widgets/user_action.dart';
@@ -115,7 +115,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
     if (_busy) return;
     setState(() {
       _busy = true;
-      _busyLabel = 'Processing payment';
+      _busyLabel = 'Preparing checkout';
       _message = null;
     });
     try {
@@ -123,6 +123,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
           _payment ?? await _api.createPaymentOrder(widget.order.id);
       _payment = payment;
       if (!mounted) return;
+      setState(() => _busyLabel = 'Complete payment in Razorpay');
       final result = await RazorpayWebService.openCheckout(
         keyId: payment.keyId,
         orderId: payment.razorpayOrderId,
@@ -146,6 +147,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
         }
         return;
       }
+      if (mounted) setState(() => _busyLabel = 'Verifying payment');
       await _api.verifyPayment(
         orderId: widget.order.id,
         razorpayOrderId: result.razorpayOrderId,
@@ -180,6 +182,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
   }
 
   Future<void> _check() async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _busyLabel = 'Checking payment';
@@ -295,78 +298,57 @@ class _PaymentScreenState extends State<PaymentScreen> {
     final amount = '${order.currency} ${order.amount.toStringAsFixed(2)}';
     final items = settings.items;
 
-    return AppScaffold(
-      appBar: AppBar(
-        actions: const [HelpAction(), UserAction()],
-        title: const Text('Payment'),
-        backgroundColor: AppTheme.surfaceWhite,
-        elevation: 0,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: AppTheme.border),
+    return CheckoutOverlay(
+      busy: _busy,
+      label: _busyLabel,
+      child: AppScaffold(
+        appBar: AppBar(
+          actions: const [HelpAction(), UserAction()],
+          title: const Text('Payment'),
+          backgroundColor: AppTheme.surfaceWhite,
+          elevation: 0,
+          bottom: const PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(height: 1, color: AppTheme.border),
+          ),
         ),
-      ),
-      body: _busy
-          ? SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
-              child: ReceiptPrinter(
-                amount: amount,
-                status: _busyLabel,
-                processing: true,
-              ),
-            )
-          : UiProcessingOverlay(
-              isProcessing: false,
-              title: 'Processing payment',
-              message: 'Confirming payment',
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 16,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 900),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final isWide = constraints.maxWidth >= 700;
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isWide = constraints.maxWidth >= 700;
 
-                        final detailsCard = _buildDetailsCard(
-                          order,
-                          settings,
-                          items,
-                        );
-                        final summaryCard = _buildSummaryCard(
-                          order,
-                          amount,
-                          items,
-                        );
+                  final detailsCard = _buildDetailsCard(order, settings, items);
+                  final summaryCard = _buildSummaryCard(order, amount, items);
 
-                        if (isWide) {
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(flex: 3, child: detailsCard),
-                              const SizedBox(width: 16),
-                              Expanded(flex: 2, child: summaryCard),
-                            ],
-                          );
-                        }
+                  if (isWide) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 3, child: detailsCard),
+                        const SizedBox(width: 16),
+                        Expanded(flex: 2, child: summaryCard),
+                      ],
+                    );
+                  }
 
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            detailsCard,
-                            const SizedBox(height: 14),
-                            summaryCard,
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      detailsCard,
+                      const SizedBox(height: 14),
+                      summaryCard,
+                    ],
+                  );
+                },
               ),
             ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -656,37 +638,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     ),
                   ),
 
-                // Pay button
-                GestureDetector(
-                  onTap: _busy ? null : _pay,
-                  child: Container(
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: _busy ? AppTheme.surfaceSubtle : AppTheme.primary,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.lock_outline_rounded,
-                          size: 16,
-                          color: _busy ? AppTheme.textMuted : Colors.white,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Pay with Razorpay',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: _busy ? AppTheme.textMuted : Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                SlideToPay(enabled: !_busy, onConfirm: _pay),
 
                 const SizedBox(height: 6),
 

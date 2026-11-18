@@ -1,3 +1,4 @@
+import '../widgets/checkout_motion.dart';
 import '../widgets/app_scaffold.dart';
 import '../widgets/real_document_preview.dart';
 import 'document_editor_screen.dart';
@@ -48,6 +49,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   PrintOrder? _currentOrder;
   PaymentInitiateResponse? _payment;
   bool _busy = false;
+  String _busyLabel = 'Preparing checkout';
   bool _testPaymentMode = false;
   String? _message;
 
@@ -148,6 +150,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
     if (_busy) return;
     setState(() {
       _busy = true;
+      _busyLabel = 'Preparing checkout';
       _message = null;
     });
 
@@ -158,6 +161,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
 
       if (!mounted) return;
 
+      setState(() => _busyLabel = 'Complete payment in Razorpay');
       final result = await RazorpayWebService.openCheckout(
         keyId: payment.keyId,
         orderId: payment.razorpayOrderId,
@@ -183,6 +187,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
         return;
       }
 
+      if (mounted) setState(() => _busyLabel = 'Verifying payment');
       await _api.verifyPayment(
         orderId: order.id,
         razorpayOrderId: result.razorpayOrderId,
@@ -238,7 +243,8 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   }
 
   Future<void> _checkPaymentStatus() async {
-    if (_currentOrder == null) return;
+    if (_currentOrder == null || _busy) return;
+    _busyLabel = 'Checking payment';
     setState(() {
       _busy = true;
       _message = null;
@@ -333,7 +339,10 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
 
     if (confirmed != true || !mounted) return;
 
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _busyLabel = 'Cancelling order';
+    });
     try {
       if (_currentOrder != null) {
         await _api.cancelOrder(_currentOrder!.id);
@@ -391,26 +400,25 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       );
     }
 
-    return AppScaffold(
-      appBar: AppBar(
-        actions: const [HelpAction(), UserAction()],
-        title: const Text(
-          'Order Summary',
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 18),
+    return CheckoutOverlay(
+      busy: _busy,
+      label: _busyLabel,
+      child: AppScaffold(
+        appBar: AppBar(
+          actions: const [HelpAction(), UserAction()],
+          title: const Text(
+            'Order Summary',
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 18),
+          ),
+          backgroundColor: AppTheme.surfaceWhite,
+          elevation: 0,
+          bottom: const PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(height: 1, color: AppTheme.border),
+          ),
         ),
-        backgroundColor: AppTheme.surfaceWhite,
-        elevation: 0,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: AppTheme.border),
-        ),
-      ),
-      body: UiProcessingOverlay(
-        isProcessing: _busy,
-        title: 'Processing Order',
-        message: 'Preparing your print job...',
-        child: SingleChildScrollView(
+        body: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           child: Center(
             child: ConstrainedBox(
@@ -794,34 +802,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                     ),
                   )
                 else ...[
-                  FilledButton(
-                    onPressed: _busy ? null : _proceedToPayment,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
-                      backgroundColor: AppTheme.primary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Flexible(
-                          child: Text(
-                            'Pay & Continue',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        const Icon(Icons.arrow_forward_rounded, size: 20),
-                      ],
-                    ),
-                  ),
+                  SlideToPay(enabled: !_busy, onConfirm: _proceedToPayment),
 
                   if (_currentOrder != null) ...[
                     const SizedBox(height: 8),

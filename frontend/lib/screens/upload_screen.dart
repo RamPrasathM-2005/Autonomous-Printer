@@ -2,7 +2,6 @@ import '../widgets/app_scaffold.dart';
 import '../widgets/help_action.dart';
 import '../widgets/user_action.dart';
 import '../widgets/user_orders_dock.dart';
-import '../widgets/print_illustration.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -75,7 +74,7 @@ String? _validateFileBytes(String filename, List<int> bytes) {
         bytes[1] != 0x50 ||
         bytes[2] != 0x44 ||
         bytes[3] != 0x46) {
-      return '"$filename" does not appear to be a valid PDF — content mismatch.';
+      return '"$filename" does not appear to be a valid PDF â€” content mismatch.';
     }
   } else if (ext == 'jpg' || ext == 'jpeg') {
     if (bytes[0] != 0xFF || bytes[1] != 0xD8 || bytes[2] != 0xFF) {
@@ -324,7 +323,11 @@ class _UploadScreenState extends State<UploadScreen>
               const SizedBox(height: 8),
               const Text(
                 'The Achuppori mobile app is available on your device. Would you like to open the app or continue on the website?',
-                style: TextStyle(fontSize: 14, color: Color(0xFF475569), height: 1.4),
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Color(0xFF475569),
+                  height: 1.4,
+                ),
               ),
               const SizedBox(height: 20),
               Row(
@@ -572,7 +575,7 @@ class _UploadScreenState extends State<UploadScreen>
                 ),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 560),
+                    constraints: const BoxConstraints(maxWidth: 680),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -580,16 +583,6 @@ class _UploadScreenState extends State<UploadScreen>
                         if (_uploadError != null) ...[
                           _buildErrorBanner(),
                           const SizedBox(height: 16),
-                        ],
-
-                        if (_selectedFiles.isEmpty) ...[
-                          const Center(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: PrintIllustration(),
-                            ),
-                          ),
-                          const SizedBox(height: 18),
                         ],
 
                         // Upload zone
@@ -850,82 +843,74 @@ class _UploadScreenState extends State<UploadScreen>
   }
 
   Widget _buildDropzone() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isNarrow = constraints.maxWidth < 400;
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: EdgeInsets.all(isNarrow ? 20 : 28),
-          decoration: BoxDecoration(
-            color: _isDragging
-                ? AppTheme.primarySurface
-                : AppTheme.surfaceWhite,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: _isDragging ? AppTheme.primary : AppTheme.border,
-              width: _isDragging ? 2.0 : 1.0,
+    return Semantics(
+      label: 'Upload PDF, JPG, or PNG files',
+      button: true,
+      child: Material(
+        color: _isDragging
+            ? AppTheme.primarySurface
+            : Colors.white.withValues(alpha: .92),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: _isUploading ? null : _pickFiles,
+          borderRadius: BorderRadius.circular(14),
+          child: CustomPaint(
+            foregroundPainter: _UploadDashedBorder(
+              color: _isDragging ? AppTheme.primary : AppTheme.primaryBorder,
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 30,
+                ),
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primarySurface,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.file_upload_outlined,
+                        size: 24,
+                        color: AppTheme.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      _isDragging ? 'Drop files here' : 'Upload File',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      kIsWeb
+                          ? 'Drop files here or click to browse'
+                          : 'Tap to browse files',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'PDF, JPG, PNG',
+                      style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                _isDragging ? 'Drop Files Here' : 'Ready to Print?',
-                style: AppTheme.userHeading.copyWith(
-                  fontSize: isNarrow ? 26 : 30,
-                  color: _isDragging ? AppTheme.primary : AppTheme.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 20),
-              OutlinedButton.icon(
-                onPressed: _isUploading ? null : _pickFiles,
-                icon: Icon(
-                  _isDragging
-                      ? Icons.file_download_rounded
-                      : Icons.file_upload_outlined,
-                  size: 22,
-                ),
-                label: Text(_isDragging ? 'Drop to Upload' : 'Upload File'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: Size.fromHeight(isNarrow ? 54 : 64),
-                  backgroundColor: _isDragging
-                      ? Colors.white
-                      : AppTheme.primarySurface,
-                  foregroundColor: AppTheme.primary,
-                  side: BorderSide(
-                    color: _isDragging
-                        ? AppTheme.primary
-                        : AppTheme.primaryBorder,
-                    width: _isDragging ? 1.5 : 1.0,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  textStyle: const TextStyle(
-                    fontFamily: AppTheme.userFont,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                _isDragging
-                    ? 'Release mouse to add files'
-                    : 'Supported formats: PDF, JPG, PNG',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: _isDragging
-                      ? AppTheme.primary
-                      : AppTheme.textSecondary,
-                  fontWeight: _isDragging ? FontWeight.w600 : FontWeight.normal,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -987,46 +972,52 @@ class _UploadScreenState extends State<UploadScreen>
   }
 
   Widget _buildFileRow(SelectedDocItem file, int index) {
+    final status = file.error != null
+        ? 'Upload failed'
+        : file.isCompleted
+        ? 'Uploaded'
+        : _isUploading
+        ? 'Uploading'
+        : 'Ready';
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppTheme.surfaceWhite,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: file.isCompleted ? AppTheme.successBorder : AppTheme.border,
+          color: file.error != null ? AppTheme.dangerBorder : AppTheme.border,
         ),
       ),
       child: Column(
         children: [
           Row(
             children: [
-              // File type indicator
               Container(
-                width: 36,
-                height: 36,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: file.isPdf
-                      ? AppTheme.primarySurface
-                      : AppTheme.surfaceSubtle,
+                  color: AppTheme.surfaceSubtle,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: file.isPdf
-                        ? AppTheme.primaryBorder
-                        : AppTheme.border,
-                  ),
+                  border: Border.all(color: AppTheme.border),
                 ),
-                child: Center(
-                  child: Text(
-                    file.fileExtension,
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      color: file.isPdf
-                          ? AppTheme.primary
-                          : AppTheme.textSecondary,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: file.isImage
+                      ? Image.memory(
+                          Uint8List.fromList(file.bytes),
+                          fit: BoxFit.cover,
+                          cacheWidth: 96,
+                          errorBuilder: (_, error, stack) => const Icon(
+                            Icons.image_outlined,
+                            size: 22,
+                            color: AppTheme.primary,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.description_outlined,
+                          size: 22,
+                          color: AppTheme.primary,
+                        ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -1036,42 +1027,52 @@ class _UploadScreenState extends State<UploadScreen>
                   children: [
                     Text(
                       file.name,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: AppTheme.textPrimary,
-                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _formatFileSize(file.size),
                       style: const TextStyle(
-                        fontSize: 11,
-                        color: AppTheme.textMuted,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${_formatFileSize(file.size)} / $status',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: file.error != null
+                            ? AppTheme.danger
+                            : AppTheme.textSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              if (file.isCompleted) ...[
-                const Icon(
-                  Icons.check_circle_rounded,
-                  size: 16,
-                  color: AppTheme.success,
+              if (file.isCompleted)
+                const Padding(
+                  padding: EdgeInsets.only(left: 6),
+                  child: Icon(
+                    Icons.check_circle_outline,
+                    size: 16,
+                    color: AppTheme.primary,
+                  ),
                 ),
-                const SizedBox(width: 8),
-              ],
               IconButton(
                 tooltip: 'Remove ${file.name}',
                 onPressed: _isUploading ? null : () => _removeFile(index),
-                icon: const Icon(Icons.close_rounded, size: 18),
+                icon: const Icon(Icons.close, size: 17),
                 color: AppTheme.textSecondary,
               ),
             ],
           ),
+          if (_isUploading && !file.isCompleted) ...[
+            const SizedBox(height: 10),
+            const LinearProgressIndicator(
+              minHeight: 3,
+              color: AppTheme.primary,
+              backgroundColor: AppTheme.primarySurface,
+            ),
+          ],
         ],
       ),
     );
@@ -1090,10 +1091,10 @@ class _UploadScreenState extends State<UploadScreen>
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
+              constraints: const BoxConstraints(maxWidth: 680),
               child: Row(
                 children: [
-                  // Status label — always shrinks, never wraps
+                  // Status label â€” always shrinks, never wraps
                   Expanded(
                     child: Text(
                       hasFiles
@@ -1110,7 +1111,7 @@ class _UploadScreenState extends State<UploadScreen>
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  // Cancel button — only when there are files
+                  // Cancel button â€” only when there are files
                   if (hasFiles && !_isUploading) ...[
                     const SizedBox(width: 8),
                     OutlinedButton(
@@ -1149,4 +1150,32 @@ class _UploadScreenState extends State<UploadScreen>
       ),
     );
   }
+}
+
+class _UploadDashedBorder extends CustomPainter {
+  final Color color;
+  const _UploadDashedBorder({required this.color});
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(.75),
+          const Radius.circular(14),
+        ),
+      );
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.2
+      ..style = PaintingStyle.stroke;
+    for (final metric in path.computeMetrics()) {
+      for (double offset = 0; offset < metric.length; offset += 9) {
+        canvas.drawPath(metric.extractPath(offset, offset + 5), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_UploadDashedBorder oldDelegate) =>
+      oldDelegate.color != color;
 }

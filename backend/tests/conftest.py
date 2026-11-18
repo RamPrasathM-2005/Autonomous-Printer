@@ -62,7 +62,7 @@ def gateway(monkeypatch):
             "items": [p for p in payments.values() if p["order_id"] == order_id]
         }),
         payment=SimpleNamespace(fetch=lambda payment_id, **kw: payments[payment_id],
-                                refund=lambda *args, **kw: {"id": f"rfnd_{uuid.uuid4().hex}", "status": "processed"}),
+                                refund=lambda payment_id, data, **kw: {"id": f"rfnd_{uuid.uuid4().hex}", "status": "processed", "payment_id": payment_id, "amount": data["amount"], "currency": "INR"}),
         capture=capture, orders=orders, payments=payments,
     )
     monkeypatch.setattr(settings, "RAZORPAY_KEY_ID", "rzp_test_unit")

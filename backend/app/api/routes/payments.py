@@ -23,13 +23,11 @@ def create_payment(
     Public payment initiation - no login required.
     Initializes a Razorpay order for the requested print order.
     """
-    print(f"\n[BACKEND_PAYMENT] >>> Creating payment for order: {req.orderId}")
     res = payment_service.create_payment(
         db=db,
         order_id=req.orderId,
         user_id=None
     )
-    print(f"[BACKEND_PAYMENT] <<< Payment Order Ready: keyId={res.keyId}, razorpayOrderId={res.razorpayOrderId}, amountPaise={res.amountPaise}")
     return res
 
 @router.post("/verify", dependencies=[Depends(customer_access)])
@@ -41,7 +39,6 @@ def verify_payment(
     Verifies / confirms payment and transitions order to WAITING_FOR_OTP,
     automatically generating the 6-digit release OTP.
     """
-    print(f"\n[BACKEND_PAYMENT] >>> Verifying payment: orderId={req.orderId}, rzpPaymentId={req.razorpayPaymentId}, rzpOrderId={req.razorpayOrderId}")
     res = payment_service.verify_or_confirm_payment(
         db=db,
         order_id=req.orderId,
@@ -49,7 +46,6 @@ def verify_payment(
         rzp_payment_id=req.razorpayPaymentId,
         rzp_signature=req.razorpaySignature
     )
-    print(f"[BACKEND_PAYMENT] <<< Payment verification complete for {req.orderId}: status={res.get('status')}")
     return res
 
 @router.post("/reconcile", dependencies=[Depends(customer_access)])
