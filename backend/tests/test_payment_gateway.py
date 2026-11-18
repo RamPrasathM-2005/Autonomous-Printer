@@ -183,3 +183,84 @@ def test_late_capture_webhook_refunds_once_without_printing(client, checkout_ord
     assert db_session.query(Order).first().status == OrderStatus.REFUNDED
     assert db_session.query(OTP).count() == 0
     assert db_session.query(PrintJob).count() == 0
+
+
+def test_worker_recovers_closed_tab_once(client, checkout_order, gateway, db_session):
+    from app.services.payment_service import payment_service
+    checkout_payload(client, gateway, checkout_order)
+    payment_service.reconcile_pending(db_session)
+    payment_service.reconcile_pending(db_session)
+    assert db_session.get(Order, checkout_order).status == OrderStatus.WAITING_FOR_OTP
+    assert db_session.query(PrintJob).count() == 1
+    assert db_session.query(OTP).count() == 1
+
+
+def test_retry_after_capture_does_not_reopen_checkout(client, checkout_order, gateway, db_session):
+    checkout_payload(client, gateway, checkout_order)
+    response = client.post('/api/payments/create', json={'orderId': checkout_order})
+    assert response.status_code == 409
+    assert response.json()['error'] == 'PAYMENT_ALREADY_CONFIRMED'
+    assert len(gateway.orders) == 1
+    assert db_session.query(PrintJob).count() == 1
+
+
+def test_authorized_payment_blocks_retry(client, checkout_order, gateway, db_session):
+    payload = checkout_payload(client, gateway, checkout_order)
+    gateway.payments[payload['razorpayPaymentId']]['status'] = 'authorized'
+    response = client.post('/api/payments/create', json={'orderId': checkout_order})
+    assert response.status_code == 409
+    assert response.json()['error'] == 'PAYMENT_PROCESSING'
+    assert len(gateway.orders) == 1
+    assert db_session.query(PrintJob).count() == 0
+
+
+def test_gateway_outage_blocks_retry(client, checkout_order, gateway):
+    client.post('/api/payments/create', json={'orderId': checkout_order})
+    def unavailable(*args, **kwargs):
+        raise TimeoutError()
+    gateway.order.payments = unavailable
+    assert client.post('/api/payments/create', json={'orderId': checkout_order}).status_code == 502
+    assert len(gateway.orders) == 1
+
+
+def test_concurrent_checkout_reuses_one_gateway_order(checkout_order, gateway, db_session, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import sessionmaker
+    from app.config.database import Base
+    from app.services.payment_service import payment_service
+    engine = create_engine('sqlite:///' + str(tmp_path / 'race.db'), connect_args={'timeout': 15})
+    Base.metadata.create_all(engine)
+    with engine.begin() as target:
+        for table in Base.metadata.sorted_tables:
+            rows = [dict(row) for row in db_session.execute(select(table)).mappings()]
+            if rows:
+                target.execute(table.insert(), rows)
+    sessions = sessionmaker(bind=engine)
+    barrier = Barrier(2)
+    def checkout():
+        with sessions() as db:
+            barrier.wait()
+            result = payment_service.create_payment(db, checkout_order)
+            db.commit()
+            return result.razorpayOrderId
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: checkout(), range(2)))
+        assert results[0] == results[1]
+        assert len(gateway.orders) == 1
+        gateway.capture(results[0])
+        def recover():
+            with sessions() as db:
+                barrier.wait()
+                result = payment_service.reconcile_payment(db, checkout_order)
+                db.commit()
+                return result['paid']
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert all(pool.map(lambda _: recover(), range(2)))
+        with sessions() as db:
+            assert db.query(PrintJob).filter_by(order_id=checkout_order).count() == 1
+            assert db.query(OTP).filter_by(order_id=checkout_order).count() == 1
+    finally:
+        engine.dispose()

@@ -172,7 +172,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Check payment status'), findsOneWidget);
           expect(find.byType(ReceiptPrinter), findsNothing);
-          expect(mutations, ['/api/payments/reconcile']);
+          expect(mutations, ['/api/payments/reconcile', '/api/payments/reconcile']);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox());
         },

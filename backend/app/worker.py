@@ -17,6 +17,12 @@ def run_once():
     """Execute a single pass of reconciliation and maintenance."""
     with SessionLocal() as db:
         try:
+            from app.services.payment_service import payment_service
+            payment_service.reconcile_pending(db)
+        except Exception:
+            db.rollback()
+            log.exception("Payment reconciliation pass failed")
+        try:
             from app.services.notification_service import deliver_notifications
             deliver_notifications(db)
         except Exception:

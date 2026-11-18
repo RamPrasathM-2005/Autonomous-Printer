@@ -24,6 +24,15 @@ PAID_STATES = {OrderStatus.WAITING_FOR_OTP, OrderStatus.RELEASED,
 
 class PaymentService:
     @staticmethod
+    def _locked_order(db, order_id):
+        # SQLite ignores SELECT FOR UPDATE. Acquire its write lock before reading
+        # payment state; MySQL uses its existing per-order row lock.
+        if db.get_bind().dialect.name == 'sqlite':
+            db.query(Order).filter(Order.id == order_id).update(
+                {Order.id: Order.id}, synchronize_session=False)
+        return db.query(Order).filter(Order.id == order_id).with_for_update().populate_existing().first()
+
+    @staticmethod
     def _gateway_client():
         if (not settings.RAZORPAY_KEY_SECRET or
                 settings.RAZORPAY_KEY_ID in {"", "rzp_test_key_id", "test_key"}):
@@ -50,11 +59,18 @@ class PaymentService:
 
     @classmethod
     def create_payment(cls, db, order_id, user_id=None):
-        order = db.query(Order).filter(Order.id == order_id).with_for_update().populate_existing().first()
+        order = cls._locked_order(db, order_id)
         if not order or (user_id is not None and order.user_id not in (None, user_id)):
             raise AppException(404, "NOT_FOUND", "Order not found.")
         if order.status != OrderStatus.CREATED:
             raise AppException(400, "INVALID_STATE", "This order cannot start another payment. Check its status.")
+        existing = db.query(Payment).filter(Payment.order_id == order_id).first()
+        if existing and GATEWAY_ORDER.fullmatch(existing.razorpay_order_id):
+            recovered = cls.reconcile_payment(db, order_id)
+            if recovered['paid']:
+                raise AppException(409, "PAYMENT_ALREADY_CONFIRMED", "Payment confirmed. Refresh your order.")
+            if recovered['status'] == 'AUTHORIZED':
+                raise AppException(409, "PAYMENT_PROCESSING", "Payment is processing. Check status shortly; do not pay again.")
         from app.db.models.printer import Printer
         from app.db.models.print_server import PrintServer
         from app.services.printer_availability import available
@@ -156,7 +172,7 @@ class PaymentService:
 
     @classmethod
     def verify_or_confirm_payment(cls, db, order_id, rzp_order_id=None, rzp_payment_id=None, rzp_signature=None):
-        order = db.query(Order).filter(Order.id == order_id).with_for_update().populate_existing().first()
+        order = cls._locked_order(db, order_id)
         if not order:
             raise AppException(404, "NOT_FOUND", "Order not found.")
         payment = db.query(Payment).filter(Payment.order_id == order_id).with_for_update().populate_existing().first()
@@ -180,7 +196,7 @@ class PaymentService:
 
     @classmethod
     def reconcile_payment(cls, db, order_id):
-        order = db.query(Order).filter(Order.id == order_id).with_for_update().populate_existing().first()
+        order = cls._locked_order(db, order_id)
         if not order:
             raise AppException(404, "NOT_FOUND", "Order not found.")
         if order.status in PAID_STATES:
@@ -190,12 +206,35 @@ class PaymentService:
             return {"status": "PENDING", "orderStatus": order.status.value, "paid": False}
         gateway = cls._gateway_client()
         result = cls._gateway_call(gateway.order.payments, payment.razorpay_order_id)
+        if not isinstance(result, dict) or not isinstance(result.get('items'), list):
+            raise AppException(502, "GATEWAY_UNAVAILABLE", "Unable to confirm payment status. Please check again shortly.")
         for entity in result.get("items", []):
             if entity.get("status") == "captured":
                 cls._fulfill(db, order, payment, entity)
                 return {"status": "SUCCESS" if order.status in PAID_STATES else order.status.value,
                         "orderStatus": order.status.value, "paid": order.status in PAID_STATES}
+        if any(entity.get('status') == 'authorized' for entity in result['items']):
+            return {"status": "AUTHORIZED", "orderStatus": order.status.value, "paid": False}
         return {"status": "PENDING", "orderStatus": order.status.value, "paid": False}
+
+    @classmethod
+    def reconcile_pending(cls, db, limit=20):
+        # Oldest checked first prevents an unresolved payment starving newer ones.
+        ids = [row[0] for row in db.query(Payment.order_id).filter(
+            Payment.status == PaymentStatus.PENDING
+        ).order_by(Payment.updated_at, Payment.id).limit(limit).all()]
+        db.commit()
+        for order_id in ids:
+            try:
+                cls.reconcile_payment(db, order_id)
+                db.commit()
+            except Exception as exc:
+                db.rollback()
+                logger.warning("Pending payment reconciliation failed for %s (%s)", order_id, type(exc).__name__)
+            finally:
+                db.query(Payment).filter(Payment.order_id == order_id, Payment.status == PaymentStatus.PENDING).update(
+                    {Payment.updated_at: datetime.now(timezone.utc)})
+                db.commit()
 
     @classmethod
     def handle_webhook(cls, db, raw_body, signature):
@@ -218,7 +257,7 @@ class PaymentService:
         if not entity:
             result = cls.reconcile_payment(db, payment.order_id)
             return {"status": "success" if result["paid"] else "pending"}
-        order = db.query(Order).filter(Order.id == payment.order_id).with_for_update().populate_existing().first()
+        order = cls._locked_order(db, payment.order_id)
         if not order:
             raise AppException(404, "NOT_FOUND", "Associated order not found.")
         db.refresh(payment, with_for_update=True)

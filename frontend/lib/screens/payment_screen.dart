@@ -54,6 +54,12 @@ class _PaymentScreenState extends State<PaymentScreen> {
       _message = null;
     });
     try {
+      await _api.reconcilePayment(widget.order.id);
+      final current = await _api.getOrder(widget.order.id);
+      if (current.status.toUpperCase() != "CREATED") {
+        await _showConfirmedOrder();
+        return;
+      }
       final capabilities = await _api.paymentCapabilities();
       if (mounted) {
         setState(() {
@@ -119,8 +125,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
       _message = null;
     });
     try {
-      final payment =
-          _payment ?? await _api.createPaymentOrder(widget.order.id);
+      await _api.reconcilePayment(widget.order.id);
+      final current = await _api.getOrder(widget.order.id);
+      if (current.status.toUpperCase() != 'CREATED') {
+        await _showConfirmedOrder();
+        return;
+      }
+      final payment = await _api.createPaymentOrder(widget.order.id);
       _payment = payment;
       if (!mounted) return;
       setState(() => _busyLabel = 'Complete payment in Razorpay');
