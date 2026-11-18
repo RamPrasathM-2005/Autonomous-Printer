@@ -95,7 +95,7 @@ def test_role_specific_token_lifetimes(db_session, monkeypatch, role):
     assert decode_token(refreshed)['role'] == role
     from datetime import datetime, timezone
     seconds = decode_token(refresh)['exp'] - datetime.now(timezone.utc).timestamp()
-    expected = (30 if role == 'USER' else 1) * 86400
+    expected = 30 * 86400 if role == 'USER' else settings.JWT_ADMIN_SESSION_HOURS * 3600
     assert expected - 10 < seconds <= expected
 
 

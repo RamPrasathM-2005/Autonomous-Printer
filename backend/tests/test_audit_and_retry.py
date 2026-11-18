@@ -30,8 +30,9 @@ def admin_user(db_session: Session) -> User:
 
 
 @pytest.fixture
-def admin_token(admin_user: User) -> str:
-    return create_access_token({"sub": str(admin_user.id), "role": "ADMIN"})
+def admin_token(admin_user: User, db_session: Session) -> str:
+    from app.services.auth_service import AuthService
+    return AuthService._issue_tokens(db_session, admin_user)[1]
 
 
 def test_audit_logs_recorded_on_admin_actions(client: TestClient, admin_token: str, db_session: Session):

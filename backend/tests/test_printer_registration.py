@@ -26,7 +26,8 @@ def admin_token(client: TestClient, db_session: Session):
         db_session.commit()
 
     from app.config.security import create_access_token
-    token = create_access_token(data={"sub": str(admin.id), "role": admin.role.value})
+    from app.services.auth_service import AuthService
+    token = AuthService._issue_tokens(db_session, admin)[1]
     return token
 
 

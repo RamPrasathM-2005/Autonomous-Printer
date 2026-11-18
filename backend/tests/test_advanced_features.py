@@ -117,7 +117,8 @@ def test_maintenance_cleanup(client, test_user, db_session):
     test_user.role = UserRole.ADMIN
     db_session.commit()
 
-    admin_token = create_access_token({"sub": str(test_user.id), "role": "ADMIN"})
+    from app.services.auth_service import AuthService
+    admin_token = AuthService._issue_tokens(db_session, test_user)[1]
 
     # Insert a document in CLEANUP_PENDING
     doc = Document(

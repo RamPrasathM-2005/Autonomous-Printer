@@ -2,7 +2,7 @@ import os
 import json
 from pathlib import Path
 from typing import List, Union
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -21,8 +21,9 @@ class Settings(BaseSettings):
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 30         # student refresh token: 30 days
 
     # Admin sessions are intentionally shorter to limit blast radius of a stolen token.
-    JWT_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES: int = 360   # 6 hours
-    JWT_ADMIN_REFRESH_TOKEN_EXPIRE_DAYS: int = 1       # 1 day
+    JWT_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=15, ge=1, le=15)
+    JWT_ADMIN_REFRESH_TOKEN_EXPIRE_DAYS: int = 1  # Legacy setting; no longer used for admins.
+    JWT_ADMIN_SESSION_HOURS: int = Field(default=4, ge=1, le=8)
 
     STORAGE_ROOT: str = "./storage"
     MAX_UPLOAD_MB: int = 50

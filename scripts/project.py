@@ -122,9 +122,12 @@ def sync_dependencies(with_agent=True):
 def find_available_port(start_port=3000, max_attempts=10):
     for p in range(start_port, start_port + max_attempts):
         with socket.socket() as sock:
-            if sock.connect_ex(("127.0.0.1", p)) != 0:
-                return p
-    return start_port
+            try:
+                sock.bind(("127.0.0.1", p))
+            except OSError:
+                continue
+            return p
+    raise RuntimeError(f"No bindable port in {start_port}-{start_port + max_attempts - 1}.")
 
 
 def serve(hot=False, force=False, with_agent=True, server=False, port=None):
@@ -145,7 +148,10 @@ def serve(hot=False, force=False, with_agent=True, server=False, port=None):
         frontend_port = find_available_port(3000)
     os.environ["FRONTEND_PORT"] = str(frontend_port)
 
-    ports_to_check = (8000, frontend_port) if not with_agent else (8000, agent_port, frontend_port)
+    backend_port = find_available_port(8000, 1000)
+    if backend_port != 8000:
+        print(f"Port 8000 unavailable; local backend uses {backend_port}.")
+    ports_to_check = (backend_port, frontend_port) if not with_agent else (backend_port, agent_port, frontend_port)
     for p in ports_to_check:
         with socket.socket() as sock:
             if sock.connect_ex(("127.0.0.1", p)) == 0:
@@ -175,8 +181,13 @@ def serve(hot=False, force=False, with_agent=True, server=False, port=None):
     def start(name, cwd, args, health=None, timeout=45):
         output = (RUNTIME / f"{name}.out.log").open("w")
         logs.append(output)
+        child_env = os.environ.copy()
+        if name == "frontend":
+            child_env["BACKEND_PROXY_PORT"] = str(backend_port)
+        if name == "agent":
+            child_env["BACKEND_URL"] = f"http://127.0.0.1:{backend_port}/api"
         process = subprocess.Popen([str(PYTHON), "-u", *args], executable=str(PYTHON), cwd=cwd,
-                                   stdout=output, stderr=subprocess.STDOUT)
+                                   stdout=output, stderr=subprocess.STDOUT, env=child_env)
         children.append(process)
         if not health:
             return
@@ -193,7 +204,7 @@ def serve(hot=False, force=False, with_agent=True, server=False, port=None):
         raise RuntimeError(f"{name} is unhealthy. See .runtime/{name}.out.log.")
 
     try:
-        start("backend", ROOT / "backend", ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000", "--reload", "--no-proxy-headers"], "http://127.0.0.1:8000/health")
+        start("backend", ROOT / "backend", ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(backend_port), "--reload", "--no-proxy-headers"], f"http://127.0.0.1:{backend_port}/health")
         start("reconciliation", ROOT / "backend", ["-m", "app.worker"])
         if with_agent:
             start("agent", ROOT / "print-agent", ["-m", "app.main"], f"http://127.0.0.1:{agent_port}/health")

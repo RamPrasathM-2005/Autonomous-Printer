@@ -193,16 +193,18 @@ class AuthService:
     def _issue_tokens(db: Session, user: User) -> Tuple[User, str, str, int]:
         is_admin = user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN)
 
-        # Admin sessions: 6 h access token + 1 day refresh (shorter, safer).
+        # Admin sessions have an absolute deadline that refresh cannot extend.
         # Student sessions: 60 min access token + 30 day refresh.
         if is_admin:
             access_expire = timedelta(minutes=settings.JWT_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES)
-            refresh_expire_days = settings.JWT_ADMIN_REFRESH_TOKEN_EXPIRE_DAYS
+            refresh_expire_days = settings.JWT_ADMIN_SESSION_HOURS / 24
         else:
             access_expire = timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
             refresh_expire_days = settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS
 
         token_data = {"sub": str(user.id), "role": user.role.value, "jti": uuid.uuid4().hex}
+        if is_admin:
+            token_data["admin_session_exp"] = int((datetime.now(timezone.utc) + timedelta(hours=settings.JWT_ADMIN_SESSION_HOURS)).timestamp())
         access_token = create_access_token(token_data, expires_delta=access_expire)
         refresh_token = create_refresh_token(token_data, expires_delta=timedelta(days=refresh_expire_days))
 
@@ -449,11 +451,16 @@ class AuthService:
 
         is_admin = user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN)
         if is_admin:
-            access_expire = timedelta(minutes=settings.JWT_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES)
+            deadline = payload.get("admin_session_exp")
+            remaining = deadline - datetime.now(timezone.utc).timestamp() if isinstance(deadline, (int, float)) else 0
+            if remaining <= 0:
+                raise AppException(401, "SESSION_EXPIRED", "Administrator session expired. Please sign in.")
+            access_expire = timedelta(seconds=min(remaining, settings.JWT_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES * 60))
         else:
             access_expire = timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
         new_access_token = create_access_token(
-            {"sub": str(user.id), "role": user.role.value},
+            {"sub": str(user.id), "role": user.role.value,
+             **({"admin_session_exp": deadline} if is_admin else {})},
             expires_delta=access_expire
         )
         expires_in = int(access_expire.total_seconds())

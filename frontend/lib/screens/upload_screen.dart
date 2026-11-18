@@ -74,7 +74,7 @@ String? _validateFileBytes(String filename, List<int> bytes) {
         bytes[1] != 0x50 ||
         bytes[2] != 0x44 ||
         bytes[3] != 0x46) {
-      return '"$filename" does not appear to be a valid PDF â€” content mismatch.';
+      return '"$filename" does not appear to be a valid PDF : content mismatch.';
     }
   } else if (ext == 'jpg' || ext == 'jpeg') {
     if (bytes[0] != 0xFF || bytes[1] != 0xD8 || bytes[2] != 0xFF) {
@@ -372,7 +372,7 @@ class _UploadScreenState extends State<UploadScreen>
   }
 
   Future<void> _downloadApk() async {
-    final apkUrl = '${ApiConfig.baseUrl}/api/downloads/apk';
+    final apkUrl = '${ApiConfig.baseUrl}/downloads/achuppori.apk';
     try {
       final uri = Uri.parse(apkUrl);
       final launched = await launchUrl(
@@ -390,7 +390,7 @@ class _UploadScreenState extends State<UploadScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Starting APK download... Check your browser downloads.',
+              'Unable to download the app. Please try again.',
             ),
             behavior: SnackBarBehavior.floating,
             backgroundColor: AppTheme.primary,
@@ -1094,7 +1094,7 @@ class _UploadScreenState extends State<UploadScreen>
               constraints: const BoxConstraints(maxWidth: 680),
               child: Row(
                 children: [
-                  // Status label â€” always shrinks, never wraps
+                  // Status label : always shrinks, never wraps
                   Expanded(
                     child: Text(
                       hasFiles
@@ -1111,7 +1111,7 @@ class _UploadScreenState extends State<UploadScreen>
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  // Cancel button â€” only when there are files
+                  // Cancel button : only when there are files
                   if (hasFiles && !_isUploading) ...[
                     const SizedBox(width: 8),
                     OutlinedButton(

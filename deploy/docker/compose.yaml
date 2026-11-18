@@ -5,6 +5,9 @@ x-runtime: &runtime
   network_mode: host
   env_file:
     - ${ACHUPPORI_ENV_FILE:-/etc/achuppori/backend.env}
+  environment:
+    JWT_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES: "15"
+    JWT_ADMIN_SESSION_HOURS: "4"
   user: "10001:10001"
   restart: unless-stopped
   init: true

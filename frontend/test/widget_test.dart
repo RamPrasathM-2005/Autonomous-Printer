@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/config/theme.dart';
@@ -11,6 +12,28 @@ void main() {
   ) async {
     await tester.pumpWidget(const PrintApp());
     expect(find.byType(PrintApp), findsOneWidget);
+    if (!kIsWeb) {
+      final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(
+        app.routes!.keys.where((path) => path.startsWith('/admin')),
+        isEmpty,
+      );
+      for (final route in [
+        '/admin',
+        '/admin/login',
+        '/admin/dashboard',
+        '/admin/users',
+        '/admin/settings',
+        '/admin/reports',
+        '/admin/printers',
+        '/admin/departments',
+      ]) {
+        expect(
+          app.onGenerateRoute!(RouteSettings(name: route)),
+          isA<MaterialPageRoute>(),
+        );
+      }
+    }
     final userContext = tester.element(find.byType(UploadScreen));
     expect(
       Theme.of(userContext).textTheme.bodyMedium?.fontFamily,
@@ -23,6 +46,11 @@ void main() {
     expect(Theme.of(userContext).scaffoldBackgroundColor, AppTheme.userCanvas);
     Navigator.of(userContext).pushNamed('/admin/login');
     await tester.pumpAndSettle();
+    if (!kIsWeb) {
+      expect(find.byType(AdminLoginScreen), findsNothing);
+      expect(find.byType(UploadScreen), findsOneWidget);
+      return;
+    }
     final adminContext = tester.element(find.byType(AdminLoginScreen));
     expect(Theme.of(adminContext).textTheme.bodyMedium?.fontFamily, 'Manrope');
     expect(

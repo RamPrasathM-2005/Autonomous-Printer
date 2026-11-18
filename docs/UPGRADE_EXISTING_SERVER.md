@@ -1,4 +1,4 @@
-# Update the running Achuppori installation: release-20261110-r2
+# Update the running Achuppori installation: release-20261117-r1
 
 Public address: `https://nec.edu.in/achuppori/`. This procedure preserves the existing Apache include, HTTPS configuration, MySQL database, `/etc/achuppori/backend.env`, private storage, and station credentials. Production continues on `127.0.0.1:8010`. A candidate must not run migrations, refunds or notification workers against production while the old release serves traffic. The included smoke test uses temporary SQLite and a random loopback port.
 
@@ -6,12 +6,15 @@ This is a maintenance-window update, not zero downtime. Finish active physical p
 
 ## What to transfer
 
-Use `release-artifacts/achuppori-update-bundle-release-20261110-r2.zip` and its `.sha256` file from the laptop. The bundle contains a compiled frontend/source release ZIP, checksums, and a tested Linux/amd64 Docker image tar. A private registry is optional; the transfer bundle needs no registry login or source checkout on Ubuntu.
+Use `release-artifacts/achuppori-update-bundle-release-20261117-r1.zip` and its `.sha256` file from the laptop. The bundle contains a compiled frontend/source release ZIP, checksums, and a tested Linux/amd64 Docker image tar. A private registry is optional; the transfer bundle needs no registry login or source checkout on Ubuntu.
 
 On the laptop, future releases can be built using:
 
 ```powershell
-python scripts/package_deployment.py --release NEW_RELEASE_NAME --url https://nec.edu.in/achuppori
+cd frontend
+flutter build apk --release --dart-define=BACKEND_URL=https://nec.edu.in/achuppori
+cd ..
+python scripts/package_deployment.py --release NEW_RELEASE_NAME --url https://nec.edu.in/achuppori --apk frontend/build/app/outputs/flutter-apk/app-release.apk
 docker build -t achuppori-backend:NEW_RELEASE_NAME backend
 python scripts/verify_docker_release.py --image achuppori-backend:NEW_RELEASE_NAME
 docker save -o release-artifacts/achuppori-backend-NEW_RELEASE_NAME-linux-amd64.tar achuppori-backend:NEW_RELEASE_NAME
@@ -19,7 +22,7 @@ docker save -o release-artifacts/achuppori-backend-NEW_RELEASE_NAME-linux-amd64.
 
 Use a unique immutable release name. A code/image release does not contain production secrets or customer data. The website is compiled on the laptop; Ubuntu needs no Flutter SDK.
 
-This bundle contains the current admin UI. The backend application files match the previously tested image; its fixed runtime and dependencies are retained. Use the new bundle and keep the same Ubuntu terminal open through activation so the detected previous-release variable is available.
+This release includes the current website, backend, and student-only Android 1.0.3 (build 5004). Admin sessions end four hours after sign-in, with 15-minute access tokens. Existing admin tokens are rejected and administrators must sign in again. Compose explicitly sets these limits, overriding old environment values. Student session lifetimes are unchanged. Use the new bundle and keep the same Ubuntu terminal open through activation so the detected previous-release variable is available.
 
 ## 1. Inspect the existing server
 
@@ -58,18 +61,18 @@ Transfer the outer ZIP/checksum to the Ubuntu user's home, then:
 
 ```bash
 cd "$HOME"
-sha256sum -c achuppori-update-bundle-release-20261110-r2.zip.sha256
-mkdir "$HOME/achuppori-update-20261110"
-unzip achuppori-update-bundle-release-20261110-r2.zip -d "$HOME/achuppori-update-20261110"
-cd "$HOME/achuppori-update-20261110"
-sha256sum -c achuppori-release-20261110-r2.zip.sha256
-sha256sum -c achuppori-backend-release-20261110-r2-linux-amd64.tar.sha256
-sudo test ! -e /opt/achuppori/releases/release-20261110-r2
-sudo install -d -m 755 /opt/achuppori/releases/release-20261110-r2
-sudo unzip achuppori-release-20261110-r2.zip -d /opt/achuppori/releases/release-20261110-r2
-cd /opt/achuppori/releases/release-20261110-r2
+sha256sum -c achuppori-update-bundle-release-20261117-r1.zip.sha256
+mkdir "$HOME/achuppori-update-20261117"
+unzip achuppori-update-bundle-release-20261117-r1.zip -d "$HOME/achuppori-update-20261117"
+cd "$HOME/achuppori-update-20261117"
+sha256sum -c achuppori-release-20261117-r1.zip.sha256
+sha256sum -c achuppori-backend-release-20261117-r1-linux-amd64.tar.sha256
+sudo test ! -e /opt/achuppori/releases/release-20261117-r1
+sudo install -d -m 755 /opt/achuppori/releases/release-20261117-r1
+sudo unzip achuppori-release-20261117-r1.zip -d /opt/achuppori/releases/release-20261117-r1
+cd /opt/achuppori/releases/release-20261117-r1
 sha256sum -c SHA256SUMS
-sudo chown -R root:root /opt/achuppori/releases/release-20261110-r2
+sudo chown -R root:root /opt/achuppori/releases/release-20261117-r1
 ```
 
 Stop on any failed check or existing release directory. The `test ! -e` command only checks absence; `install -d` creates the directory. Do not extract the whole release into `/var/www/html`; only `web/` is public.
@@ -77,9 +80,9 @@ Stop on any failed check or existing release directory. The `test ! -e` command 
 ## 3. Load the image and test it without production data
 
 ```bash
-sudo docker load -i "$HOME/achuppori-update-20261110/achuppori-backend-release-20261110-r2-linux-amd64.tar"
-cd /opt/achuppori/releases/release-20261110-r2
-sudo python3 scripts/verify_docker_release.py --image achuppori-backend:release-20261110-r2
+sudo docker load -i "$HOME/achuppori-update-20261117/achuppori-backend-release-20261117-r1-linux-amd64.tar"
+cd /opt/achuppori/releases/release-20261117-r1
+sudo python3 scripts/verify_docker_release.py --image achuppori-backend:release-20261117-r1
 sudo bash deploy/docker/achuppori config --quiet
 sudo bash deploy/docker/achuppori run --rm --no-deps api python deployment_check.py
 ```
@@ -101,7 +104,7 @@ sudo apt-get update
 sudo apt-get install -y python3-venv default-mysql-client
 sudo python3 -m venv /opt/achuppori/tools-venv
 sudo /opt/achuppori/tools-venv/bin/python -m pip install 'python-dotenv>=1.0,<2'
-cd /opt/achuppori/releases/release-20261110-r2
+cd /opt/achuppori/releases/release-20261117-r1
 sudo bash deploy/docker/achuppori backup --dry-run
 ```
 
@@ -127,7 +130,7 @@ Set only verified destinations. Missing destinations or SMTP failures are report
 Finish physical jobs and pause use of the service. Use the actual previous directory detected in step 1; `release-001` and older dated releases are only historical examples.
 
 ```bash
-cd /opt/achuppori/releases/release-20261110-r2
+cd /opt/achuppori/releases/release-20261117-r1
 sudo bash deploy/docker/upgrade.sh "${PREVIOUS_RELEASE:?Identify the current release in step 1 first}"
 ```
 
@@ -143,6 +146,7 @@ sudo bash deploy/docker/achuppori logs --tail=100 api worker
 curl -fsS http://127.0.0.1:8010/health
 curl -fsS https://nec.edu.in/achuppori/health
 curl -fsS https://nec.edu.in/achuppori/env.json
+curl -fI https://nec.edu.in/achuppori/downloads/achuppori.apk
 sudo docker stats --no-stream
 ```
 
@@ -158,12 +162,12 @@ The backend keeps the existing device token/heartbeat protocol. A backend-only u
 
 ## Rollback
 
-Retain previous image, backend directory and frontend directory. For this update, the model-schema delta from deployed is additive (the encrypted email-notification table); startup migration is tested locally but verify the live schema before rollback. Never restore an old production DB over newer payments automatically.
+Retain previous image, backend directory and frontend directory. The session changes require no database schema change. The exact running college version is not known; compare its schema before rollback because other accumulated updates may migrate it. Never restore an old production DB over newer payments automatically.
 
 If the new release fails before acceptance, inspect logs. During maintenance, select the previous image using its wrapper:
 
 ```bash
-sudo bash /opt/achuppori/releases/release-20261110-r2/deploy/docker/achuppori stop
+sudo bash /opt/achuppori/releases/release-20261117-r1/deploy/docker/achuppori stop
 sudo bash "$PREVIOUS_RELEASE/deploy/docker/achuppori" up -d --no-build --wait
 ```
 
@@ -174,7 +178,11 @@ The new notification worker must be stopped before running an older backend. Ret
 For a necessary DB/files restore, stop both services, confirm the exact backup folder and lost-new-data implications, then dry-run the new restore tool:
 
 ```bash
-sudo bash /opt/achuppori/releases/release-20261110-r2/deploy/docker/achuppori restore --backup-dir /var/backups/achuppori/EXACT_BACKUP_FOLDER --dry-run
+sudo bash /opt/achuppori/releases/release-20261117-r1/deploy/docker/achuppori restore --backup-dir /var/backups/achuppori/EXACT_BACKUP_FOLDER --dry-run
 ```
 
 Use `--confirm` only after deciding to overwrite the target DB/files. This is a recovery operation, not the normal update path. The storage restore overlays files; preserve the current storage snapshot separately and inspect stale files before reopening. After a root-run restore, restore container ownership with `sudo chown -R 10001:10001 /var/lib/achuppori/storage`. Verify restored DB, documents, release codes, payments and printer state before accepting new work.
+
+## Android release
+
+Install `achuppori-1.0.3+5004.apk` from the bundle after verifying `SHA256SUMS`. It uses the existing application ID and release keystore so it can update an installation signed with that same key. The version code 5004 exceeds previous split APK codes 1003/2003/4003. Back up the keystore separately; never upload it or key.properties. The app connects to `https://nec.edu.in/achuppori` and has no admin routes. Admin access remains on the website at `/achuppori/#/admin/login`. Test installation over the existing app, student OTP, upload, payment, and order history on a physical Android device before distributing broadly. SHA-256 files detect corruption; they are not digital signatures. The APK itself is digitally signed.

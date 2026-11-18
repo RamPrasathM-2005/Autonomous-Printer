@@ -36,7 +36,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--url', default='https://nec.edu.in/achuppori')
     parser.add_argument('--release', default=datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S'))
+    parser.add_argument('--apk', type=Path, help='Signed release APK to publish with the website')
     args = parser.parse_args()
+    if args.apk and (not args.apk.is_file() or args.apk.suffix.lower() != '.apk'):
+        parser.error('Supply an existing signed APK.')
     url = args.url.rstrip('/')
     parsed = urlsplit(url)
     if (parsed.scheme != 'https' or parsed.path != '/achuppori' or not parsed.hostname or parsed.username or parsed.password
@@ -78,15 +81,19 @@ def main():
         shutil.copyfile(ROOT / 'print-agent/requirements.txt', stage / 'print-agent/requirements.txt')
         shutil.copyfile(ROOT / 'deploy/docker/agent.env.example', stage / 'print-agent/.env.example')
         copy_tree(web, stage / 'web')
+        if args.apk:
+            (stage / 'web/downloads').mkdir(exist_ok=True)
+            shutil.copyfile(args.apk, stage / 'web/downloads/achuppori.apk')
         (stage / 'web/env.json').write_text(json.dumps({'BACKEND_URL': url}) + '\n', encoding='utf-8')
         for template in ('deploy/docker/backend.env.example', 'deploy/docker/agent.env.example',
                          'print-agent/.env.example'):
             path = stage / template
             if path.exists():
                 path.write_text(path.read_text(encoding='utf-8').replace('https://nec.edu.in/achuppori', url).replace('https://nec.edu.in', f'{parsed.scheme}://{parsed.netloc}'), encoding='utf-8', newline='\n')
-        shutil.copyfile(ROOT / 'docs/DOCKER_APACHE_DEPLOYMENT.md', stage / 'DEPLOYMENT.md')
+        (stage / 'DEPLOYMENT.md').write_text(
+            (ROOT / 'docs/DOCKER_APACHE_DEPLOYMENT.md').read_text(encoding='utf-8').replace('(UPGRADE_EXISTING_SERVER.md)', '(UPGRADE.md)'), encoding='utf-8')
         shutil.copyfile(ROOT / 'docs/UPGRADE_EXISTING_SERVER.md', stage / 'UPGRADE.md')
-        shutil.copyfile(ROOT / 'docs/RELEASE_REVIEW_2026-11-08.md', stage / 'REVIEW.md')
+        shutil.copyfile(ROOT / 'docs/RELEASE_REVIEW_2026-11-17.md', stage / 'REVIEW.md')
         (stage / 'release.env').write_text(f'ACHUPPORI_IMAGE=achuppori-backend:{args.release}\n', encoding='utf-8')
         commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
         dirty = bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip())

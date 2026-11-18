@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from fastapi import Depends, Header, status, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
@@ -50,6 +51,12 @@ def get_current_user(
             message="User account is inactive or not found."
         )
 
+    if user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+        if payload.get("role") not in ("ADMIN", "SUPER_ADMIN"):
+            raise AppException(403, "ADMIN_SIGN_IN_REQUIRED", "Sign in again with administrator credentials.")
+        deadline = payload.get("admin_session_exp")
+        if not isinstance(deadline, (int, float)) or deadline <= datetime.now(timezone.utc).timestamp():
+            raise AppException(401, "SESSION_EXPIRED", "Administrator session expired. Please sign in.")
     return user
 
 def get_current_admin(user: User = Depends(get_current_user), credentials: HTTPAuthorizationCredentials = Depends(security)) -> User:

@@ -1,5 +1,6 @@
 """Smoke-test a release image with isolated temporary SQLite (no production secrets)."""
 import argparse
+import base64
 import json
 import subprocess
 import time
@@ -47,12 +48,32 @@ def main():
                 raise AssertionError(f'{path} unexpectedly accessible')
             except urllib.error.HTTPError as exc:
                 assert exc.code in expected, (path, exc.code)
+        def post(path, data):
+            request = urllib.request.Request(base + path, data=json.dumps(data).encode(),
+                                             headers={'Content-Type': 'application/json'})
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return json.load(response)
+
+        tokens = post('/api/auth/admin/login', {'email': 'smoke@example.com',
+                                               'password': 'isolated-smoke-password-12345'})
+        def claims(token):
+            segment = token.split('.')[1]
+            return json.loads(base64.urlsafe_b64decode(segment + '=' * (-len(segment) % 4)))
+        access = claims(tokens['access_token'])
+        assert 0 < access['exp'] - time.time() <= 900
+        assert 14380 < access['admin_session_exp'] - time.time() <= 14400
+        renewed = post('/api/auth/refresh', {'refresh_token': tokens['refresh_token']})
+        assert claims(renewed['access_token'])['admin_session_exp'] == access['admin_session_exp']
+        request = urllib.request.Request(base + '/api/auth/admin/me',
+                                         headers={'Authorization': 'Bearer ' + renewed['access_token']})
+        with urllib.request.urlopen(request, timeout=10) as response:
+            assert json.load(response)['role'] in ('ADMIN', 'SUPER_ADMIN')
         docker('exec', name, 'python', '-c',
                "import os; from pathlib import Path; assert os.getuid()==10001; assert not Path('/app/.env').exists(); from app.worker import run_once; run_once(); print('worker passed')")
         rejected = docker('exec', name, 'python', 'deployment_check.py', check=False)
         assert rejected.returncode != 0, 'Preflight accepted incomplete production settings'
         assert 'Configure:' in rejected.stderr, rejected.stderr
-        print('PASS: production startup, non-root/read-only runtime, private docs, protected admin, worker pass, preflight rejection.')
+        print('PASS: production startup, non-root/read-only runtime, private docs, protected admin, four-hour admin session/refresh, worker pass, preflight rejection.')
         print('Isolated SQLite smoke only; college MySQL/Apache/providers/printer remain deployment checks.')
     finally:
         docker('rm', '-f', name, check=False)

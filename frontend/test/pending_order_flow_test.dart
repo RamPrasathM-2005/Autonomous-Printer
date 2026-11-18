@@ -80,7 +80,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Ready to Print?'), findsOneWidget);
+      expect(find.text('Upload File'), findsOneWidget);
       await tester.tap(find.text('Upload File'));
       await tester.pumpAndSettle();
       tester.binding.handleAppLifecycleStateChanged(

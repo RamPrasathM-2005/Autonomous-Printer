@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'config/api_config.dart';
@@ -32,34 +33,42 @@ class PrintApp extends StatelessWidget {
       initialRoute: '/',
       routes: {
         '/': (_) => const UploadScreen(),
-        '/admin': (_) => _adminPage(const AdminLoginScreen()),
-        '/admin/login': (_) => _adminPage(const AdminLoginScreen()),
-        '/admin/dashboard': (_) => _adminPage(const AdminDashboardScreen()),
-        '/admin/departments': (_) => _adminPage(const DepartmentsScreen()),
-        '/admin/printers': (_) => _adminPage(const PrintersScreen()),
-        '/admin/users': (_) => _adminPage(const UsersScreen()),
-        '/admin/settings': (_) => _adminPage(const SettingsScreen()),
-        '/admin/reports': (context) {
-          final args = ModalRoute.of(context)?.settings.arguments;
-          int? deptId;
-          String? printerId;
-          if (args is int) {
-            deptId = args;
-          } else if (args is String) {
-            printerId = args;
-          } else if (args is Map<String, dynamic>) {
-            deptId = args['department_id'] as int?;
-            printerId = args['printer_id'] as String?;
-          }
-          return _adminPage(
-            ReportsScreen(
-              initialDepartmentId: deptId,
-              initialPrinterId: printerId,
-            ),
-          );
+        if (kIsWeb) ...{
+          '/admin': (_) => _adminPage(const AdminLoginScreen()),
+          '/admin/login': (_) => _adminPage(const AdminLoginScreen()),
+          '/admin/dashboard': (_) => _adminPage(const AdminDashboardScreen()),
+          '/admin/departments': (_) => _adminPage(const DepartmentsScreen()),
+          '/admin/printers': (_) => _adminPage(const PrintersScreen()),
+          '/admin/users': (_) => _adminPage(const UsersScreen()),
+          '/admin/settings': (_) => _adminPage(const SettingsScreen()),
+          '/admin/reports': (context) {
+            final args = ModalRoute.of(context)?.settings.arguments;
+            int? deptId;
+            String? printerId;
+            if (args is int) {
+              deptId = args;
+            } else if (args is String) {
+              printerId = args;
+            } else if (args is Map<String, dynamic>) {
+              deptId = args['department_id'] as int?;
+              printerId = args['printer_id'] as String?;
+            }
+            return _adminPage(
+              ReportsScreen(
+                initialDepartmentId: deptId,
+                initialPrinterId: printerId,
+              ),
+            );
+          },
         },
       },
       onGenerateRoute: (settings) {
+        if (!kIsWeb) {
+          return MaterialPageRoute(
+            builder: (_) => const UploadScreen(),
+            settings: settings,
+          );
+        }
         final raw = settings.name ?? '';
         final clean = raw.replaceAll(RegExp(r'/+$'), '');
         if (clean == '/admin' || clean == '/admin/login') {

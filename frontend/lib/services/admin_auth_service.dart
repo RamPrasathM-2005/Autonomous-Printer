@@ -17,6 +17,21 @@ class AdminAuthService {
   static bool get isAuthenticated => accessToken != null;
   static Future<String?>? _refreshing;
 
+  static DateTime? get sessionDeadline {
+    final token = accessToken;
+    if (token == null) return null;
+    try {
+      final payload = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(token.split('.')[1]))),
+      ) as Map<String, dynamic>;
+      return DateTime.fromMillisecondsSinceEpoch(
+        (payload['admin_session_exp'] as num).toInt() * 1000,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<String?> getValidAccessToken() async {
     final token = accessToken;
     if (token == null) return null;
@@ -50,6 +65,12 @@ class AdminAuthService {
             body: jsonEncode({'refresh_token': previousRefresh}),
           )
           .timeout(const Duration(seconds: 10));
+      if ((response.statusCode == 401 || response.statusCode == 403) &&
+          refreshToken == previousRefresh) {
+        SessionStore.clear(_kAccessTokenKey);
+        SessionStore.clear(_kRefreshTokenKey);
+        SessionStore.clear(_kOriginKey);
+      }
       if (response.statusCode != 200 || refreshToken != previousRefresh) {
         return null;
       }

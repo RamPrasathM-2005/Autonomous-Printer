@@ -81,7 +81,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         if (screen == 'upload') {
-          expect(find.text('Ready to Print?'), findsOneWidget);
+          expect(find.text('Upload File'), findsOneWidget);
           expect(find.text('Upload File'), findsOneWidget);
           expect(find.byTooltip('Select Department'), findsOneWidget);
           expect(find.text('Local connection'), findsNothing);

@@ -57,7 +57,7 @@ android {
             signingConfig = if (releasePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                throw GradleException("Release signing requires android/key.properties and the existing release keystore.")
             }
         }
     }
