@@ -11,8 +11,7 @@ router = APIRouter(prefix="/api/payments", tags=["Payments"])
 
 @router.get("/capabilities")
 def payment_capabilities():
-    from app.config.settings import settings
-    return {"paymentMode": "test" if settings.RAZORPAY_KEY_ID.startswith("rzp_test_") else "live"}
+    return {"paymentMode": "live"}
 
 @router.post("/create", dependencies=[Depends(customer_access)], response_model=PaymentCreateResponse, status_code=status.HTTP_201_CREATED)
 def create_payment(

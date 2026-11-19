@@ -38,7 +38,6 @@ class _PaymentScreenState extends State<PaymentScreen> {
   PaymentInitiateResponse? _payment;
   bool _busy = false;
   String _busyLabel = 'Preparing checkout';
-  bool _testPaymentMode = false;
   String? _message;
   @override
   void initState() {
@@ -59,12 +58,6 @@ class _PaymentScreenState extends State<PaymentScreen> {
       if (current.status.toUpperCase() != "CREATED") {
         await _showConfirmedOrder();
         return;
-      }
-      final capabilities = await _api.paymentCapabilities();
-      if (mounted) {
-        setState(() {
-          _testPaymentMode = capabilities['paymentMode'] == 'test';
-        });
       }
     } catch (e) {
       if (mounted) {
@@ -545,26 +538,6 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     color: AppTheme.textPrimary,
                   ),
                 ),
-                if (_testPaymentMode)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.warningSurface,
-                      borderRadius: BorderRadius.circular(5),
-                      border: Border.all(color: AppTheme.warningBorder),
-                    ),
-                    child: const Text(
-                      'Test Mode',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.warning,
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -604,16 +577,6 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     ),
                   ],
                 ),
-
-                if (_testPaymentMode)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 4),
-                    child: Text(
-                      'No charge in test mode',
-                      style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
-                      textAlign: TextAlign.right,
-                    ),
-                  ),
 
                 if (_message != null) ...[
                   const SizedBox(height: 14),

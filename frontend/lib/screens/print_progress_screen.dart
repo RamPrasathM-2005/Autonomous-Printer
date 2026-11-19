@@ -36,7 +36,6 @@ class _PrintProgressScreenState extends State<PrintProgressScreen>
   String? _errorMessage;
   String _statusMessage = 'Checking print status...';
   bool _isCompleted = false;
-  bool _mockPrinting = false;
 
   @override
   void initState() {
@@ -73,10 +72,7 @@ class _PrintProgressScreenState extends State<PrintProgressScreen>
             timer.cancel();
             _animController.stop();
             _isCompleted = true;
-            _mockPrinting = order.printSettings.mockPrinting;
-            _statusMessage = _mockPrinting
-                ? 'Test print complete'
-                : 'Print complete';
+            _statusMessage = 'Print complete';
             OrderRecoveryService().markCompleted(widget.orderId);
           } else if (['FAILED', 'EXPIRED', 'REFUNDED'].contains(status)) {
             timer.cancel();
@@ -155,16 +151,10 @@ class _PrintProgressScreenState extends State<PrintProgressScreen>
                                 ),
                               ),
                               const SizedBox(height: 20),
-                              Text(
-                                _mockPrinting
-                                    ? 'Test print complete'
-                                    : 'Print complete',
+                              const Text(
+                                'Print complete',
                                 style: AppTheme.userHeading,
                               ),
-                              if (_mockPrinting) ...[
-                                const SizedBox(height: 8),
-                                const Text('No paper printed.'),
-                              ],
                             ] else if (_errorMessage != null) ...[
                               UiErrorView(
                                 message: _errorMessage!,

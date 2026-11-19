@@ -50,7 +50,6 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   PaymentInitiateResponse? _payment;
   bool _busy = false;
   String _busyLabel = 'Preparing checkout';
-  bool _testPaymentMode = false;
   String? _message;
 
   @override
@@ -76,18 +75,6 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
         );
       }
     }
-    _loadCapabilities();
-  }
-
-  Future<void> _loadCapabilities() async {
-    try {
-      final capabilities = await _api.paymentCapabilities();
-      if (mounted) {
-        setState(() {
-          _testPaymentMode = capabilities['paymentMode'] == 'test';
-        });
-      }
-    } catch (_) {}
   }
 
   int get _totalCalculatedPages =>
@@ -666,26 +653,6 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                     color: AppTheme.textPrimary,
                   ),
                 ),
-                if (_testPaymentMode)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.warningSurface,
-                      borderRadius: BorderRadius.circular(5),
-                      border: Border.all(color: AppTheme.warningBorder),
-                    ),
-                    child: const Text(
-                      'Test Mode',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.warning,
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
