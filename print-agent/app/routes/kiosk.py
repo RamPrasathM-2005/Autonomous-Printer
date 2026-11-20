@@ -864,15 +864,7 @@ KIOSK_HTML = """<!DOCTYPE html>
           <p id="alertMessage">Please check the OTP and try again.</p>
         </div>
 
-        <!-- 6 Discrete Digit Slots -->
-        <div class="otp-display-container" id="otpContainer">
-          <div class="otp-slot" data-index="0"></div>
-          <div class="otp-slot" data-index="1"></div>
-          <div class="otp-slot" data-index="2"></div>
-          <div class="otp-slot" data-index="3"></div>
-          <div class="otp-slot" data-index="4"></div>
-          <div class="otp-slot" data-index="5"></div>
-        </div>
+        <div id="otpHome"><div id="otpContainer"></div></div>
 
         <!-- Touchscreen 3x4 Keypad -->
         <div class="keypad-grid">
@@ -952,13 +944,16 @@ KIOSK_HTML = """<!DOCTYPE html>
   <!-- Bottom Kiosk Footer -->
 
 
+  <link rel="stylesheet" href="/static/one-time-code.css">
+  <script src="/static/one-time-code.js"></script>
   <script>
     let currentOtp = "";
     let isSubmitting = false;
     let inactivityTimer = null;
     let autoResetTimer = null;
 
-    const otpSlots = document.querySelectorAll('.otp-slot');
+    const otpHost = document.getElementById('otpContainer');
+    const otpHome = document.getElementById('otpHome');
     const printBtn = document.getElementById('printBtn');
     const alertBanner = document.getElementById('alertBanner');
     const alertTitle = document.getElementById('alertTitle');
@@ -984,21 +979,8 @@ KIOSK_HTML = """<!DOCTYPE html>
     }
 
     function updateDisplay() {
-      otpSlots.forEach((slot, index) => {
-        if (index < currentOtp.length) {
-          slot.textContent = currentOtp[index];
-          slot.classList.add('filled');
-          slot.classList.remove('active');
-        } else if (index === currentOtp.length) {
-          slot.textContent = "";
-          slot.classList.remove('filled');
-          slot.classList.add('active');
-        } else {
-          slot.textContent = "";
-          slot.classList.remove('filled');
-          slot.classList.remove('active');
-        }
-      });
+      if (otpHost.parentNode !== otpHome) otpHome.appendChild(otpHost);
+      renderStationCode(currentOtp, 'type');
 
       if (currentOtp.length === 6 && !isSubmitting) {
         printBtn.disabled = false;
@@ -1021,21 +1003,12 @@ KIOSK_HTML = """<!DOCTYPE html>
       alertBanner.className = 'alert-banner';
     }
 
-    function showErrorSlots() {
-      const container = document.getElementById('otpContainer');
-      if (container) {
-        container.classList.remove('shake');
-        void container.offsetWidth;
-        container.classList.add('shake');
-      }
-      otpSlots.forEach(slot => slot.classList.add('error'));
-    }
-
-    function clearErrorSlots() {
-      const container = document.getElementById('otpContainer');
-      if (container) container.classList.remove('shake');
-      otpSlots.forEach(slot => slot.classList.remove('error'));
-    }
+    document.addEventListener('otp-edit', event => {
+      if (isSubmitting) return;
+      currentOtp = event.detail;
+      hideAlert();
+      updateDisplay();
+    });
 
     function pressDigit(val) {
       handleKeyPress(val);
@@ -1048,7 +1021,7 @@ KIOSK_HTML = """<!DOCTYPE html>
     function handleKeyPress(val) {
       if (isSubmitting) return;
       hideAlert();
-      clearErrorSlots();
+
 
       if (val === 'clear') {
         currentOtp = "";
@@ -1081,6 +1054,7 @@ KIOSK_HTML = """<!DOCTYPE html>
     });
 
     document.addEventListener('keydown', (e) => {
+      if (e.target.closest('#otpContainer input') && !['Escape','Enter'].includes(e.key)) return;
       if (e.key >= '0' && e.key <= '9') {
         handleKeyPress(e.key);
       } else if (e.key === 'Backspace') {
@@ -1119,6 +1093,8 @@ KIOSK_HTML = """<!DOCTYPE html>
       modalCheckIcon.style.display = 'none';
       const modalErrorIcon = document.getElementById('modalErrorIcon');
       if (modalErrorIcon) modalErrorIcon.style.display = 'none';
+      modalTitle.before(otpHost);
+      renderStationCode(currentOtp, 'check');
       modalTitle.textContent = 'Verifying Code';
       modalMessage.textContent = 'Validating release OTP...';
       modalPrinterBadge.style.display = 'none';
@@ -1140,6 +1116,7 @@ KIOSK_HTML = """<!DOCTYPE html>
         const data = await response.json().catch(() => ({}));
 
         if (response.ok && data.status === 'RELEASED') {
+          renderStationCode(currentOtp, 'ok');
           const targetPrinter = data.friendlyPrinter || data.printerName || 'Department printer';
           modalPrinterName.textContent = targetPrinter;
           modalPrinterBadge.style.display = 'inline-flex';
@@ -1261,6 +1238,7 @@ KIOSK_HTML = """<!DOCTYPE html>
           modalIconWrap.className = 'modal-icon-wrap error';
           modalSpinner.style.display = 'none';
           if (modalErrorIcon) modalErrorIcon.style.display = 'block';
+          renderStationCode(currentOtp, 'no');
           modalTitle.textContent = errTitle;
           modalMessage.textContent = errMsg;
           modalProgressContainer.style.display = 'none';
@@ -1269,7 +1247,7 @@ KIOSK_HTML = """<!DOCTYPE html>
             statusModal.style.display = 'none';
             isSubmitting = false;
             showAlert(errTitle, errMsg, true);
-            showErrorSlots();
+
             currentOtp = "";
             updateDisplay();
           }, 1200);
@@ -1287,7 +1265,7 @@ KIOSK_HTML = """<!DOCTYPE html>
           statusModal.style.display = 'none';
           isSubmitting = false;
           showAlert('Connection Error', 'Local print station cannot communicate with service.', true);
-          showErrorSlots();
+
           currentOtp = "";
           updateDisplay();
         }, 1200);

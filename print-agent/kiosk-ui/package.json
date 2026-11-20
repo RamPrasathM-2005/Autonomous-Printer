@@ -1,0 +1,1 @@
+{"name":"achuppori-kiosk-ui","private":true,"scripts":{"build":"esbuild OneTimeCode.tsx --bundle --minify --target=chrome90 --outfile=../app/static/one-time-code.js"},"dependencies":{"lucide-react":"^1.77.0","react":"^19.3.1","react-dom":"^19.3.1"},"devDependencies":{"esbuild":"^0.28.2"}}
