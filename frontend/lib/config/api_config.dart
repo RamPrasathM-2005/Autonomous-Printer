@@ -1,14 +1,19 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../services/session_store.dart';
 
 const String kBackendUrl = String.fromEnvironment(
-  'BACKEND_URL', defaultValue: 'https://nec.edu.in/achuppori');
+  'BACKEND_URL',
+  defaultValue: 'https://nec.edu.in/achuppori',
+);
 
 class ApiConfig {
   static String normalizeBackendUrl(String url) {
     var cleaned = url.trim().replaceAll(RegExp(r'/+$'), '');
-    if (cleaned.endsWith('/api')) cleaned = cleaned.substring(0, cleaned.length - 4);
+    if (cleaned.endsWith('/api')) {
+      cleaned = cleaned.substring(0, cleaned.length - 4);
+    }
     return cleaned;
   }
 
@@ -47,6 +52,16 @@ class ApiConfig {
   static Future<void> init() async {
     backendUrl = defaultBackendUrl;
     final uri = Uri.tryParse(backendUrl);
+    if (!kIsWeb &&
+        kReleaseMode &&
+        (uri == null ||
+            uri.scheme != 'https' ||
+            uri.host.isEmpty ||
+            uri.userInfo.isNotEmpty ||
+            uri.hasQuery ||
+            uri.hasFragment)) {
+      throw StateError('Release API requires HTTPS.');
+    }
     if (uri != null &&
         uri.host != 'localhost' &&
         uri.host != '127.0.0.1' &&
@@ -67,16 +82,16 @@ class ApiConfig {
       for (final key in [
         'student_auth_access_token',
         'student_auth_refresh_token',
-        'student_auth_user_profile'
+        'student_auth_user_profile',
       ]) {
-        SessionStore.clear(key);
+        await SessionStore.clear(key);
       }
-      SessionStore.write('production_origin', backendUrl);
+      await SessionStore.write('production_origin', backendUrl);
     }
     for (final key in [
       'backend_base_url',
       'backend_override_origin',
-      'agent_base_url'
+      'agent_base_url',
     ]) {
       await prefs.remove(key);
     }
@@ -85,12 +100,13 @@ class ApiConfig {
       for (final key in [
         'admin_access_token',
         'admin_refresh_token',
-        'admin_origin'
+        'admin_origin',
       ]) {
-        SessionStore.clear(key);
+        await SessionStore.clear(key);
       }
     }
-    selectedStationId = (kIsWeb ? Uri.base.queryParameters['station'] : null) ??
+    selectedStationId =
+        (kIsWeb ? Uri.base.queryParameters['station'] : null) ??
         prefs.getString('selected_station_id');
   }
 

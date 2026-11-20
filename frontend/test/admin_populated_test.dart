@@ -17,6 +17,12 @@ import 'package:frontend/config/theme.dart';
 import 'ui_review_capture.dart';
 
 void main() {
+  setUp(() async {
+    await SessionStore.write('admin_access_token', 'audit-token');
+  });
+  tearDown(() async {
+    await SessionStore.clear('admin_access_token');
+  });
   setUpAll(() async {
     // Use real fallback glyph widths rather than Flutter's square Ahem test font.
     for (final family in ['Manrope', 'Inter', 'Roboto', 'Ahem', 'monospace']) {
@@ -48,8 +54,6 @@ void main() {
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.resetPhysicalSize);
           addTearDown(tester.view.resetDevicePixelRatio);
-          SessionStore.write('admin_access_token', 'audit-token');
-          addTearDown(() => SessionStore.clear('admin_access_token'));
           final requests = <Uri>[];
           final job = <String, dynamic>{
             'id': 'audit-job',

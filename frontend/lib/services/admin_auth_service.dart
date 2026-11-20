@@ -67,16 +67,16 @@ class AdminAuthService {
           .timeout(const Duration(seconds: 10));
       if ((response.statusCode == 401 || response.statusCode == 403) &&
           refreshToken == previousRefresh) {
-        SessionStore.clear(_kAccessTokenKey);
-        SessionStore.clear(_kRefreshTokenKey);
-        SessionStore.clear(_kOriginKey);
+        await SessionStore.clear(_kAccessTokenKey);
+        await SessionStore.clear(_kRefreshTokenKey);
+        await SessionStore.clear(_kOriginKey);
       }
       if (response.statusCode != 200 || refreshToken != previousRefresh) {
         return null;
       }
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final updated = data['access_token'] as String;
-      SessionStore.write(_kAccessTokenKey, updated);
+      await SessionStore.write(_kAccessTokenKey, updated);
       return updated;
     } catch (_) {
       return null;
@@ -139,18 +139,22 @@ class AdminAuthService {
         .timeout(const Duration(seconds: 15));
     final profile = await _decode(profileResponse);
 
-    SessionStore.write(_kAccessTokenKey, aToken);
-    SessionStore.write(_kRefreshTokenKey, rToken);
-    SessionStore.write(_kOriginKey, origin);
+    await Future.wait([
+      SessionStore.write(_kAccessTokenKey, aToken),
+      SessionStore.write(_kRefreshTokenKey, rToken),
+      SessionStore.write(_kOriginKey, origin),
+    ]);
     return profile;
   }
 
   static Future<void> logout() async {
     final token = refreshToken;
     final orig = origin ?? ApiConfig.backendUrl;
-    SessionStore.clear(_kAccessTokenKey);
-    SessionStore.clear(_kRefreshTokenKey);
-    SessionStore.clear(_kOriginKey);
+    await Future.wait([
+      SessionStore.clear(_kAccessTokenKey),
+      SessionStore.clear(_kRefreshTokenKey),
+      SessionStore.clear(_kOriginKey),
+    ]);
     if (token != null) {
       try {
         await http

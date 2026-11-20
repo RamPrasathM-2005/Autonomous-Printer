@@ -128,6 +128,25 @@ void main() {
     expect(readSessionValue('student_auth_user_profile'), isNull);
   });
 
+  test('A login finishing after logout cannot persist credentials', () async {
+    final pending = Completer<http.Response>();
+    final auth = CustomerAuthService.withClient(
+      MockClient((request) => pending.future),
+    );
+    final login = auth.studentLogin(
+      email: '24104048@nec.edu.in',
+      otp: '123456',
+    );
+    final rejected = expectLater(login, throwsA(isA<Exception>()));
+    await auth.logout();
+    pending.complete(http.Response(jsonEncode(tokenResponse()), 200));
+    await rejected;
+    await SessionStore.init();
+    expect(auth.isLoggedIn, isFalse);
+    expect(readSessionValue('student_auth_access_token'), isNull);
+    expect(readSessionValue('student_auth_refresh_token'), isNull);
+  });
+
   test(
     'A refresh finishing after logout cannot restore authentication',
     () async {

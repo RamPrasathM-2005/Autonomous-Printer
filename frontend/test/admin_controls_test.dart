@@ -20,6 +20,12 @@ import 'package:http/testing.dart';
 import 'ui_review_capture.dart';
 
 void main() {
+  setUp(() async {
+    await SessionStore.write('admin_access_token', 'ui-test-token');
+  });
+  tearDown(() async {
+    await SessionStore.clear('admin_access_token');
+  });
   setUpAll(() async {
     for (final family in ['Manrope', 'Inter', 'Roboto', 'Ahem', 'monospace']) {
       final loader = FontLoader(family)
@@ -51,8 +57,6 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
-        SessionStore.write('admin_access_token', 'ui-test-token');
-        addTearDown(() => SessionStore.clear('admin_access_token'));
         final boundary = GlobalKey();
         final mutations = <String>[];
         await http.runWithClient(

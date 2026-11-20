@@ -16,9 +16,29 @@ import 'services/customer_auth_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await ApiConfig.init();
-  await CustomerAuthService().init();
-  runApp(const PrintApp());
+  try {
+    await ApiConfig.init();
+    await CustomerAuthService().init();
+    runApp(const PrintApp());
+  } catch (_) {
+    runApp(
+      MaterialApp(
+        theme: AppTheme.userTheme,
+        home: Scaffold(
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Unable to open secure storage.'),
+                const SizedBox(height: 12),
+                FilledButton(onPressed: main, child: const Text('Retry')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class PrintApp extends StatelessWidget {

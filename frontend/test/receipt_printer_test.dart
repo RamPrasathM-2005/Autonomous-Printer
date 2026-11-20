@@ -1,3 +1,5 @@
+import 'package:frontend/services/session_store.dart';
+import 'package:frontend/config/api_config.dart';
 import 'package:frontend/widgets/checkout_motion.dart';
 
 import 'dart:async';
@@ -148,6 +150,10 @@ void main() {
       addTearDown(OrderRecoveryService().clearAll);
       final response = Completer<http.Response>();
       final mutations = <String>[];
+      await SessionStore.write(
+        'customer-session:${ApiConfig.backendUrl}',
+        '{"token":"receipt-test-session"}',
+      );
       await http.runWithClient(
         () async {
           await tester.pumpWidget(
@@ -172,7 +178,10 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Check payment status'), findsOneWidget);
           expect(find.byType(ReceiptPrinter), findsNothing);
-          expect(mutations, ['/api/payments/reconcile', '/api/payments/reconcile']);
+          expect(mutations, [
+            '/api/payments/reconcile',
+            '/api/payments/reconcile',
+          ]);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox());
         },
@@ -184,6 +193,9 @@ void main() {
             mutations.add(
               request.url.path.substring(request.url.path.indexOf('/api/')),
             );
+            if (mutations.length == 1) {
+              return http.Response('{"detail":"Status unavailable"}', 503);
+            }
             return response.future;
           }
           return http.Response('{"paymentMode":"test"}', 200);

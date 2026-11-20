@@ -86,3 +86,7 @@ graphify-out/
 backups/
 release-artifacts/
 docs/Autonomous_Printer_Architecture_and_Developer_Handbook.pdf
+
+# Archived Android releases
+/apk-archive/
+/artifact-archive/

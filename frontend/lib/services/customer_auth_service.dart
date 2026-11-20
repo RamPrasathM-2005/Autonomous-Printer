@@ -23,6 +23,7 @@ class CustomerAuthService {
   static const String _kRefreshTokenKey = 'student_auth_refresh_token';
   static const String _kUserProfileKey = 'student_auth_user_profile';
 
+  int _generation = 0;
   String? _accessToken;
   String? _refreshToken;
   UserProfile? _currentUser;
@@ -93,7 +94,7 @@ class CustomerAuthService {
         return _accessToken;
       }
     } else {
-      _clearLocalSession();
+      await _clearLocalSession();
     }
     return null;
   }
@@ -120,7 +121,10 @@ class CustomerAuthService {
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         _currentUser = UserProfile.fromJson(data);
-        writeSessionValue(_kUserProfileKey, jsonEncode(_currentUser!.toJson()));
+        await writeSessionValue(
+          _kUserProfileKey,
+          jsonEncode(_currentUser!.toJson()),
+        );
         userNotifier.value = _currentUser;
       } else if (res.statusCode == 401 && _refreshToken != null) {
         final refreshed = await _tryRefreshToken();
@@ -138,17 +142,17 @@ class CustomerAuthService {
           if (retryRes.statusCode == 200) {
             final data = jsonDecode(retryRes.body) as Map<String, dynamic>;
             _currentUser = UserProfile.fromJson(data);
-            writeSessionValue(
+            await writeSessionValue(
               _kUserProfileKey,
               jsonEncode(_currentUser!.toJson()),
             );
             userNotifier.value = _currentUser;
           } else if (retryRes.statusCode == 401 || retryRes.statusCode == 403) {
-            _clearLocalSession();
+            await _clearLocalSession();
           }
         }
       } else if (res.statusCode == 401 || res.statusCode == 403) {
-        _clearLocalSession();
+        await _clearLocalSession();
       }
     } catch (_) {}
   }
@@ -171,13 +175,23 @@ class CustomerAuthService {
         _accessToken = data['access_token'];
         if (data['refresh_token'] != null) {
           _refreshToken = data['refresh_token'];
-          writeSessionValue(_kRefreshTokenKey, _refreshToken!);
         }
-        writeSessionValue(_kAccessTokenKey, _accessToken!);
+        final updatedAccess = _accessToken!;
+        final updatedRefresh = _refreshToken!;
+        try {
+          await Future.wait([
+            writeSessionValue(_kRefreshTokenKey, updatedRefresh),
+            writeSessionValue(_kAccessTokenKey, updatedAccess),
+          ]);
+        } catch (_) {
+          await _clearLocalSession();
+          return false;
+        }
+        if (_refreshToken != updatedRefresh) return false;
         return true;
       } else if (res.statusCode == 401 || res.statusCode == 403) {
         // Refresh token permanently expired or revoked
-        _clearLocalSession();
+        await _clearLocalSession();
       }
     } catch (_) {}
     return false;
@@ -219,6 +233,7 @@ class CustomerAuthService {
     required String email,
     required String otp,
   }) async {
+    final requestGeneration = _generation;
     final cleanEmail = email.trim().toLowerCase();
     final res = await _client
         .post(
@@ -237,7 +252,8 @@ class CustomerAuthService {
     } catch (_) {}
 
     if (res.statusCode >= 400) {
-      final errorMsg = data['message'] ??
+      final errorMsg =
+          data['message'] ??
           data['detail'] ??
           (res.statusCode >= 500
               ? 'Server error (${res.statusCode}). Please try again.'
@@ -245,17 +261,29 @@ class CustomerAuthService {
       throw ApiError(errorMsg.toString());
     }
 
+    if (requestGeneration != _generation) {
+      throw const ApiError('Sign-in cancelled. Please sign in again.');
+    }
     _accessToken = data['access_token'];
     _refreshToken = data['refresh_token'];
     final userJson = data['user'] as Map<String, dynamic>;
     _currentUser = UserProfile.fromJson(userJson);
 
-    writeSessionValue(_kAccessTokenKey, _accessToken!);
-    if (_refreshToken != null) {
-      writeSessionValue(_kRefreshTokenKey, _refreshToken!);
+    final generation = _generation;
+    try {
+      await Future.wait([
+        writeSessionValue(_kAccessTokenKey, _accessToken!),
+        if (_refreshToken != null)
+          writeSessionValue(_kRefreshTokenKey, _refreshToken!),
+        writeSessionValue(_kUserProfileKey, jsonEncode(_currentUser!.toJson())),
+      ]);
+    } catch (_) {
+      await _clearLocalSession();
+      rethrow;
     }
-    writeSessionValue(_kUserProfileKey, jsonEncode(_currentUser!.toJson()));
-
+    if (generation != _generation || _currentUser == null) {
+      throw const ApiError('Sign-in cancelled. Please sign in again.');
+    }
     userNotifier.value = _currentUser;
     return _currentUser!;
   }
@@ -278,6 +306,7 @@ class CustomerAuthService {
     required String department,
     required String otp,
   }) async {
+    final requestGeneration = _generation;
     final cleanEmail = email.trim().toLowerCase();
     final res = await _client
         .post(
@@ -302,7 +331,8 @@ class CustomerAuthService {
     } catch (_) {}
 
     if (res.statusCode >= 400) {
-      final errorMsg = data['message'] ??
+      final errorMsg =
+          data['message'] ??
           data['detail'] ??
           (res.statusCode >= 500
               ? 'Server error (${res.statusCode}). Please try again.'
@@ -310,17 +340,29 @@ class CustomerAuthService {
       throw ApiError(errorMsg.toString());
     }
 
+    if (requestGeneration != _generation) {
+      throw const ApiError('Sign-in cancelled. Please sign in again.');
+    }
     _accessToken = data['access_token'];
     _refreshToken = data['refresh_token'];
     final userJson = data['user'] as Map<String, dynamic>;
     _currentUser = UserProfile.fromJson(userJson);
 
-    writeSessionValue(_kAccessTokenKey, _accessToken!);
-    if (_refreshToken != null) {
-      writeSessionValue(_kRefreshTokenKey, _refreshToken!);
+    final generation = _generation;
+    try {
+      await Future.wait([
+        writeSessionValue(_kAccessTokenKey, _accessToken!),
+        if (_refreshToken != null)
+          writeSessionValue(_kRefreshTokenKey, _refreshToken!),
+        writeSessionValue(_kUserProfileKey, jsonEncode(_currentUser!.toJson())),
+      ]);
+    } catch (_) {
+      await _clearLocalSession();
+      rethrow;
     }
-    writeSessionValue(_kUserProfileKey, jsonEncode(_currentUser!.toJson()));
-
+    if (generation != _generation || _currentUser == null) {
+      throw const ApiError('Sign-in cancelled. Please sign in again.');
+    }
     userNotifier.value = _currentUser;
     return _currentUser!;
   }
@@ -359,14 +401,17 @@ class CustomerAuthService {
     }
 
     _currentUser = UserProfile.fromJson(data);
-    writeSessionValue(_kUserProfileKey, jsonEncode(_currentUser!.toJson()));
+    await writeSessionValue(
+      _kUserProfileKey,
+      jsonEncode(_currentUser!.toJson()),
+    );
     userNotifier.value = _currentUser;
     return _currentUser!;
   }
 
   Future<void> logout() async {
     final refreshToken = _refreshToken;
-    _clearLocalSession();
+    await _clearLocalSession();
     if (refreshToken != null) {
       try {
         await _client
@@ -380,14 +425,17 @@ class CustomerAuthService {
     }
   }
 
-  void _clearLocalSession() {
+  Future<void> _clearLocalSession() async {
+    _generation++;
     _accessToken = null;
     _refreshToken = null;
     _currentUser = null;
-    clearSessionValue(_kAccessTokenKey);
-    clearSessionValue(_kRefreshTokenKey);
-    clearSessionValue(_kUserProfileKey);
     userNotifier.value = null;
+    await Future.wait([
+      clearSessionValue(_kAccessTokenKey),
+      clearSessionValue(_kRefreshTokenKey),
+      clearSessionValue(_kUserProfileKey),
+    ]);
   }
 
   Future<List<PrintOrder>> fetchMyOrders() async {

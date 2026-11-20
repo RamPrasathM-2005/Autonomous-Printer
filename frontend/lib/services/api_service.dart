@@ -64,7 +64,7 @@ class ApiService {
           .post(Uri.parse('$_baseUrl/api/sessions'))
           .timeout(const Duration(seconds: 10));
       final data = _decode(response);
-      writeSessionValue(_sessionKey, jsonEncode(data));
+      await writeSessionValue(_sessionKey, jsonEncode(data));
       return data['token'] as String;
     }();
     try {
@@ -103,8 +103,8 @@ class ApiService {
             .timeout(const Duration(seconds: 10)),
       );
     } finally {
-      clearSessionValue(_sessionKey);
-      clearSessionValue('pending-order:$_baseUrl');
+      await clearSessionValue(_sessionKey);
+      await clearSessionValue('pending-order:$_baseUrl');
     }
   }
 
@@ -143,16 +143,22 @@ class ApiService {
         .toList();
   }
 
-  Future<List<Printer>> fetchPrinters({int? departmentId, String? serverId}) async {
+  Future<List<Printer>> fetchPrinters({
+    int? departmentId,
+    String? serverId,
+  }) async {
     final queryParams = <String, String>{};
-    if (departmentId != null) queryParams['department_id'] = departmentId.toString();
-    if (serverId != null && serverId.isNotEmpty) queryParams['server_id'] = serverId;
-    
-    final uri = Uri.parse('$_baseUrl/api/print-servers/printers').replace(queryParameters: queryParams.isNotEmpty ? queryParams : null);
+    if (departmentId != null) {
+      queryParams['department_id'] = departmentId.toString();
+    }
+    if (serverId != null && serverId.isNotEmpty) {
+      queryParams['server_id'] = serverId;
+    }
+
+    final uri = Uri.parse('$_baseUrl/api/print-servers/printers')
+        .replace(queryParameters: queryParams.isNotEmpty ? queryParams : null);
     final response = await http.get(uri).timeout(const Duration(seconds: 8));
-    return (_decode(response) as List)
-        .map((j) => Printer.fromJson(j))
-        .toList();
+    return (_decode(response) as List).map((j) => Printer.fromJson(j)).toList();
   }
 
   Future<PrintServer> getPrintServer(String id) async => PrintServer.fromJson(
@@ -172,7 +178,8 @@ class ApiService {
       Uri.parse('$_baseUrl/api/documents/upload'),
     );
     final customerAuth = CustomerAuthService();
-    final authToken = (customerAuth.isLoggedIn && customerAuth.accessToken != null)
+    final authToken =
+        (customerAuth.isLoggedIn && customerAuth.accessToken != null)
         ? customerAuth.accessToken!
         : await _token();
     request.headers['Authorization'] = 'Bearer $authToken';
@@ -235,7 +242,7 @@ class ApiService {
             (_) =>
                 Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
           ).join();
-    writeSessionValue(
+    await writeSessionValue(
       'pending-order:$_baseUrl',
       jsonEncode({'key': key, 'payload': canonical}),
     );

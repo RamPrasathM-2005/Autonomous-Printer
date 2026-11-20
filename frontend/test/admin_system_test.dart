@@ -18,6 +18,12 @@ import 'package:http/testing.dart';
 import 'ui_review_capture.dart';
 
 void main() {
+  setUp(() async {
+    await SessionStore.write('admin_access_token', 'ui-profile-test');
+  });
+  tearDown(() async {
+    await SessionStore.clear('admin_access_token');
+  });
   setUpAll(() async {
     for (final family in ['Manrope', 'Roboto', 'Ahem']) {
       await (FontLoader(
@@ -42,8 +48,6 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      SessionStore.write('admin_access_token', 'ui-profile-test');
-      addTearDown(() => SessionStore.clear('admin_access_token'));
       final text = TextEditingController();
       addTearDown(text.dispose);
       final requests = <http.Request>[];
