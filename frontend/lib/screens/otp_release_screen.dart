@@ -60,7 +60,6 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
 
   // 'WAITING', 'PRINTING', 'COMPLETED'
   String _printStatus = 'WAITING';
-  double _printProgress = 0.0;
 
   List<Printer> _availablePrinters = [];
   DateTime? _lastPrinterRefresh;
@@ -131,14 +130,11 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
           (order.printSettings.toJson()['printer_selection_locked'] == true);
 
       String currentPrintStatus = 'WAITING';
-      double currentProgress = 0.0;
       if (statusUpper == 'PRINTING' || statusUpper == 'RELEASED') {
-        currentPrintStatus = 'PRINTING';
-        currentProgress = statusUpper == 'RELEASED' ? 0.40 : 0.75;
+        currentPrintStatus = statusUpper;
         OrderRecoveryService().updateActiveStage('PRINTING');
       } else if (statusUpper == 'COMPLETED' || statusUpper == 'SUCCESS') {
         currentPrintStatus = 'COMPLETED';
-        currentProgress = 1.0;
         OrderRecoveryService().markCompleted(order.id);
       } else {
         OrderRecoveryService().setActiveOrder(
@@ -165,7 +161,6 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
           _otpRevealed = true;
         }
         _printStatus = currentPrintStatus;
-        _printProgress = currentProgress;
         _isLoading = false;
       });
 
@@ -206,11 +201,8 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
 
       if (status == 'PRINTING' || status == 'RELEASED') {
         OrderRecoveryService().updateActiveStage('PRINTING');
-        if (_printStatus != 'PRINTING') {
-          setState(() {
-            _printStatus = 'PRINTING';
-            _printProgress = status == 'RELEASED' ? 0.40 : 0.75;
-          });
+        if (_printStatus != status) {
+          setState(() => _printStatus = status);
           _startPolling(intervalMs: 2000);
         }
       } else if (status == 'COMPLETED' || status == 'SUCCESS') {
@@ -218,7 +210,6 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
         if (_printStatus != 'COMPLETED') {
           setState(() {
             _printStatus = 'COMPLETED';
-            _printProgress = 1.0;
           });
           _pollingTimer?.cancel();
         }
@@ -230,7 +221,6 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
       ].contains(status)) {
         setState(() {
           _printStatus = status;
-          _printProgress = 0;
           _errorMessage =
               updated.errorMessage ??
               'Order ${status.toLowerCase()}. Check your payment status or contact the attendant.';
@@ -1188,6 +1178,9 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
     if (_printStatus == 'WAITING') return const SizedBox.shrink();
 
     final isCompleted = _printStatus == 'COMPLETED';
+    final isReleased = _printStatus == 'RELEASED';
+    final isPrinting = _printStatus == 'PRINTING' && _errorMessage == null;
+    final showMotion = isPrinting && !MediaQuery.disableAnimationsOf(context);
     final needsAttention = !isCompleted && _errorMessage != null;
     final isStopped = [
       'FAILED',
@@ -1240,7 +1233,9 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                                 ? 'Order ${_printStatus.toLowerCase()}'
                                 : needsAttention
                                 ? 'Printing paused'
-                                : 'Printing...'),
+                                : isReleased
+                                ? 'Queued for printing'
+                                : 'Printing'),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
@@ -1254,7 +1249,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                           ? 'Collect your pages from $_friendlyPrinterName.'
                           : (isStopped || needsAttention
                                 ? (_errorMessage ?? 'Contact the attendant.')
-                                : 'Job running on $_friendlyPrinterName.'),
+                                : _friendlyPrinterName),
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppTheme.textMuted,
@@ -1265,18 +1260,19 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: _printProgress,
-              minHeight: 6,
-              backgroundColor: AppTheme.surfaceLight,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                isCompleted ? AppTheme.success : AppTheme.primary,
+          if (showMotion || isCompleted) ...[
+            const SizedBox(height: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: isCompleted ? 1 : null,
+                minHeight: 6,
+                backgroundColor: AppTheme.surfaceLight,
+                color: isCompleted ? AppTheme.success : AppTheme.primary,
+                semanticsLabel: isCompleted ? 'Print complete' : 'Printing',
               ),
             ),
-          ),
+          ],
           if (isCompleted) ...[
             const SizedBox(height: 14),
             GestureDetector(

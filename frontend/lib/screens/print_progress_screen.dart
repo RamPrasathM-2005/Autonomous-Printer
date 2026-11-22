@@ -26,31 +26,24 @@ class PrintProgressScreen extends StatefulWidget {
   State<PrintProgressScreen> createState() => _PrintProgressScreenState();
 }
 
-class _PrintProgressScreenState extends State<PrintProgressScreen>
-    with SingleTickerProviderStateMixin {
+class _PrintProgressScreenState extends State<PrintProgressScreen> {
   final ApiService _apiService = ApiService();
 
-  late AnimationController _animController;
   Timer? _pollTimer;
 
   String? _errorMessage;
   String _statusMessage = 'Checking print status...';
   bool _isCompleted = false;
+  bool _isPrinting = false;
 
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    )..repeat();
-
     _startStatusPolling();
   }
 
   @override
   void dispose() {
-    _animController.dispose();
     _pollTimer?.cancel();
     super.dispose();
   }
@@ -67,16 +60,19 @@ class _PrintProgressScreenState extends State<PrintProgressScreen>
         final status = order.status.toUpperCase();
         setState(() {
           _errorMessage = order.errorMessage;
-          _statusMessage = order.errorMessage != null ? 'Printing paused' : order.statusLabel;
+          _isPrinting = status == 'PRINTING' && order.errorMessage == null;
+          _statusMessage = order.errorMessage != null
+              ? 'Printing paused'
+              : status == 'RELEASED'
+              ? 'Queued for printing'
+              : order.statusLabel;
           if (status == 'COMPLETED') {
             timer.cancel();
-            _animController.stop();
             _isCompleted = true;
             _statusMessage = 'Print complete';
             OrderRecoveryService().markCompleted(widget.orderId);
           } else if (['FAILED', 'EXPIRED', 'REFUNDED'].contains(status)) {
             timer.cancel();
-            _animController.stop();
             _errorMessage = status == 'REFUNDED'
                 ? 'Payment refunded.'
                 : status == 'EXPIRED'
@@ -161,26 +157,23 @@ class _PrintProgressScreenState extends State<PrintProgressScreen>
                                 onRetry: _startStatusPolling,
                               ),
                             ] else ...[
-                              RotationTransition(
-                                turns: _animController,
-                                child: Container(
-                                  width: 84,
-                                  height: 84,
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.primarySurface,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: AppTheme.primary.withValues(
-                                        alpha: 0.3,
-                                      ),
-                                      width: 2,
+                              Container(
+                                width: 84,
+                                height: 84,
+                                decoration: BoxDecoration(
+                                  color: AppTheme.primarySurface,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: AppTheme.primary.withValues(
+                                      alpha: 0.3,
                                     ),
+                                    width: 2,
                                   ),
-                                  child: const Icon(
-                                    Icons.print_rounded,
-                                    size: 46,
-                                    color: AppTheme.primary,
-                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.print_rounded,
+                                  size: 46,
+                                  color: AppTheme.primary,
                                 ),
                               ),
                               const SizedBox(height: 24),
@@ -193,18 +186,21 @@ class _PrintProgressScreenState extends State<PrintProgressScreen>
                                   color: AppTheme.textPrimary,
                                 ),
                               ),
-                              const SizedBox(height: 20),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: LinearProgressIndicator(
-                                  minHeight: 10,
-                                  backgroundColor: AppTheme.surfaceSubtle,
-                                  valueColor:
-                                      const AlwaysStoppedAnimation<Color>(
-                                        AppTheme.accent,
-                                      ),
+                              if (_isPrinting &&
+                                  !MediaQuery.disableAnimationsOf(context)) ...[
+                                const SizedBox(height: 20),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: LinearProgressIndicator(
+                                    minHeight: 10,
+                                    backgroundColor: AppTheme.surfaceSubtle,
+                                    valueColor:
+                                        const AlwaysStoppedAnimation<Color>(
+                                          AppTheme.accent,
+                                        ),
+                                  ),
                                 ),
-                              ),
+                              ],
                               const SizedBox(height: 12),
                             ],
                           ],

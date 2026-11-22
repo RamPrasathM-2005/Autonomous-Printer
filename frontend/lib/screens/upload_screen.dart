@@ -17,6 +17,8 @@ import '../models/document.dart';
 import '../models/print_server.dart';
 import '../services/api_service.dart';
 import '../services/document_bytes_cache.dart';
+import '../services/document_scan_stub.dart'
+    if (dart.library.js_interop) '../services/document_scan_web.dart';
 import 'print_options_screen.dart';
 import '../widgets/ui_state.dart';
 import '../services/web_drag_drop_service.dart';
@@ -92,10 +94,13 @@ String? _validateFileBytes(String filename, List<int> bytes) {
   return null;
 }
 
+enum _DocumentSource { scan, upload }
+
 class SelectedDocItem {
   final String name;
   final int size;
   final List<int> bytes;
+  final int? pageCount;
   bool isCompleted;
   String? error;
 
@@ -103,6 +108,7 @@ class SelectedDocItem {
     required this.name,
     required this.size,
     required this.bytes,
+    this.pageCount,
     this.isCompleted = false,
     this.error,
   });
@@ -139,6 +145,8 @@ class _UploadScreenState extends State<UploadScreen>
 
   final List<SelectedDocItem> _selectedFiles = [];
   bool _isUploading = false;
+  bool _isChoosingDocument = false;
+  int _scanNumber = 0;
   bool _isDragging = false;
   String _uploadStatusText = '';
   String? _uploadError;
@@ -166,7 +174,7 @@ class _UploadScreenState extends State<UploadScreen>
         }
       },
       onFileDropped: (name, bytes) {
-        if (mounted && !_isUploading) {
+        if (mounted && !_isUploading && !_isChoosingDocument) {
           _processRawFile(name: name, rawBytes: bytes);
           setState(() {});
         }
@@ -389,9 +397,7 @@ class _UploadScreenState extends State<UploadScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text(
-              'Unable to download the app. Please try again.',
-            ),
+            content: Text('Unable to download the app. Please try again.'),
             behavior: SnackBarBehavior.floating,
             backgroundColor: AppTheme.primary,
           ),
@@ -408,7 +414,11 @@ class _UploadScreenState extends State<UploadScreen>
 
   int get _totalSizeBytes => _selectedFiles.fold(0, (sum, f) => sum + f.size);
 
-  void _processRawFile({required String name, required Uint8List rawBytes}) {
+  void _processRawFile({
+    required String name,
+    required Uint8List rawBytes,
+    int? pageCount,
+  }) {
     if (rawBytes.isEmpty) {
       setState(() => _uploadError = 'Cannot read "$name": please try again.');
       return;
@@ -427,8 +437,65 @@ class _UploadScreenState extends State<UploadScreen>
     )) {
       _uploadError = null;
       _selectedFiles.add(
-        SelectedDocItem(name: name, size: fileBytes.length, bytes: fileBytes),
+        SelectedDocItem(
+          name: name,
+          size: fileBytes.length,
+          bytes: fileBytes,
+          pageCount: pageCount,
+        ),
       );
+    }
+  }
+
+  Future<void> _chooseDocument() async {
+    if (_isChoosingDocument || _isUploading) return;
+    if (!kIsWeb) {
+      await _pickFiles();
+      return;
+    }
+
+    _isChoosingDocument = true;
+    try {
+      final compact = MediaQuery.sizeOf(context).width < 600;
+      final choice = compact
+          ? await showModalBottomSheet<_DocumentSource>(
+              context: context,
+              useSafeArea: true,
+              builder: (context) =>
+                  const SafeArea(child: _DocumentSourceOptions()),
+            )
+          : await showDialog<_DocumentSource>(
+              context: context,
+              builder: (context) => const Dialog(
+                child: SizedBox(width: 360, child: _DocumentSourceOptions()),
+              ),
+            );
+      if (!mounted || choice == null) return;
+      if (choice == _DocumentSource.upload) {
+        await _pickFiles();
+        return;
+      }
+      final scan = await scanDocument();
+      if (!mounted || scan == null) return;
+      String name;
+      do {
+        name = 'Scan ${++_scanNumber}.pdf';
+      } while (_selectedFiles.any((item) => item.name == name));
+      setState(() {
+        _processRawFile(
+          name: name,
+          rawBytes: scan.bytes,
+          pageCount: scan.pages,
+        );
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _uploadError = 'Unable to open or prepare the scan. Try again.',
+        );
+      }
+    } finally {
+      _isChoosingDocument = false;
     }
   }
 
@@ -480,7 +547,7 @@ class _UploadScreenState extends State<UploadScreen>
   }
 
   Future<void> _handleNext() async {
-    if (_isUploading) return;
+    if (_isUploading || _isChoosingDocument) return;
     if (_selectedFiles.isEmpty) {
       setState(() {
         _uploadError = 'Select a document.';
@@ -844,7 +911,7 @@ class _UploadScreenState extends State<UploadScreen>
 
   Widget _buildDropzone() {
     return Semantics(
-      label: 'Upload PDF, JPG, or PNG files',
+      label: kIsWeb ? 'Add document' : 'Upload PDF, JPG, or PNG files',
       button: true,
       child: Material(
         color: _isDragging
@@ -852,7 +919,7 @@ class _UploadScreenState extends State<UploadScreen>
             : Colors.white.withValues(alpha: .92),
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
-          onTap: _isUploading ? null : _pickFiles,
+          onTap: _isUploading ? null : _chooseDocument,
           borderRadius: BorderRadius.circular(14),
           child: CustomPaint(
             foregroundPainter: _UploadDashedBorder(
@@ -874,14 +941,20 @@ class _UploadScreenState extends State<UploadScreen>
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(
-                        Icons.file_upload_outlined,
+                        kIsWeb
+                            ? Icons.note_add_outlined
+                            : Icons.file_upload_outlined,
                         size: 24,
                         color: AppTheme.primary,
                       ),
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      _isDragging ? 'Drop files here' : 'Upload File',
+                      _isDragging
+                          ? 'Drop files here'
+                          : kIsWeb
+                          ? 'Add document'
+                          : 'Upload File',
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
@@ -891,7 +964,7 @@ class _UploadScreenState extends State<UploadScreen>
                     const SizedBox(height: 6),
                     Text(
                       kIsWeb
-                          ? 'Drop files here or click to browse'
+                          ? 'Drop PDF, JPG, or PNG files here'
                           : 'Tap to browse files',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
@@ -899,11 +972,16 @@ class _UploadScreenState extends State<UploadScreen>
                         color: AppTheme.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'PDF, JPG, PNG',
-                      style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
-                    ),
+                    if (!kIsWeb) ...[
+                      const SizedBox(height: 12),
+                      const Text(
+                        'PDF, JPG, PNG',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppTheme.textMuted,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1037,7 +1115,7 @@ class _UploadScreenState extends State<UploadScreen>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${_formatFileSize(file.size)} / $status',
+                      '${file.pageCount == null ? _formatFileSize(file.size) : '${file.pageCount} ${file.pageCount == 1 ? 'page' : 'pages'} ? ${_formatFileSize(file.size)}'} / $status',
                       style: TextStyle(
                         fontSize: 12,
                         color: file.error != null
@@ -1178,4 +1256,38 @@ class _UploadDashedBorder extends CustomPainter {
   @override
   bool shouldRepaint(_UploadDashedBorder oldDelegate) =>
       oldDelegate.color != color;
+}
+
+class _DocumentSourceOptions extends StatelessWidget {
+  const _DocumentSourceOptions();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              'Add document',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.document_scanner_outlined),
+            title: const Text('Scan & print'),
+            onTap: () => Navigator.pop(context, _DocumentSource.scan),
+          ),
+          ListTile(
+            leading: const Icon(Icons.file_upload_outlined),
+            title: const Text('Upload & print'),
+            onTap: () => Navigator.pop(context, _DocumentSource.upload),
+          ),
+        ],
+      ),
+    );
+  }
 }

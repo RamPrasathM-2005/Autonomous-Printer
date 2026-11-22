@@ -104,6 +104,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('123456'), findsNothing);
       expect(find.text('Copy OTP'), findsNothing);
+      expect(find.text('Queued for printing'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+
+      status = 'PRINTING';
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+      final progress = find.byType(LinearProgressIndicator);
+      expect(tester.widget<LinearProgressIndicator>(progress).value, isNull);
+
+      status = 'COMPLETED';
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(tester.widget<LinearProgressIndicator>(progress).value, 1);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });

@@ -1,0 +1,134 @@
+.ap-scanner, .ap-scanner * { box-sizing: border-box; }
+.ap-scanner {
+  color: #172435;
+  background: #fff;
+  border: 1px solid #d7e2ee;
+  border-radius: 18px;
+  padding: 0;
+  width: min(720px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  font: 15px/1.45 system-ui, sans-serif;
+  overscroll-behavior: contain;
+}
+.ap-scanner::backdrop { background: rgb(13 28 50 / 60%); }
+.ap-scanner header, .ap-scanner footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  background: #fff;
+}
+.ap-scanner header { justify-content: space-between; border-bottom: 1px solid #d7e2ee; }
+.ap-scanner h2 { font-size: 19px; margin: 0; }
+.ap-scanner footer { flex-wrap: wrap; border-top: 1px solid #d7e2ee; }
+.ap-scanner footer:empty { display: none; }
+.ap-scanner button {
+  font: inherit;
+  font-weight: 600;
+  color: #124781;
+  background: #f1f6fc;
+  border: 1px solid #d7e2ee;
+  border-radius: 9px;
+  min-height: 44px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.ap-scanner button:disabled { opacity: .48; cursor: default; }
+.ap-scanner button:focus-visible, .ap-preview:focus-visible { outline: 3px solid #1766c2; outline-offset: 2px; }
+.ap-scanner .ap-primary { color: #fff; background: #1457a2; border-color: #1457a2; }
+.ap-scanner .ap-close { min-width: 44px; font-size: 23px; }
+.ap-body:not(:empty) { padding: 16px 24px; }
+.ap-status { margin: 0; padding: 8px 18px 12px; }
+.ap-status:empty { display: none; }
+.ap-camera {
+  position: relative;
+  width: min(100%, calc(58vh * var(--ap-video-ratio, 1.7778)));
+  margin: auto;
+  background: #172435;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.ap-camera video { display: block; width: 100%; max-height: 58vh; object-fit: contain; }
+.ap-guide { position: absolute; inset: 10% 12%; border: 2px dashed #fff; border-radius: 8px; pointer-events: none; }
+.ap-crop {
+  position: relative;
+  width: min(100%, calc(54vh * var(--ap-ratio)));
+  margin: 12px auto;
+  background: #f1f6fc;
+}
+.ap-crop-image, .ap-crop-outline { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ap-crop-outline { pointer-events: none; background: rgb(56 143 248 / 18%); }
+.ap-scanner .ap-handle {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  transform: translate(-50%, -50%);
+  touch-action: none;
+  cursor: move;
+}
+.ap-handle::after {
+  content: '';
+  display: block;
+  width: 13px;
+  height: 13px;
+  margin: auto;
+  border-radius: 50%;
+  background: #1766c2;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px #1457a2;
+}
+.ap-loupe {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border: 2px solid #fff;
+  border-radius: 10px;
+  box-shadow: 0 3px 12px rgb(0 0 0 / 30%);
+  pointer-events: none;
+  z-index: 1;
+}
+.ap-preview { max-height: 54vh; overflow: auto; background: #eef4fa; border-radius: 9px; }
+.ap-preview canvas { display: block; margin: auto; max-width: 100%; max-height: 54vh; object-fit: contain; }
+.ap-preview.ap-zoom canvas { max-width: none; max-height: none; }
+.ap-pages { margin: 0; padding: 0; max-height: 52vh; overflow: auto; list-style: none; }
+.ap-pages li {
+  display: grid;
+  grid-template-columns: 44px minmax(48px, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  border-bottom: 1px solid #d7e2ee;
+  padding: 8px 0;
+}
+.ap-pages img { width: 44px; height: 52px; object-fit: contain; background: #eef4fa; }
+.ap-pages li div { display: flex; flex-wrap: wrap; gap: 4px; }
+.ap-pages li button { font-size: 13px; }
+.ap-added { animation: ap-added 180ms ease-out; }
+@keyframes ap-added { from { opacity: .45; transform: translateY(5px); } }
+@media (max-width: 560px) {
+  .ap-scanner {
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  .ap-pages li { grid-template-columns: 44px 1fr; }
+  .ap-pages li div { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .ap-added { animation: none; } }
+
+.ap-scanner.ap-confirm {
+  width: min(360px, calc(100% - 32px));
+  height: auto;
+  margin: auto;
+  border-radius: 14px;
+  padding: 0;
+}
+.ap-confirm p { margin: 0; padding: 16px 18px; font-weight: 600; }
