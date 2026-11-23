@@ -144,6 +144,10 @@ class AdminPrintAgentItem(BaseModel):
     printer_count: int = 0
     created_at: str
 
+class AdminPrintAgentPairing(AdminPrintAgentItem):
+    token: str
+
+
 class AdminAgentCupsPrinterItem(BaseModel):
     cups_printer_name: str
     display_name: str

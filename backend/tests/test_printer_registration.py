@@ -67,6 +67,13 @@ def test_printer_registration_validation(client: TestClient, admin_token: str, t
     dept = test_setup["department"]
     server = test_setup["server"]
 
+    bad_transport = client.post("/api/admin/printers", headers=headers, json={
+        "cups_printer_name": "Library", "display_name": "Library", "server_id": server.id,
+        "device_uri": "ipp://192.0.2.5:9100",
+    })
+    assert bad_transport.status_code == 400
+    assert "socket://" in bad_transport.json()["message"]
+
     # 1. Reject invalid print agent
     res_bad_agent = client.post(
         "/api/admin/printers",
@@ -268,6 +275,19 @@ def test_admin_print_agents_and_discovery_dismiss(client: TestClient, admin_toke
     list_res = client.get("/api/admin/print-agents", headers=headers)
     assert list_res.status_code == 200
     assert any(a["id"] == "AGENT-NEW-99" for a in list_res.json())
+
+    assert all("token" not in item for item in list_res.json())
+    first_token = agent_res.json()["token"]
+    def authenticate(token):
+        return client.get("/api/agent/jobs", headers={
+            "Authorization": f"Bearer {token}", "X-Station-ID": "AGENT-NEW-99",
+        }).status_code
+    assert authenticate(first_token) == 200
+    rotated = client.post("/api/admin/print-agents/AGENT-NEW-99/rotate-token", headers=headers)
+    assert rotated.status_code == 200
+    assert rotated.headers["cache-control"] == "no-store"
+    assert authenticate(first_token) == 401
+    assert authenticate(rotated.json()["token"]) == 200
 
     # Dismiss a discovered printer
     disc = DiscoveredPrinter(

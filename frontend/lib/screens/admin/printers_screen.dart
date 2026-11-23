@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../config/theme.dart';
+import '../../config/api_config.dart';
 import '../../widgets/admin/admin_controls.dart';
 import '../../widgets/ui_feedback.dart';
 import '../../widgets/admin/admin_spinner.dart';
@@ -92,6 +93,10 @@ class _PrintersScreenState extends State<PrintersScreen>
     _refreshInFlight = false;
   }
 
+  static bool _printerAvailable(dynamic p) =>
+      p['is_enabled'] != false && p['is_active'] == true &&
+      const {'READY', 'BUSY'}.contains(p['printer_state']);
+
   List<dynamic> get _filteredPrinters {
     return _printers.where((p) {
       final name = (p['display_name'] ?? '').toString().toLowerCase();
@@ -110,7 +115,7 @@ class _PrintersScreenState extends State<PrintersScreen>
           dept.contains(_searchQuery) ||
           serverId.contains(_searchQuery);
 
-      final isActive = p['is_active'] == true;
+      final isActive = _printerAvailable(p);
 
       bool matchesStatus = true;
       if (_statusFilter == 'ACTIVE') {
@@ -123,9 +128,9 @@ class _PrintersScreenState extends State<PrintersScreen>
     }).toList();
   }
 
-  Future<void> _togglePrinterActive(String printerId) async {
+  Future<void> _setPrinterEnabled(String printerId, bool enabled) async {
     try {
-      await AdminApiService.togglePrinterActive(printerId);
+      await AdminApiService.updatePrinter(printerId, {'is_enabled': enabled});
       await _loadData();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -381,7 +386,7 @@ class _PrintersScreenState extends State<PrintersScreen>
     String selectedServerId =
         printer['server_id'] ?? (_agents.isNotEmpty ? _agents.first['id'] : '');
     bool isEnabled = printer['is_enabled'] != false;
-    bool isActive = printer['is_active'] == true;
+    final uriCtrl = TextEditingController(text: printer['device_uri'] ?? '');
 
     final updated = await showDialog<bool>(
       context: context,
@@ -465,6 +470,11 @@ class _PrintersScreenState extends State<PrintersScreen>
                     ),
                   ),
                   const SizedBox(height: 12),
+                  AdminInput(
+                    controller: uriCtrl,
+                    decoration: const InputDecoration(labelText: 'CUPS device URI'),
+                  ),
+                  const SizedBox(height: 12),
                   AdminToggle(
                     title: const Text(
                       'Printer Enabled',
@@ -473,15 +483,10 @@ class _PrintersScreenState extends State<PrintersScreen>
                         fontSize: 14,
                       ),
                     ),
-                    subtitle: const Text(
-                      'Toggle routing and user availability',
-                      style: TextStyle(fontSize: 11),
-                    ),
                     value: isEnabled,
                     contentPadding: EdgeInsets.zero,
                     onChanged: (val) => setDialogState(() {
                       isEnabled = val;
-                      isActive = val;
                     }),
                   ),
                 ],
@@ -507,7 +512,8 @@ class _PrintersScreenState extends State<PrintersScreen>
                       'server_id': selectedServerId,
                       'department_id': selectedDeptId ?? 0,
                       'is_enabled': isEnabled,
-                      'is_active': isActive,
+                      if (uriCtrl.text.trim() != (printer['device_uri'] ?? ''))
+                        'device_uri': uriCtrl.text.trim(),
                     },
                   );
                   if (ctx.mounted) Navigator.of(ctx).pop(true);
@@ -637,10 +643,16 @@ class _PrintersScreenState extends State<PrintersScreen>
                   ],
                 ),
               );
-              final button = FilledButton.icon(
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Register Printer'),
-                onPressed: () => _showRegisterPrinterDialog(),
+              final button = ListenableBuilder(
+                listenable: _tabController,
+                builder: (context, _) {
+                  final addAgent = _tabController.index == 1 || _agents.isEmpty;
+                  return FilledButton.icon(
+                    icon: const Icon(Icons.add, size: 18),
+                    label: Text(addAgent ? 'Add Agent' : 'Register Printer'),
+                    onPressed: addAgent ? _showAddAgentDialog : () => _showRegisterPrinterDialog(),
+                  );
+                },
               );
               if (constraints.maxWidth < 520) {
                 return Column(
@@ -670,7 +682,7 @@ class _PrintersScreenState extends State<PrintersScreen>
   }
 
   Widget _buildPrintersTab() {
-    final activeCount = _printers.where((p) => p['is_active'] == true).length;
+    final activeCount = _printers.where(_printerAvailable).length;
     return RefreshIndicator(
       onRefresh: _loadData,
       child: SingleChildScrollView(
@@ -793,9 +805,9 @@ class _PrintersScreenState extends State<PrintersScreen>
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 40),
         alignment: Alignment.center,
-        child: const Text(
-          'No printers match these filters.',
-          style: TextStyle(color: AppTheme.textMuted),
+        child: Text(
+          _printers.isEmpty ? 'No registered printers.' : 'No printers match these filters.',
+          style: const TextStyle(color: AppTheme.textMuted),
         ),
       );
     }
@@ -849,7 +861,7 @@ class _PrintersScreenState extends State<PrintersScreen>
         ],
         rows: printers.map((p) {
           final String pid = p['id'].toString();
-          final bool isActive = p['is_active'] == true;
+          final bool isActive = _printerAvailable(p);
           final bool isEnabled = p['is_enabled'] != false;
 
           return DataRow(
@@ -917,7 +929,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                 AdminBadge(
                   isActive
                       ? 'Active'
-                      : (isEnabled ? 'Validation pending' : 'Disabled'),
+                      : (!isEnabled ? 'Disabled' : p['test_status'] == 'PENDING' ? 'Validation pending' : p['printer_state'] ?? 'Unknown'),
                   tone: isActive
                       ? AdminTone.success
                       : (isEnabled ? AdminTone.warning : AdminTone.neutral),
@@ -928,9 +940,9 @@ class _PrintersScreenState extends State<PrintersScreen>
                   label: 'Actions for ${p['display_name'] ?? 'printer'}',
                   actions: [
                     AdminTableAction(
-                      isActive ? 'Deactivate Printer' : 'Activate Printer',
+                      isEnabled ? 'Disable Printer' : 'Enable Printer',
                       Icons.power_settings_new,
-                      () => _togglePrinterActive(pid),
+                      () => _setPrinterEnabled(pid, !isEnabled),
                     ),
                     AdminTableAction(
                       'Printer Report',
@@ -967,21 +979,6 @@ class _PrintersScreenState extends State<PrintersScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Print Agents',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              FilledButton.icon(
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('Add Agent'),
-                onPressed: () => _showAddAgentDialog(),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
           Card(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(8),
@@ -1076,13 +1073,13 @@ class _PrintersScreenState extends State<PrintersScreen>
                       ),
                       DataCell(
                         Text(
-                          '${a['ip_address'] ?? a['hostname'] ?? 'Localhost'}',
+                          '${a['ip_address'] ?? a['hostname'] ?? 'Unknown'}',
                           style: const TextStyle(fontSize: 12),
                         ),
                       ),
                       DataCell(
                         AdminBadge(
-                          isOnline ? 'Online' : 'Offline',
+                          a['is_enabled'] == false ? 'Disabled' : isOnline ? 'Online' : 'Offline',
                           tone: isOnline
                               ? AdminTone.success
                               : AdminTone.neutral,
@@ -1108,6 +1105,22 @@ class _PrintersScreenState extends State<PrintersScreen>
                               'Edit Agent',
                               Icons.edit_outlined,
                               () => _showEditAgentDialog(a),
+                            ),
+                            AdminTableAction('Rotate token', Icons.key, () => _rotateAgent(a)),
+                            AdminTableAction(
+                              a['is_enabled'] == false ? 'Enable agent' : 'Disable agent',
+                              Icons.power_settings_new,
+                              () async {
+                                final enable = a['is_enabled'] == false;
+                                try {
+                                  await AdminApiService.updatePrintAgent(a['id'].toString(), {
+                                    'is_enabled': enable, 'status': enable ? 'OFFLINE' : 'DISABLED',
+                                  });
+                                  await _loadData();
+                                } catch (e) {
+                                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Update failed: $e')));
+                                }
+                              },
                             ),
                             AdminTableAction(
                               'Delete Agent',
@@ -1182,7 +1195,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                   AdminInput(
                     controller: ipCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Raspberry Pi Static IP Address *',
+                      labelText: 'Raspberry Pi IP address (optional)',
                       hintText: 'e.g. 172.17.3.6',
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
@@ -1225,12 +1238,12 @@ class _PrintersScreenState extends State<PrintersScreen>
               onPressed: () async {
                 final name = nameCtrl.text.trim();
                 final ip = ipCtrl.text.trim();
-                if (name.isEmpty || ip.isEmpty) {
+                if (name.isEmpty) {
                   ScaffoldMessenger.of(ctx).showSnackBar(
                     AdminToast(
                       width: MediaQuery.sizeOf(ctx).width >= 480 ? 420 : null,
                       content: Text(
-                        'Please enter both Print Agent Name and Static IP.',
+                        'Enter the print agent name.',
                       ),
                     ),
                   );
@@ -1240,7 +1253,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                   final result = await AdminApiService.createPrintAgent({
                     'name': name,
                     'department_id': selectedDeptId,
-                    'ip_address': ip,
+                    'ip_address': ip.isEmpty ? null : ip,
                     'location': descCtrl.text.trim().isNotEmpty
                         ? descCtrl.text.trim()
                         : null,
@@ -1268,15 +1281,48 @@ class _PrintersScreenState extends State<PrintersScreen>
     if (createdAgent != null) {
       await _loadData();
       if (mounted) {
-        _showAgentCupsPrintersDialog(createdAgent);
+        if (createdAgent['token'] != null) await _showPairing(createdAgent);
       }
+    }
+  }
+
+  Future<void> _showPairing(Map<String, dynamic> agent) => showDialog<void>(
+    context: context,
+    builder: (ctx) => AdminDialog(
+      title: const Text('Print agent credentials'),
+      content: SelectableText(
+        'Save these settings in the Pi .env file and restart print-agent. This token is shown once.\n\n'
+        'AGENT_ID=${agent['id']}\nBACKEND_URL=${ApiConfig.backendUrl}/api\nAGENT_TOKEN=${agent['token']}',
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done'))],
+    ),
+  );
+
+  Future<void> _rotateAgent(Map<String, dynamic> agent) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AdminDialog(
+        title: Text('Rotate token for ${agent['name']}?'),
+        content: const Text('The current Pi token will stop working.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Rotate token')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      final credentials = await AdminApiService.rotateAgentToken(agent['id'].toString());
+      if (mounted) await _showPairing(credentials);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Token rotation failed: $e')));
     }
   }
 
   Future<void> _showAgentCupsPrintersDialog(Map<String, dynamic> agent) async {
     final agentId = agent['id'].toString();
     final agentName = agent['name'] ?? agentId;
-    final agentIp = agent['ip_address'] ?? '127.0.0.1';
+    final agentAddress = agent['ip_address'] ?? agent['hostname'];
     final deptId = agent['department_id'] as int?;
 
     List<dynamic> cupsPrinters = [];
@@ -1348,8 +1394,8 @@ class _PrintersScreenState extends State<PrintersScreen>
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      Text(
-                        'Raspberry Pi Station at $agentIp',
+                      if (agentAddress != null) Text(
+                        agentAddress.toString(),
                         style: const TextStyle(
                           fontSize: 12,
                           color: AppTheme.textMuted,
@@ -1360,7 +1406,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                 ),
                 IconButton(
                   icon: const Icon(Icons.refresh, size: 20),
-                  tooltip: 'Rescan Pi CUPS',
+                  tooltip: 'Refresh printer list',
                   onPressed: () {
                     setDialogState(() {
                       isLoadingCups = true;
@@ -1380,16 +1426,8 @@ class _PrintersScreenState extends State<PrintersScreen>
                         children: [
                           const AdminSpinner(),
                           const SizedBox(height: 16),
-                          Text(
-                            'Connecting to Print Agent at $agentIp...',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: AppTheme.textMuted,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
                           const Text(
-                            'Scanning CUPS queues on Raspberry Pi...',
+                            'Loading reported printers...',
                             style: TextStyle(
                               fontSize: 11,
                               color: AppTheme.textMuted,
@@ -1440,25 +1478,17 @@ class _PrintersScreenState extends State<PrintersScreen>
                                         color: AppTheme.textMuted,
                                       ),
                                       const SizedBox(height: 12),
-                                      const Text(
-                                        'No printers discovered by this station.',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      const Text(
-                                        'Printers configured on this Raspberry Pi will appear here automatically.',
-                                        style: TextStyle(
-                                          color: AppTheme.textMuted,
-                                          fontSize: 12,
-                                        ),
+                                      Text(
+                                        agent['last_heartbeat'] == null
+                                            ? 'Waiting for the first station heartbeat.'
+                                            : 'No printers reported.',
+                                        style: const TextStyle(fontWeight: FontWeight.w600),
                                       ),
                                       const SizedBox(height: 16),
                                       FilledButton.tonalIcon(
                                         icon: const Icon(Icons.add, size: 16),
                                         label: const Text(
-                                          'Manually Add Printer to Agent',
+                                          'Add printer manually',
                                         ),
                                         onPressed: () {
                                           Navigator.pop(ctx);

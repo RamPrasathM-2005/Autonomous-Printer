@@ -49,10 +49,11 @@ class PrinterDiscovery:
             return list(self.devices)
 
     def provision(self, assignments, installed):
+        installed = {name.casefold() for name in installed}
         advertised = {d['device_uri'] for d in self.devices}
         for item in assignments[:32]:
             name, uri = item.get('cups_printer_name', ''), item.get('device_uri', '')
-            if name in installed or uri not in advertised or not re.fullmatch(r'[A-Za-z0-9_-]{1,127}', name):
+            if name.casefold() in installed or uri not in advertised or not re.fullmatch(r'[A-Za-z0-9_-]{1,127}', name):
                 continue
             if time.monotonic() - self.attempts.get(name, -60) < 60:
                 continue

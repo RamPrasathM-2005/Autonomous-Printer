@@ -5,6 +5,7 @@ import re
 import csv
 import time
 import secrets
+from urllib.parse import urlsplit
 from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import func, text
@@ -22,7 +23,7 @@ from app.db.models.order import Order, OrderStatus
 from app.db.models.document import Document
 from app.db.models.refund import Refund, RefundStatus
 from app.db.models.payment import Payment, PaymentStatus
-from app.config.security import hash_password
+from app.config.security import hash_password, hash_token
 from app.utils.state_machine import validate_job_transition, validate_order_transition
 from app.services.audit_service import audit_service
 from app.services.otp_service import otp_service
@@ -37,6 +38,7 @@ from app.schemas.admin import (
     AdminDiscoveredPrinterItem,
     AdminPrintAgentItem,
     AdminPrintAgentCreate,
+    AdminPrintAgentPairing,
     AdminPrintServerUpdate,
     AdminAgentCupsPrinterItem,
     AdminUserItem,
@@ -269,6 +271,15 @@ class AdminService:
         return results
 
     @staticmethod
+    def validate_printer_uri(uri: str) -> None:
+        try:
+            device = urlsplit(uri)
+            if device.scheme in ("ipp", "ipps") and device.port == 9100:
+                raise AppException("Use socket:// for raw printing on port 9100, or enter the printer's IPP endpoint.", status_code=400)
+        except ValueError:
+            raise AppException("Invalid printer device URI.", status_code=400)
+
+    @staticmethod
     def create_printer(data: AdminPrinterCreate, db: Session) -> AdminPrinterItem:
         import uuid
         from datetime import datetime, timezone
@@ -287,7 +298,7 @@ class AdminService:
         # Check for duplicate CUPS name on same agent
         existing = db.query(Printer).filter(
             Printer.server_id == data.server_id,
-            Printer.cups_printer_name == data.cups_printer_name.strip()
+            func.lower(Printer.cups_printer_name) == data.cups_printer_name.strip().lower()
         ).first()
         if existing:
             raise AppException(
@@ -299,8 +310,10 @@ class AdminService:
         device_uri = (data.device_uri or "").strip()
         proto = (data.protocol or "Socket").strip()
         ip = (data.ip_address or "").strip()
-        discovered = db.query(DiscoveredPrinter).filter_by(
-            server_id=data.server_id, cups_printer_name=data.cups_printer_name.strip()).first()
+        discovered = db.query(DiscoveredPrinter).filter(
+            DiscoveredPrinter.server_id == data.server_id,
+            func.lower(DiscoveredPrinter.cups_printer_name) == data.cups_printer_name.strip().lower(),
+        ).first()
         if discovered:
             device_uri = device_uri or discovered.device_uri or ""
             ip = ip or discovered.ip_address or ""
@@ -314,6 +327,8 @@ class AdminService:
             else:
                 device_uri = f"socket://{ip}:9100"
 
+        AdminService.validate_printer_uri(device_uri)
+
         # Unique printer ID
         printer_id = f"PRN-{uuid.uuid4().hex[:8].upper()}"
 
@@ -323,7 +338,7 @@ class AdminService:
             id=printer_id,
             server_id=data.server_id,
             department_id=dept_id,
-            cups_printer_name=data.cups_printer_name.strip(),
+            cups_printer_name=discovered.cups_printer_name if discovered else data.cups_printer_name.strip(),
             display_name=data.display_name.strip(),
             ip_address=ip or None,
             protocol=proto,
@@ -345,10 +360,8 @@ class AdminService:
         db.add(new_printer)
 
         # If it was in DiscoveredPrinter, remove from discovered queue
-        disc_id = f"{data.server_id}::{data.cups_printer_name.strip()}"
-        disc = db.query(DiscoveredPrinter).filter(DiscoveredPrinter.id == disc_id).first()
-        if disc:
-            db.delete(disc)
+        if discovered:
+            db.delete(discovered)
 
         db.commit()
         db.refresh(new_printer)
@@ -488,7 +501,17 @@ class AdminService:
         if data.protocol is not None:
             printer.protocol = data.protocol.strip()
         if data.device_uri is not None:
-            printer.device_uri = data.device_uri.strip() or None
+            AdminService.validate_printer_uri(data.device_uri.strip())
+            new_uri = data.device_uri.strip() or None
+            if new_uri != printer.device_uri:
+                printer.device_uri = new_uri
+                printer.is_active = False
+                printer.test_status = "PENDING"
+                printer.test_message = "Awaiting confirmation from the assigned agent."
+                printer.last_seen = None
+                scheme = urlsplit(new_uri or "").scheme
+                if scheme in ("ipp", "ipps", "socket", "lpd"):
+                    printer.protocol = {"ipp": "IPP", "ipps": "IPP", "socket": "Socket", "lpd": "LPD"}[scheme]
         if data.model is not None:
             printer.model = data.model.strip() or None
         if data.location is not None:
@@ -540,7 +563,7 @@ class AdminService:
 
     @staticmethod
     def delete_printer(printer_id: str, db: Session) -> bool:
-        printer = db.query(Printer).filter(Printer.id == printer_id).first()
+        printer = db.query(Printer).filter(Printer.id == printer_id).with_for_update().first()
         if not printer:
             raise AppException(f"Printer '{printer_id}' not found", status_code=404)
 
@@ -552,6 +575,8 @@ class AdminService:
         if active_jobs > 0:
             raise AppException("Cannot delete printer while active print jobs are in progress.", status_code=400)
 
+        if db.query(PrintJob.id).filter_by(printer_id=printer_id).first():
+            raise AppException("This printer has print history. Disable it to preserve its records.", status_code=409)
         display_name = printer.display_name
         db.delete(printer)
         db.commit()
@@ -612,8 +637,7 @@ class AdminService:
         return results
 
     @staticmethod
-    def create_print_server(data: AdminPrintAgentCreate, db: Session) -> AdminPrintAgentItem:
-        import hashlib
+    def create_print_server(data: AdminPrintAgentCreate, db: Session) -> AdminPrintAgentPairing:
         import uuid
 
         dept = None
@@ -630,7 +654,7 @@ class AdminService:
             raise AppException(f"Print Agent with ID '{agent_id}' already exists", status_code=400)
 
         token = data.token or f"agent-sec-{secrets.token_hex(16)}"
-        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        token_hash = hash_token(token)
 
         location = data.location.strip() if data.location else (f"{dept.name} Station" if dept else data.name.strip())
 
@@ -663,8 +687,20 @@ class AdminService:
         agents = AdminService.get_print_servers(db)
         for a in agents:
             if a.id == server.id:
-                return a
+                return AdminPrintAgentPairing(**a.model_dump(), token=token)
         raise AppException("Failed to load created print agent", status_code=500)
+
+    @staticmethod
+    def rotate_agent_token(server_id: str, db: Session) -> dict:
+        server = db.query(PrintServer).filter_by(id=server_id).with_for_update().first()
+        if not server:
+            raise AppException("Print agent not found.", status_code=404)
+        token = secrets.token_urlsafe(32)
+        server.device_token_hash = hash_token(token)
+        audit_service.log(db, action="PRINT_AGENT_TOKEN_ROTATED", actor_type="ADMIN",
+                          entity_type="PrintServer", entity_id=server_id)
+        db.commit()
+        return {"id": server_id, "token": token}
 
     @staticmethod
     def get_agent_cups_printers(server_id: str, db: Session) -> List[AdminAgentCupsPrinterItem]:
@@ -691,7 +727,7 @@ class AdminService:
                                    "ip_address": d.ip_address, "status": d.reported_status or "UNKNOWN"})
         for p in db.query(Printer).filter(Printer.server_id == server_id).all():
             agent_cups.append({"cups_printer_name": p.cups_printer_name, "device_uri": p.device_uri,
-                               "ip_address": p.ip_address, "status": printer_state(p, server)})
+                               "ip_address": p.ip_address, "status": printer_state(p, server) if recent(p.last_seen) else "NOT RECENTLY SEEN"})
 
         results: List[AdminAgentCupsPrinterItem] = []
         seen = set()
@@ -716,12 +752,15 @@ class AdminService:
 
     @staticmethod
     def delete_print_server(server_id: str, db: Session) -> bool:
-        server = db.query(PrintServer).filter(PrintServer.id == server_id).first()
+        server = db.query(PrintServer).filter(PrintServer.id == server_id).with_for_update().first()
         if not server:
             raise AppException(f"Print Agent '{server_id}' not found", status_code=404)
 
         server_name = server.name
-        # Automatically cascade delete or unmap assigned printers
+        if (db.query(Order.id).filter_by(print_server_id=server_id).first()
+                or db.query(PrintJob.id).filter_by(server_id=server_id).first()):
+            raise AppException("This station has order or print history. Disable it to preserve its records.", status_code=409)
+
         printers = db.query(Printer).filter(Printer.server_id == server_id).all()
         for p in printers:
             db.delete(p)

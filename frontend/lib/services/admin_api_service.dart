@@ -523,7 +523,7 @@ class AdminApiService {
       try {
         final err = jsonDecode(response.body);
         throw Exception(err['message'] ?? 'Failed to register printer.');
-      } catch (_) {
+      } on FormatException {
         throw Exception('Failed to register printer (HTTP ${response.statusCode}).');
       }
     }
@@ -562,12 +562,8 @@ class AdminApiService {
         .timeout(const Duration(seconds: 15));
 
     if (response.statusCode >= 400) {
-      try {
-        final err = jsonDecode(response.body);
-        throw Exception(err['message'] ?? 'Failed to delete printer.');
-      } catch (_) {
-        throw Exception('Failed to delete printer.');
-      }
+      final err = jsonDecode(response.body);
+      throw Exception(err['message'] ?? 'Failed to delete printer.');
     }
   }
 
@@ -590,19 +586,12 @@ class AdminApiService {
       try {
         final err = jsonDecode(response.body);
         throw Exception(err['message'] ?? 'Failed to update printer.');
-      } catch (_) {
+      } on FormatException {
         throw Exception('Failed to update printer (HTTP ${response.statusCode}).');
       }
     }
 
     return jsonDecode(response.body) as Map<String, dynamic>;
-  }
-
-  static Future<Map<String, dynamic>> togglePrinterActive(String id) async {
-    final current = await getPrinters();
-    final p = current.firstWhere((item) => item['id'].toString() == id, orElse: () => null);
-    final currentActive = p != null && p['is_active'] == true;
-    return await updatePrinter(id, {'is_active': !currentActive, 'is_enabled': !currentActive});
   }
 
   static Future<List<dynamic>> getPrintAgents() async {
@@ -648,6 +637,15 @@ class AdminApiService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  static Future<Map<String, dynamic>> rotateAgentToken(String id) async {
+    final response = await http.post(
+      Uri.parse('${ApiConfig.backendUrl}/api/admin/print-agents/${Uri.encodeComponent(id)}/rotate-token'),
+      headers: await AdminAuthService.getAuthenticatedHeaders(),
+    ).timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) throw Exception('Server returned ${response.statusCode}.');
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   static Future<void> deletePrintAgent(String serverId) async {
     final origin = ApiConfig.backendUrl;
     final response = await http
@@ -658,12 +656,8 @@ class AdminApiService {
         .timeout(const Duration(seconds: 15));
 
     if (response.statusCode >= 400) {
-      try {
-        final err = jsonDecode(response.body);
-        throw Exception(err['message'] ?? 'Failed to delete print agent.');
-      } catch (_) {
-        throw Exception('Failed to delete print agent.');
-      }
+      final err = jsonDecode(response.body);
+      throw Exception(err['message'] ?? 'Failed to delete print agent.');
     }
   }
 

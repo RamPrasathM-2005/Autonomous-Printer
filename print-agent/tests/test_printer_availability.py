@@ -38,7 +38,7 @@ def test_uninstalled_advertised_printer_is_discovered_and_mapping_provisions(mon
     discovery.provision([printer], set())
     assert run.call_args.args[0][0] == '/usr/sbin/lpadmin'
     assert printer['device_uri'] in run.call_args.args[0]
-    discovery.provision([printer], {printer['cups_printer_name']})
+    discovery.provision([printer], {printer['cups_printer_name'].upper()})
     assert run.call_count == 2
 
 

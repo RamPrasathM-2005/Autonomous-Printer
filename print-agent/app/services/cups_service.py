@@ -14,6 +14,13 @@ from app.services.file_service import file_service
 
 class CupsService:
     @staticmethod
+    def resolve_queue_name(requested, printers):
+        if requested in printers:
+            return requested
+        matches = [name for name in printers if name.casefold() == requested.casefold()]
+        return matches[0] if len(matches) == 1 else requested
+
+    @staticmethod
     def is_physical_uri(uri: str) -> bool:
         """Reject file sinks and missing devices in physical mode."""
         return str(uri or "").lower().startswith(("usb://", "hp:/", "hpfax:/", "ipp://", "ipps://", "socket://", "lpd://", "dnssd://", "parallel:/", "serial:/"))
@@ -314,6 +321,7 @@ class CupsService:
         if self.has_pycups and not self.mock_mode:
             conn = self.cups.Connection(host=config.CUPS_SERVER)
             printers = conn.getPrinters()
+            target_printer = self.resolve_queue_name(target_printer, printers)
             if target_printer not in printers:
                 raise CupsException(f"Assigned printer '{target_printer}' does not exist in CUPS.")
             if not self.is_physical_uri(printers[target_printer].get("device-uri")):
@@ -569,6 +577,7 @@ class CupsService:
             try:
                 conn = self.cups.Connection(host=config.CUPS_SERVER)
                 printers = conn.getPrinters()
+                cups_name = self.resolve_queue_name(cups_name, printers)
                 if cups_name in printers:
                     cups_exists = True
                     info = printers[cups_name]

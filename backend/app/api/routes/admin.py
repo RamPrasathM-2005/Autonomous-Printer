@@ -14,6 +14,7 @@ from app.schemas.admin import (
     AdminDiscoveredPrinterItem,
     AdminPrintAgentItem,
     AdminPrintAgentCreate,
+    AdminPrintAgentPairing,
     AdminPrintServerUpdate,
     AdminAgentCupsPrinterItem,
     AdminUserItem,
@@ -136,16 +137,25 @@ def get_admin_print_agents(
     """
     return admin_service.get_print_servers(db)
 
-@router.post("/print-agents", response_model=AdminPrintAgentItem, status_code=status.HTTP_201_CREATED)
+@router.post("/print-agents", response_model=AdminPrintAgentPairing, status_code=status.HTTP_201_CREATED)
 def create_admin_print_agent(
     data: AdminPrintAgentCreate,
+    response: Response,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
     """
     Registers a new Raspberry Pi Print Agent station.
     """
+    response.headers["Cache-Control"] = "no-store"
     return admin_service.create_print_server(data, db)
+
+@router.post("/print-agents/{server_id}/rotate-token")
+def rotate_admin_agent_token(server_id: str, response: Response, admin: User = Depends(get_current_admin),
+                             db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    return admin_service.rotate_agent_token(server_id, db)
+
 
 @router.patch("/print-agents/{server_id}")
 @router.patch("/print-servers/{server_id}")
