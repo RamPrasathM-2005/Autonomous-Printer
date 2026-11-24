@@ -82,7 +82,8 @@ frontend/android/.kotlin/
 graphify-out/
 .graphify*
 
-# Local backups and release archives
+# Local deployment files, backups and release archives
+/deploy/
 backups/
 release-artifacts/
 docs/Autonomous_Printer_Architecture_and_Developer_Handbook.pdf
