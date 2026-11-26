@@ -368,8 +368,10 @@ class ApiService {
     return result['success'] == true;
   }
 
-  Future<void> reconcilePayment(String id) async {
-    await _post('/api/payments/reconcile', {'orderId': id});
+  Future<Map<String, dynamic>> reconcilePayment(String id) async {
+    return Map<String, dynamic>.from(
+      await _post('/api/payments/reconcile', {'orderId': id}),
+    );
   }
 
   Future<void> releaseOrder(String id, String otp) async {

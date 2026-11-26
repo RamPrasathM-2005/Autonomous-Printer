@@ -193,8 +193,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
       _message = null;
     });
     try {
-      await _api.reconcilePayment(widget.order.id);
-      await _showConfirmedOrder();
+      final result = await _api.reconcilePayment(widget.order.id);
+      if (!mounted) return;
+      if (result['paid'] == true) {
+        await _showConfirmedOrder();
+      } else {
+        setState(() => _message = paymentStatusMessage(result));
+      }
     } catch (e) {
       if (mounted) {
         setState(

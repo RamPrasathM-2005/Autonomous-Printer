@@ -292,3 +292,19 @@ def test_lost_refund_response_recovers_only_matching_order(client, checkout_orde
     assert refund.status == (RefundStatus.COMPLETED if matches else RefundStatus.FAILED)
     assert gateway.payment.refund.call_count == 1
     assert db_session.query(Payment).one().status == (PaymentStatus.REFUNDED if matches else PaymentStatus.CAPTURED)
+
+
+@pytest.mark.parametrize("provider_status,expected", [(None, "NOT_ATTEMPTED"), ("authorized", "AUTHORIZED"), ("failed", "FAILED")])
+def test_payment_status_explains_provider_outcome(client, checkout_order, gateway, provider_status, expected):
+    payment = client.post('/api/payments/create', json={'orderId': checkout_order}).json()
+    if provider_status:
+        entity = gateway.capture(payment['razorpayOrderId'])
+        entity['status'] = provider_status
+    result = client.post('/api/payments/reconcile', json={'orderId': checkout_order})
+    assert result.status_code == 200
+    assert result.json()['status'] == expected
+    assert result.json()['paid'] is False
+
+
+def test_payment_status_before_checkout_is_not_started(client, checkout_order):
+    assert client.post('/api/payments/reconcile', json={'orderId': checkout_order}).json()['status'] == 'NOT_STARTED'

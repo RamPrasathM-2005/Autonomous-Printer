@@ -104,6 +104,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
           : c.rangeOption;
       return {
         'document_id': c.document.id,
+        'sourceCategory': c.document.sourceCategory,
         'settings': {
           'copies': c.copies,
           'colour': c.isColor,
@@ -143,7 +144,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
 
     try {
       final order = await _ensureOrderCreated();
-      final payment = _payment ?? await _api.createPaymentOrder(order.id);
+      final payment = await _api.createPaymentOrder(order.id);
       _payment = payment;
 
       if (!mounted) return;
@@ -238,7 +239,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
     });
 
     try {
-      await _api.reconcilePayment(_currentOrder!.id);
+      final result = await _api.reconcilePayment(_currentOrder!.id);
       final order = await _api.getOrder(_currentOrder!.id);
 
       if (!mounted) return;
@@ -284,7 +285,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       } else {
         setState(
           () => _message = order.status == 'CREATED'
-              ? 'Payment unconfirmed. Check status before paying again.'
+              ? paymentStatusMessage(result)
               : order.statusLabel,
         );
       }

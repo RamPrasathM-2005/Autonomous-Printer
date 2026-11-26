@@ -157,7 +157,7 @@ class InvoiceService {
       final rate = order.isColor ? 10.0 : 2.0;
       tableData.add([
         '1',
-        'Print Document Order',
+        order.printSettings.documentFilename ?? 'Document',
         order.pageRange.toLowerCase() == 'all' ? 'all' : order.pageRange,
         order.isColor ? 'Full Color' : 'Black & White',
         order.duplex ? 'Double-Sided' : 'Single-Sided',
@@ -459,6 +459,11 @@ class InvoiceService {
 
               pw.SizedBox(height: 18),
 
+              pw.Text(
+                'Category: ${order.receiptCategory}',
+                style: const pw.TextStyle(fontSize: 10),
+              ),
+              pw.SizedBox(height: 8),
               // Specifications Header and Summary Box
               pw.Row(
                 crossAxisAlignment: pw.CrossAxisAlignment.end,

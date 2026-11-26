@@ -34,6 +34,7 @@ class OrderItemConfig(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     documentId: str = Field(..., alias="documentId")
+    sourceCategory: Literal["upload", "scan"] = "upload"
     settings: PrintSettingsSchema = Field(default_factory=PrintSettingsSchema)
 
     @model_validator(mode="before")

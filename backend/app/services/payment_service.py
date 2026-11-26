@@ -202,8 +202,12 @@ class PaymentService:
         if order.status in PAID_STATES:
             return {"status": "SUCCESS", "orderStatus": order.status.value, "paid": True}
         payment = db.query(Payment).filter(Payment.order_id == order_id).with_for_update().populate_existing().first()
-        if order.status not in {OrderStatus.CREATED, OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.CANCELLED, OrderStatus.EXPIRED, OrderStatus.FAILED} or not payment or not GATEWAY_ORDER.fullmatch(payment.razorpay_order_id):
-            return {"status": "PENDING", "orderStatus": order.status.value, "paid": False}
+        if order.status == OrderStatus.REFUNDED:
+            return {"status": "REFUNDED", "orderStatus": order.status.value, "paid": False}
+        if not payment:
+            return {"status": "NOT_STARTED", "orderStatus": order.status.value, "paid": False}
+        if order.status not in {OrderStatus.CREATED, OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.CANCELLED, OrderStatus.EXPIRED, OrderStatus.FAILED} or not GATEWAY_ORDER.fullmatch(payment.razorpay_order_id or ""):
+            return {"status": "REVIEW_REQUIRED", "orderStatus": order.status.value, "paid": False}
         gateway = cls._gateway_client()
         result = cls._gateway_call(gateway.order.payments, payment.razorpay_order_id)
         if not isinstance(result, dict) or not isinstance(result.get('items'), list):
@@ -213,6 +217,10 @@ class PaymentService:
                 cls._fulfill(db, order, payment, entity)
                 return {"status": "SUCCESS" if order.status in PAID_STATES else order.status.value,
                         "orderStatus": order.status.value, "paid": order.status in PAID_STATES}
+        if result['items'] and all(isinstance(entity, dict) and entity.get('status') == 'failed' for entity in result['items']):
+            return {"status": "FAILED", "orderStatus": order.status.value, "paid": False}
+        if not result['items']:
+            return {"status": "NOT_ATTEMPTED", "orderStatus": order.status.value, "paid": False}
         if any(entity.get('status') == 'authorized' for entity in result['items']):
             return {"status": "AUTHORIZED", "orderStatus": order.status.value, "paid": False}
         return {"status": "PENDING", "orderStatus": order.status.value, "paid": False}

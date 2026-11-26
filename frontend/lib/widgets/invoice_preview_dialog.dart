@@ -235,7 +235,7 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
       final rate = widget.order.isColor ? 10.0 : 2.0;
       tableData.add([
         '1',
-        'Print Document Order',
+        widget.order.printSettings.documentFilename ?? 'Document',
         widget.order.pageRange.toLowerCase() == 'all'
             ? 'all'
             : widget.order.pageRange,
@@ -284,7 +284,10 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
                   ),
                   border: Border(bottom: BorderSide(color: borderColor)),
                 ),
-                child: Row(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     const Icon(
                       Icons.receipt_long_rounded,
@@ -300,7 +303,6 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
                         color: darkText,
                       ),
                     ),
-                    const Spacer(),
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
@@ -390,9 +392,10 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           // Header Row
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            runSpacing: 12,
+                            spacing: 16,
                             children: [
                               // Left: Logo & College branding
                               Column(
@@ -615,6 +618,11 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
 
                           const SizedBox(height: 18),
 
+                          Text(
+                            'Category: ${widget.order.receiptCategory}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          const SizedBox(height: 8),
                           // Document Print Specifications & Summary
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.end,
@@ -644,9 +652,10 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      alignment: WrapAlignment.spaceBetween,
                                       children: [
                                         const Text(
                                           'Total Printed Pages:',
@@ -666,9 +675,10 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
                                       ],
                                     ),
                                     const SizedBox(height: 3),
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      alignment: WrapAlignment.spaceBetween,
                                       children: [
                                         const Text(
                                           'Copies Multiplier:',
@@ -688,9 +698,10 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
                                       ],
                                     ),
                                     const SizedBox(height: 8),
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      alignment: WrapAlignment.spaceBetween,
                                       children: [
                                         const Text(
                                           'Total Paid:',

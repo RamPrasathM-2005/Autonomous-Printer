@@ -21,6 +21,18 @@ from fastapi import Request
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"], dependencies=[Depends(customer_access)])
 
+def receipt_settings(db, order):
+    from app.db.models.document import Document
+    cfg = dict(order.print_settings or {})
+    if not cfg.get("document_filename"):
+        doc = db.get(Document, order.document_id)
+        if doc:
+            cfg["document_filename"] = doc.original_filename
+    if "source_category" not in cfg and not cfg.get("items"):
+        cfg["source_category"] = "unknown"
+    return cfg
+
+
 @router.post("", response_model=OrderResponse, status_code=status.HTTP_201_CREATED)
 def create_order(
     request: Request,
@@ -45,7 +57,7 @@ def create_order(
         department=order.department,
         document_id=order.document_id,
         print_server_id=order.print_server_id,
-        print_settings=order.print_settings,
+        print_settings=receipt_settings(db, order),
         total_pages=order.total_pages,
         copies=order.copies,
         amount=float(order.amount),
@@ -85,7 +97,7 @@ def get_my_orders(
                 department=o.department,
                 document_id=o.document_id,
                 print_server_id=o.print_server_id,
-                print_settings=o.print_settings,
+                print_settings=receipt_settings(db, o),
                 total_pages=o.total_pages,
                 copies=o.copies,
                 amount=float(o.amount),
@@ -159,7 +171,7 @@ def get_active_order(
         department=order.department,
         document_id=order.document_id,
         print_server_id=order.print_server_id,
-        print_settings=order.print_settings,
+        print_settings=receipt_settings(db, order),
         total_pages=order.total_pages,
         copies=order.copies,
         amount=float(order.amount),
@@ -262,7 +274,7 @@ def list_orders(request: Request, db: Session = Depends(get_db)):
             user_id=o.user_id,
             document_id=o.document_id,
             print_server_id=o.print_server_id,
-            print_settings=o.print_settings,
+            print_settings=receipt_settings(db, o),
             total_pages=o.total_pages,
             copies=o.copies,
             amount=float(o.amount),
@@ -294,7 +306,7 @@ def get_order(
         department=order.department,
         document_id=order.document_id,
         print_server_id=order.print_server_id,
-        print_settings=order.print_settings,
+        print_settings=receipt_settings(db, order),
         total_pages=order.total_pages,
         copies=order.copies,
         amount=float(order.amount),

@@ -101,6 +101,7 @@ class SelectedDocItem {
   final int size;
   final List<int> bytes;
   final int? pageCount;
+  final bool scanned;
   bool isCompleted;
   String? error;
 
@@ -109,6 +110,7 @@ class SelectedDocItem {
     required this.size,
     required this.bytes,
     this.pageCount,
+    this.scanned = false,
     this.isCompleted = false,
     this.error,
   });
@@ -422,6 +424,7 @@ class _UploadScreenState extends State<UploadScreen>
     required String name,
     required Uint8List rawBytes,
     int? pageCount,
+    bool scanned = false,
   }) {
     if (rawBytes.isEmpty) {
       setState(() => _uploadError = 'Cannot read "$name": please try again.');
@@ -443,6 +446,7 @@ class _UploadScreenState extends State<UploadScreen>
       _selectedFiles.add(
         SelectedDocItem(
           name: name,
+          scanned: scanned,
           size: fileBytes.length,
           bytes: fileBytes,
           pageCount: pageCount,
@@ -490,6 +494,7 @@ class _UploadScreenState extends State<UploadScreen>
           name: name,
           rawBytes: scan.bytes,
           pageCount: scan.pages,
+          scanned: true,
         );
       });
     } catch (_) {
@@ -596,6 +601,7 @@ class _UploadScreenState extends State<UploadScreen>
           _uploadProgress = (i + 1) / total;
         });
 
+        doc.sourceCategory = item.scanned ? "scan" : "upload";
         uploadedDocs.add(doc);
       }
 

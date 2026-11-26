@@ -4,6 +4,7 @@ class UploadedDocument {
   final int pages;
   final int size;
   final String status;
+  String sourceCategory = "upload";
 
   UploadedDocument({
     required this.documentId,

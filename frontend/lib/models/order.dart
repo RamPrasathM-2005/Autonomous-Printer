@@ -4,14 +4,17 @@ class PrintLineItem {
   final int copies;
   final bool colour;
   final String amount;
+  final String sourceCategory;
   const PrintLineItem({
     required this.filename,
     required this.pages,
     required this.copies,
     required this.colour,
     required this.amount,
+    this.sourceCategory = "upload",
   });
   factory PrintLineItem.fromJson(Map<String, dynamic> json) => PrintLineItem(
+    sourceCategory: json['source_category'] ?? "upload",
     filename: json['filename'] as String? ?? 'Document',
     pages: (json['pages'] as num?)?.toInt() ?? 0,
     copies: (json['copies'] as num?)?.toInt() ?? 1,
@@ -32,6 +35,8 @@ class PrintSettings {
   final String? cupsPrinterName;
   final String? printerName;
   final bool printerSelectionLocked;
+  final String? documentFilename;
+  final String sourceCategory;
 
   PrintSettings({
     this.pageRange = 'all',
@@ -45,6 +50,8 @@ class PrintSettings {
     this.cupsPrinterName,
     this.printerName,
     this.printerSelectionLocked = false,
+    this.documentFilename,
+    this.sourceCategory = "upload",
   });
 
   Map<String, dynamic> toJson() => {
@@ -68,6 +75,8 @@ class PrintSettings {
       paperSize: json['paperSize'] ?? json['paper_size'] ?? 'A4',
       orientation: json['orientation'] ?? 'portrait',
       mockPrinting: json['mockPrinting'] == true,
+      documentFilename: json['document_filename'],
+      sourceCategory: json['source_category'] ?? "upload",
       cupsPrinterName: json['cups_printer_name'],
       printerName: json['printer_name'],
       printerSelectionLocked: json['printer_selection_locked'] == true,
@@ -152,6 +161,21 @@ class PrintOrder {
   bool get isColor => printSettings.colour;
   bool get duplex => printSettings.sides != 'one-sided';
   String get paperSize => printSettings.paperSize;
+  String get receiptCategory {
+    final sources = printSettings.items.isNotEmpty
+        ? printSettings.items.map((item) => item.sourceCategory).toSet()
+        : {printSettings.sourceCategory};
+    return sources
+        .map(
+          (source) => switch (source) {
+            'scan' => 'Scan & Print',
+            'upload' => 'Upload & Print',
+            _ => 'Not recorded',
+          },
+        )
+        .join(' / ');
+  }
+
   String get pageRange => printSettings.pageRange;
 
   factory PrintOrder.fromJson(Map<String, dynamic> json) {
@@ -231,7 +255,9 @@ class OrderOtp {
     return OrderOtp(
       orderId: json['orderId'] ?? json['order_id'] ?? '',
       otp: json['otp'] ?? '',
-      expiresAt: DateTime.tryParse((json['expiresAt'] ?? json['expires_at'] ?? '').toString()),
+      expiresAt: DateTime.tryParse(
+        (json['expiresAt'] ?? json['expires_at'] ?? '').toString(),
+      ),
       printerOtps: json['printerOtps'] ?? json['printer_otps'],
       selectedPrinter: json['selectedPrinter'] ?? json['selected_printer'],
       printerSelectionLocked:

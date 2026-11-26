@@ -53,11 +53,11 @@ class ApiError implements Exception {
     'OTP_ALREADY_ISSUED' => 'Release code unavailable. Check your order.',
     'OTP_UNAVAILABLE' => 'Unable to load the release code. Try again.',
     'PAYMENTS_UNAVAILABLE' => 'Payments unavailable. Try again later.',
-    'GATEWAY_UNAVAILABLE' ||
-    'PAYMENT_RECONCILING' ||
-    'PAYMENT_NOT_CAPTURED' ||
-    'PAYMENT_REQUIRED' =>
-      'Payment unconfirmed. Check status before paying again.',
+    'GATEWAY_UNAVAILABLE' => 'The payment provider could not be reached. Payment status is unknown. Do not pay again if money was debited; check again shortly.',
+    'PAYMENT_PROCESSING' => 'Your bank approved the payment, but confirmation is pending. Do not pay again. Use Check payment status.',
+    'PAYMENT_ALREADY_CONFIRMED' =>
+      'Payment is confirmed. Use Check payment status to open your order.',
+    'PAYMENT_RECONCILING' || 'PAYMENT_NOT_CAPTURED' || 'PAYMENT_REQUIRED' => 'Payment confirmation is pending. Do not pay again if money was debited. Use Check payment status.',
     'PAYMENT_REFUNDED' => 'Payment refunded.',
     'PAYMENT_CONFIGURATION_CHANGED' ||
     'PAYMENT_CONFLICT' ||
@@ -111,3 +111,17 @@ String userError(
   }
   return fallback;
 }
+
+String paymentStatusMessage(Map<String, dynamic> result) =>
+    switch (result['status']) {
+      'NOT_STARTED' =>
+        'Checkout has not started for this order. You can try payment again.',
+      'REVIEW_REQUIRED' => 'Payment needs review. Contact the helpdesk with your order ID before paying again.',
+      'AUTHORIZED' => 'Your bank approved the payment, but confirmation is still pending. Do not pay again. Check again shortly.',
+      'NOT_ATTEMPTED' => 'No payment attempt was found for this order. You can continue with payment. If money was debited, wait and check again.',
+      'FAILED' => 'The payment provider reports that this payment failed. You can retry checkout. If money was debited, contact the helpdesk with your order ID.',
+      'REFUNDED' => 'This payment has been refunded. Check your payment account for the credit.',
+      'CANCELLED' || 'EXPIRED' =>
+        'This order is closed. Check its refund status in Your Print Orders.',
+      _ => 'Payment confirmation is still pending. Do not pay again if money was debited. Check again shortly or contact the helpdesk with your order ID.',
+    };

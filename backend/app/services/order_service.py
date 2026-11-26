@@ -161,6 +161,8 @@ class OrderService:
             order_id = f"ORD-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
 
             single_settings = item.settings.model_dump(by_alias=True)
+            single_settings["document_filename"] = document.original_filename
+            single_settings["source_category"] = item.sourceCategory
             if session_token:
                 single_settings["session_token"] = session_token
             notification_email = req.email.strip().lower() if getattr(req, "email", None) else None
@@ -256,6 +258,7 @@ class OrderService:
             items_summary.append({
                 "document_id": doc.id,
                 "filename": doc.original_filename,
+                "source_category": item.sourceCategory,
                 "pages": item_pages,
                 "copies": item.settings.copies,
                 "colour": item.settings.colour,
