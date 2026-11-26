@@ -296,10 +296,14 @@ class _UploadScreenState extends State<UploadScreen>
     }
   }
 
-  void _checkAppPrompt() {
+  Future<void> _checkAppPrompt() async {
     if (!mounted || !kIsWeb) return;
     if (WebAppPromptService.hasSeenPromptThisSession()) return;
-    if (!WebAppPromptService.isMobileBrowser()) return;
+    if (!await WebAppPromptService.hasInstalledApp() ||
+        !mounted ||
+        WebAppPromptService.hasSeenPromptThisSession()) {
+      return;
+    }
 
     WebAppPromptService.markPromptSeenThisSession();
     _showAppPromptDialog();
@@ -780,8 +784,14 @@ class _UploadScreenState extends State<UploadScreen>
                     subtitle: Text('Show all stations across campus'),
                   ),
                 ),
-                ..._departments.map(
-                  (d) => PopupMenuItem<Map<String, dynamic>?>(
+                ..._departments.map((d) {
+                  final deptId = d['id'];
+                  final readyCount = _stations
+                      .where((s) => s.isOnline && s.departmentId == deptId)
+                      .expand((s) => s.printers)
+                      .where((p) => p.isAvailable)
+                      .length;
+                  return PopupMenuItem<Map<String, dynamic>?>(
                     value: d,
                     child: ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -796,9 +806,32 @@ class _UploadScreenState extends State<UploadScreen>
                             ? d['description'].toString()
                             : 'Department of ${d['name']}',
                       ),
+                      trailing: readyCount > 0
+                          ? Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.green.shade50,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: Colors.green.shade300,
+                                ),
+                              ),
+                              child: Text(
+                                '$readyCount ready',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.green.shade800,
+                                ),
+                              ),
+                            )
+                          : null,
                     ),
-                  ),
-                ),
+                  );
+                }),
               ],
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 44),
@@ -817,7 +850,7 @@ class _UploadScreenState extends State<UploadScreen>
                             ? 'Loading departments...'
                             : (_stations.isEmpty
                                   ? selectedDeptName
-                                  : '$selectedDeptName (${_stations.where((s) => s.isOnline).length} online)'),
+                                  : '$selectedDeptName (${_stations.where((s) => s.isOnline).expand((s) => s.printers).where((p) => p.isAvailable).length} printers ready)'),
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,

@@ -1,0 +1,8 @@
+[Unit]
+Description=Achuppori monthly database backup
+After=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/flock -n /run/achuppori-monthly-backup.lock /opt/achuppori/tools-venv/bin/python /opt/achuppori/backup-tools/monthly_backup.py --env-file /etc/achuppori/backend.env --destination /var/backups/achuppori/monthly

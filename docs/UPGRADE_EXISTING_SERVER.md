@@ -186,3 +186,20 @@ Use `--confirm` only after deciding to overwrite the target DB/files. This is a 
 ## Android release
 
 Install `achuppori-1.0.3+5004.apk` from the bundle after verifying `SHA256SUMS`. It uses the existing application ID and release keystore so it can update an installation signed with that same key. The version code 5004 exceeds previous split APK codes 1003/2003/4003. Back up the keystore separately; never upload it or key.properties. The app connects to `https://nec.edu.in/achuppori` and has no admin routes. Admin access remains on the website at `/achuppori/#/admin/login`. Test installation over the existing app, student OTP, upload, payment, and order history on a physical Android device before distributing broadly. SHA-256 files detect corruption; they are not digital signatures. The APK itself is digitally signed.
+
+## Monthly database backup
+
+From the extracted release directory on the NEC server, install the timer with the existing host backup environment:
+
+\`\`\`bash
+sudo install -d -m 0755 /opt/achuppori/backup-tools
+sudo install -m 0644 scripts/{monthly_backup,backup_production,production_config}.py /opt/achuppori/backup-tools/
+sudo install -m 0644 scripts/systemd/achuppori-monthly-backup.{timer,service} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now achuppori-monthly-backup.timer
+sudo systemctl start achuppori-monthly-backup.service
+systemctl list-timers achuppori-monthly-backup.timer
+sudo journalctl -u achuppori-monthly-backup.service -n 20 --no-pager
+\`\`\`
+
+Monthly copies live under /var/backups/achuppori/monthly/YYYY-MM-DD-Month with a SHA-256 manifest. The timer uses India time and catches up after downtime. Each successful monthly database snapshot is retained. Student document files are excluded. A second run within the same month reuses the published snapshot. Verify the manifest and restore a copy into an isolated database before relying on this schedule.

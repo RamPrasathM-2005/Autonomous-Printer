@@ -1,4 +1,14 @@
+import 'dart:js_interop';
+
 import 'package:web/web.dart' as web;
+
+@JS('navigator.getInstalledRelatedApps')
+external JSPromise<JSArray<_RelatedApp>> _installedApps();
+
+extension type _RelatedApp(JSObject object) implements JSObject {
+  external String? get id;
+  external String? get platform;
+}
 
 class WebAppPromptService {
   static const String _kStorageKey = 'achuppori_app_prompt_seen';
@@ -17,17 +27,13 @@ class WebAppPromptService {
     } catch (_) {}
   }
 
-  static bool isMobileBrowser() {
+  static Future<bool> hasInstalledApp() async {
     try {
-      final ua = web.window.navigator.userAgent.toLowerCase();
-      return ua.contains('android') ||
-          ua.contains('iphone') ||
-          ua.contains('ipad') ||
-          ua.contains('ipod') ||
-          ua.contains('mobile');
+      final apps = await _installedApps().toDart.timeout(const Duration(seconds: 2));
+      return apps.toDart.any((app) => app.platform == 'play' &&
+          app.id == 'com.autonomous.printer.frontend');
     } catch (_) {
       return false;
     }
   }
 }
-

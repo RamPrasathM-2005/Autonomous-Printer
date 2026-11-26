@@ -103,7 +103,11 @@ class OrderService:
         for item in items_to_process:
             if not any((not item.settings.colour or p.supports_color) and
                        (item.settings.sides == "one-sided" or p.supports_duplex) for p in available_printers):
-                raise AppException(400, "UNSUPPORTED_OPTIONS", "No assigned printer supports the selected color and duplex options.")
+                if not item.settings.colour:
+                    raise AppException(400, "DUPLEX_UNAVAILABLE", "No available printer supports double-sided printing.")
+                if item.settings.sides == "one-sided":
+                    raise AppException(400, "COLOR_UNAVAILABLE", "No available printer supports colour printing.")
+                raise AppException(400, "UNSUPPORTED_OPTIONS", "No available printer supports colour and duplex together.")
 
         # Case 1: Single Document Order
         if len(items_to_process) == 1:
@@ -138,6 +142,8 @@ class OrderService:
                         message="Document has expired."
                     )
 
+            from app.services.document_retention import require_document
+            require_document(document if len(items_to_process) == 1 else doc)
             selected_pages = pricing_service.parse_and_validate_page_range(
                 item.settings.pageRange,
                 document.page_count
@@ -213,6 +219,8 @@ class OrderService:
                     message=f"Document '{doc.original_filename}' is not active."
                 )
 
+            from app.services.document_retention import require_document
+            require_document(document if len(items_to_process) == 1 else doc)
             selected_pages = pricing_service.parse_and_validate_page_range(
                 item.settings.pageRange,
                 doc.page_count

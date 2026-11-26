@@ -19,10 +19,13 @@ async def upload_document(
     db: Session = Depends(get_db)
 ):
     """
-    Public upload endpoint - no login required.
-    Users can upload documents directly to print via station OTP.
+    Uploads a document under a verified customer user or guest session, throttled per owner.
     """
+    from app.utils.rate_limit import auth_limiter
+
     session, user = identity(request, db)
+    owner_key = f"user:{user.id}" if user else f"sess:{session}"
+    auth_limiter.check(("doc-upload", owner_key), 60, 300)
     doc = await document_service.process_and_save_upload(
         db=db,
         file=file,
@@ -78,6 +81,8 @@ def get_document_preview(
             message="Document not found."
         )
 
+    from app.services.document_retention import require_document
+    require_document(doc)
     file_path = storage_service.resolve_storage_key(doc.storage_key)
     if not file_path.exists():
         raise AppException(

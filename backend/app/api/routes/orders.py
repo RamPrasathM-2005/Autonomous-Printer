@@ -13,10 +13,10 @@ from app.db.models.otp import OTP
 from app.db.models.print_job import PrintJob, PrintJobStatus
 from app.schemas.order import OrderCreateRequest, OrderResponse, OTPResponse
 from app.services.order_service import order_service
-from app.services.otp_service import otp_service
+from app.services.otp_service import code_expired, otp_service
 from app.utils.crypto import hash_sha256, encrypt_value
 from app.utils.errors import AppException
-from app.api.customer_access import customer_access, identity
+from app.api.customer_access import customer_access, identity, check_owner
 from fastapi import Request
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"], dependencies=[Depends(customer_access)])
@@ -56,29 +56,17 @@ def create_order(
 
 @router.get("/my", response_model=List[OrderResponse])
 def get_my_orders(
-    authorization: Optional[str] = Header(None),
+    request: Request,
     db: Session = Depends(get_db)
 ):
-    if not authorization or not authorization.lower().startswith("bearer "):
+    _, customer = identity(request, db)
+    if not customer:
         raise AppException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             error_code="UNAUTHENTICATED",
             message="Please log in to view your orders."
         )
-    token = authorization.split(" ", 1)[1].strip()
-    from app.config.security import decode_token
-    payload = decode_token(token)
-    if not payload or not payload.get("sub"):
-        raise AppException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            error_code="UNAUTHENTICATED",
-            message="Invalid or expired session."
-        )
-    try:
-        user_id = int(payload["sub"])
-    except (ValueError, TypeError):
-        raise AppException(401, "INVALID_TOKEN", "Invalid token identity.")
-    orders = order_service.get_orders_for_user(db=db, user_id=user_id)
+    orders = order_service.get_orders_for_user(db=db, user_id=customer.id)
     result = []
     for o in orders:
         release_code = None
@@ -148,7 +136,7 @@ def get_active_order(
         candidates = db.query(Order).order_by(Order.created_at.desc()).limit(25).all()
         for cand in candidates:
             c_cfg = dict(cand.print_settings or {})
-            if c_cfg.get("session_token") == session_token:
+            if c_cfg.get("session_token") == session_token and (cand.user_id is None or cand.user_id == user_id):
                 order = cand
                 break
 
@@ -160,6 +148,8 @@ def get_active_order(
             "order": None
         }
 
+    check_owner(order, session_token, customer)
+    order = db.query(Order).filter(Order.id == order.id).with_for_update().populate_existing().one()
     job = db.query(PrintJob).filter(PrintJob.order_id == order.id).first()
     cur_settings = dict(order.print_settings or {})
     ord_resp = OrderResponse(
@@ -189,10 +179,13 @@ def get_active_order(
         }
 
     if order.status in [OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.WAITING_FOR_OTP]:
+        from app.services.document_retention import require_document
+        from app.db.models.document import Document
+        require_document(db.get(Document, order.document_id))
         # Ensure active OTP exists without changing it if already valid
         now = datetime.now(timezone.utc)
         active_otp = db.query(OTP).filter(OTP.order_id == order.id, OTP.active == True).first()
-        if not active_otp or not cur_settings.get("printer_otps"):
+        if code_expired(active_otp) or not cur_settings.get("printer_otps"):
             otp_service.generate_and_store_otp(db, order.id)
             order.status = OrderStatus.WAITING_FOR_OTP
             order.updated_at = now
@@ -213,7 +206,7 @@ def get_active_order(
             "otp": {
                 "orderId": order.id,
                 "otp": plaintext,
-                "expiresAt": None,
+                "expiresAt": expires_at,
                 "printerOtps": printer_otps,
                 "selectedPrinter": selected_printer,
                 "printerSelectionLocked": is_locked
@@ -255,7 +248,7 @@ def list_orders(request: Request, db: Session = Depends(get_db)):
     query = db.query(Order)
     from app.db.models.user import UserRole
     if not user or user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
-        owner_filter = Order.print_settings["session_token"].as_string() == session
+        owner_filter = (Order.print_settings["session_token"].as_string() == session) & Order.user_id.is_(None)
         if user:
             owner_filter = owner_filter | (Order.user_id == user.id)
         query = query.filter(owner_filter)
@@ -282,7 +275,7 @@ def get_order(
     order_id: str,
     db: Session = Depends(get_db)
 ):
-    order = db.query(Order).filter(Order.id == order_id).first()
+    order = db.query(Order).filter(Order.id == order_id).with_for_update().populate_existing().first()
     if not order:
         raise AppException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -319,7 +312,7 @@ def get_order_otp(
     Permanent invalidation enforced: once printer accepts OTP and job begins,
     or once completed, OTP is permanently invalid and cannot be viewed or reused.
     """
-    order = db.query(Order).filter(Order.id == order_id).first()
+    order = db.query(Order).filter(Order.id == order_id).with_for_update().populate_existing().first()
     if not order:
         raise AppException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -346,6 +339,10 @@ def get_order_otp(
     if not payment or order.status not in (OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.WAITING_FOR_OTP):
         raise AppException(400, "PAYMENT_NOT_COMPLETED", "Complete payment before requesting a release code.")
 
+    from app.services.document_retention import require_document
+    from app.db.models.document import Document
+    require_document(db.get(Document, order.document_id))
+
     # Check if active OTP exists
     now = datetime.now(timezone.utc)
     active_otp = db.query(OTP).filter(OTP.order_id == order.id, OTP.active == True).first()
@@ -354,7 +351,7 @@ def get_order_otp(
     # Viewing the OTP, pressing Back, refreshing the browser, closing the application, or restarting
     # the phone must never invalidate the OTP or require another payment.
     cur_cfg = dict(order.print_settings or {})
-    if not active_otp or not cur_cfg.get("printer_otps"):
+    if code_expired(active_otp) or not cur_cfg.get("printer_otps"):
         # Provision print job if not already present
         existing_job = db.query(PrintJob).filter(PrintJob.order_id == order.id).first()
         if not existing_job:
@@ -402,7 +399,7 @@ def select_order_printer(
     payload: SelectPrinterRequest,
     db: Session = Depends(get_db)
 ):
-    order = db.query(Order).filter(Order.id == order_id).first()
+    order = db.query(Order).filter(Order.id == order_id).with_for_update().populate_existing().first()
     if not order:
         raise AppException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -501,7 +498,7 @@ def resend_order_email_endpoint(
     order_id: str,
     db: Session = Depends(get_db)
 ):
-    order = db.query(Order).filter(Order.id == order_id).first()
+    order = db.query(Order).filter(Order.id == order_id).with_for_update().populate_existing().first()
     if not order:
         raise AppException(404, "NOT_FOUND", "Order not found.")
     from app.utils.rate_limit import auth_limiter
@@ -509,3 +506,23 @@ def resend_order_email_endpoint(
     from app.services.email_service import email_service
     sent = email_service.notify_order_status(db, order, order.status)
     return {"status": "SUCCESS", "orderId": order.id, "sent": sent}
+
+
+class ReprintRequest(BaseModel):
+    confirm_not_received: bool = False
+
+
+@router.post("/{order_id}/reprint")
+def request_reprint(order_id: str, payload: ReprintRequest, db: Session = Depends(get_db)):
+    from app.services.print_recovery import request_reprint
+    return request_reprint(db, order_id, payload.confirm_not_received)
+
+
+class RestoreDocumentRequest(BaseModel):
+    documentId: str
+
+
+@router.post("/{order_id}/restore-document")
+def restore_order_document(order_id: str, payload: RestoreDocumentRequest, db: Session = Depends(get_db)):
+    from app.services.print_recovery import restore_document
+    return restore_document(db, order_id, payload.documentId)

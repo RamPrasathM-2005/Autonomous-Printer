@@ -1,10 +1,12 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
 
 from app.db.models.document import Document, DocumentStatus
 from app.db.models.order import Order, OrderStatus
 from app.services.storage_service import storage_service
+from app.services.document_retention import expired
 
 ACTIVE_ORDER_STATUSES = [
     OrderStatus.CREATED,
@@ -23,7 +25,9 @@ class CleanupService:
         and safely removes the physical file from the storage directory.
         """
         pending_docs = db.query(Document).filter(
-            Document.status == DocumentStatus.CLEANUP_PENDING
+            Document.status.in_((DocumentStatus.ACTIVE, DocumentStatus.CLEANUP_PENDING)),
+            or_(Document.status == DocumentStatus.CLEANUP_PENDING,
+                Document.created_at <= datetime.now(timezone.utc) - timedelta(hours=24)),
         ).all()
 
         deleted_count = 0
@@ -37,14 +41,17 @@ class CleanupService:
                 Order.status.in_(ACTIVE_ORDER_STATUSES)
             ).count()
 
-            if active_orders > 0:
+            completed_orders = db.query(Order).filter(
+                Order.document_id == doc.id, Order.status == OrderStatus.COMPLETED
+            ).count()
+            if not expired(doc) and (active_orders > 0 or completed_orders > 0):
                 skipped_count += 1
                 continue
 
             # Delete physical file
             try:
                 storage_service.delete_file(doc.storage_key)
-                doc.status = DocumentStatus.DELETED
+                doc.status = DocumentStatus.EXPIRED if expired(doc) else DocumentStatus.DELETED
                 doc.deleted_at = datetime.now(timezone.utc)
                 deleted_count += 1
             except Exception:

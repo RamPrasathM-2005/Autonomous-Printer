@@ -14,6 +14,11 @@ from app.utils.crypto import decrypt_value
 def test_claim_enqueues_without_smtp(db_session, test_print_server, monkeypatch):
     send = Mock(side_effect=AssertionError('SMTP must never run inside a job claim'))
     monkeypatch.setattr(EmailService, 'send_order_status_notification', send)
+    from app.db.models.document import Document
+    db_session.add(Document(id='doc', original_filename='test.pdf', stored_filename='test.pdf',
+                            storage_key='documents/test.pdf', mime_type='application/pdf',
+                            file_size=100, sha256='a' * 64, page_count=1))
+    db_session.flush()
     order = Order(id='queued-order', document_id='doc', print_server_id=test_print_server.id,
                   print_settings={'notification_email': 'user@example.invalid'}, total_pages=1,
                   copies=1, amount=2, currency='INR', status=OrderStatus.RELEASED)
@@ -67,3 +72,18 @@ def test_notification_escapes_html_preserves_plain_text(monkeypatch):
     assert filename in send.call_args.args[2]
     assert filename not in send.call_args.args[3]
     assert '&lt;a href=' in send.call_args.args[3]
+
+
+def test_incident_delivery_survives_customer_email_disable(db_session, monkeypatch):
+    monkeypatch.setattr(settings, 'ENABLE_EMAIL_STATUS_NOTIFICATIONS', False)
+    send = Mock(return_value=True)
+    monkeypatch.setattr(EmailService, '_dispatch_smtp', send)
+    enqueue_notification(db_session, {'to_email': 'user@example.invalid', 'order_id': 'order', 'status': 'COMPLETED'})
+    enqueue_notification(db_session, {'printer_incident': {'Printer': '<Library>', 'Status': 'OUT_OF_PAPER'}})
+    deliver_notifications(db_session)
+    assert send.call_count == 1
+    assert send.call_args.args[0] == 'achupporihelpdesk@gmail.com'
+    assert '&lt;Library&gt;' in send.call_args.args[3]
+    remaining = db_session.query(EmailNotification).one()
+    assert remaining.attempts == 0
+    assert json.loads(decrypt_value(remaining.payload))['order_id'] == 'order'

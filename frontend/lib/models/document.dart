@@ -67,47 +67,38 @@ class DocumentPrintConfig {
       sides == 'one-sided' ? 'Single-Sided' : 'Double-Sided';
   String get pageRangeDescription =>
       (isCustomRange && customRange.trim().isNotEmpty)
-          ? customRange.trim()
-          : (rangeOption == 'all'
-              ? 'All Pages'
-              : (rangeOption == 'odd' ? 'Odd Pages' : 'Even Pages'));
+      ? customRange.trim()
+      : (rangeOption == 'all'
+            ? 'All Pages'
+            : (rangeOption == 'odd' ? 'Odd Pages' : 'Even Pages'));
 
-  int get calculatedPages {
+  List<int> get previewPages {
     final total = document.pages <= 0 ? 1 : document.pages;
-    if (rangeOption == 'all') return total;
-    if (rangeOption == 'odd') return (total / 2).ceil();
-    if (rangeOption == 'even') return (total / 2).floor();
-    if (rangeOption == 'custom' && customRange.trim().isNotEmpty) {
-      try {
-        int count = 0;
-        final parts = customRange.split(',');
-        for (var part in parts) {
-          part = part.trim();
-          if (part.contains('-')) {
-            final range = part.split('-');
-            if (range.length == 2) {
-              final start = int.parse(range[0].trim());
-              final end = int.parse(range[1].trim());
-              if (start <= end) {
-                final validStart = start.clamp(1, total);
-                final validEnd = end.clamp(1, total);
-                if (validEnd >= validStart) {
-                  count += (validEnd - validStart + 1);
-                }
-              }
-            }
-          } else if (part.isNotEmpty) {
-            final page = int.parse(part);
-            if (page >= 1 && page <= total) count++;
-          }
-        }
-        return count > 0 ? count : total;
-      } catch (_) {
-        return total;
+    final all = List<int>.generate(total, (index) => index + 1);
+    if (rangeOption == 'odd') return all.where((page) => page.isOdd).toList();
+    if (rangeOption == 'even') return all.where((page) => page.isEven).toList();
+    if (!isCustomRange || customRange.trim().isEmpty) return all;
+    final selected = <int>{};
+    for (final part in customRange.split(',')) {
+      final bounds = part.trim().split('-');
+      final first = int.tryParse(bounds.first.trim());
+      final last = int.tryParse(bounds.last.trim());
+      if (bounds.length > 2 ||
+          first == null ||
+          last == null ||
+          first < 1 ||
+          last > total ||
+          first > last) {
+        continue;
+      }
+      for (var page = first; page <= last; page++) {
+        selected.add(page);
       }
     }
-    return total;
+    return selected.toList()..sort();
   }
+
+  int get calculatedPages => previewPages.length;
 
   double get estimatedCost {
     final perPageBase = isColor ? 10.0 : 2.0;

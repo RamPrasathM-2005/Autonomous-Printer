@@ -264,3 +264,31 @@ def test_concurrent_checkout_reuses_one_gateway_order(checkout_order, gateway, d
             assert db.query(OTP).filter_by(order_id=checkout_order).count() == 1
     finally:
         engine.dispose()
+
+
+@pytest.mark.parametrize("matches", [True, False])
+def test_lost_refund_response_recovers_only_matching_order(client, checkout_order, gateway, db_session, matches):
+    from unittest.mock import Mock
+    from app.db.models.refund import Refund, RefundStatus
+    from app.services.refund_service import RefundService
+    payload = checkout_payload(client, gateway, checkout_order)
+    assert client.post('/api/payments/verify', json=payload).status_code == 200
+    saved = []
+    original = gateway.payment.refund
+
+    def lost_response(payment_id, data, **kwargs):
+        entity = original(payment_id, data, **kwargs)
+        entity["notes"] = {"orderId": checkout_order if matches else "unrelated-order"}
+        saved.append(entity)
+        raise TimeoutError("Response lost")
+
+    gateway.payment.refund = Mock(side_effect=lost_response)
+    client.post(f'/api/orders/{checkout_order}/cancel')
+    gateway.payment.fetch_multiple_refund = Mock(return_value={"items": saved})
+    RefundService.reconcile_pending(db_session)
+    RefundService.reconcile_pending(db_session)
+    db_session.expire_all()
+    refund = db_session.query(Refund).one()
+    assert refund.status == (RefundStatus.COMPLETED if matches else RefundStatus.FAILED)
+    assert gateway.payment.refund.call_count == 1
+    assert db_session.query(Payment).one().status == (PaymentStatus.REFUNDED if matches else PaymentStatus.CAPTURED)

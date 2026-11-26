@@ -72,6 +72,7 @@ class AdminPrinterItem(BaseModel):
     test_status: str = "PENDING"
     test_message: Optional[str] = None
     has_mismatch: Optional[bool] = False
+    health_detail: Optional[str] = None
     mismatch_details: Optional[str] = None
 
 class AdminPrinterCreate(BaseModel):

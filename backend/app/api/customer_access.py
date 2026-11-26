@@ -1,4 +1,5 @@
 """Ownership checks for both signed-in customers and anonymous session holders."""
+from datetime import datetime, timezone
 import hmac
 import re
 from fastapi import Depends, Request
@@ -32,8 +33,12 @@ def identity(request: Request, db: Session):
             pass
         if user and not user.is_active:
             user = None
-        if user and user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN) and payload.get('role') not in ('ADMIN', 'SUPER_ADMIN'):
-            raise AppException(401, 'ADMIN_SIGN_IN_REQUIRED', 'Sign in again with administrator credentials.')
+        if user and user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+            if payload.get('role') not in ('ADMIN', 'SUPER_ADMIN'):
+                raise AppException(401, 'ADMIN_SIGN_IN_REQUIRED', 'Sign in again with administrator credentials.')
+            deadline = payload.get("admin_session_exp")
+            if not isinstance(deadline, (int, float)) or deadline <= datetime.now(timezone.utc).timestamp():
+                raise AppException(401, "SESSION_EXPIRED", "Administrator session expired. Please sign in.")
     if bearer and not bearer.startswith("sess_") and not user:
         raise AppException(401, "UNAUTHENTICATED", "Invalid or inactive customer account.")
     if not session and not user:
@@ -46,8 +51,12 @@ def identity(request: Request, db: Session):
 def check_owner(resource, session, user):
     if resource is None:
         raise AppException(404, "NOT_FOUND", "Record not found.")
-    if user and (resource.user_id == user.id or user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN)):
-        return
+    if user:
+        if resource.user_id == user.id or user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+            return
+        # If another registered user owns this record, never fall back to a shared guest browser token.
+        if resource.user_id is not None:
+            raise AppException(404, "NOT_FOUND", "Record not found for this customer.")
     owner_session = (resource.print_settings or {}).get("session_token") if isinstance(resource, Order) else resource.session_token
     if owner_session and session and hmac.compare_digest(owner_session, session):
         return
@@ -56,8 +65,15 @@ def check_owner(resource, session, user):
 
 async def customer_access(request: Request, db: Session = Depends(get_db)):
     session, user = identity(request, db)
-    order_id = request.path_params.get("order_id") or request.query_params.get("order_id")
-    document_id = request.path_params.get("document_id")
+    order_ids = []
+    doc_ids = []
+    for candidate in (request.path_params.get("order_id"), request.query_params.get("order_id")):
+        if candidate:
+            order_ids.append(candidate)
+    for candidate in (request.path_params.get("document_id"), request.query_params.get("document_id")):
+        if candidate:
+            doc_ids.append(candidate)
+
     route_path = getattr(request.scope.get("route"), "path", request.url.path)
     if request.method == "POST" and route_path != "/api/documents/upload":
         raw_body = await request.body()
@@ -68,18 +84,35 @@ async def customer_access(request: Request, db: Session = Depends(get_db)):
                 payload = await request.json()
             except ValueError:
                 raise AppException(422, "VALIDATION_ERROR", "Invalid JSON request body.")
-        if isinstance(payload, dict):
-            order_id = order_id or payload.get("orderId") or payload.get("order_id")
-            doc_ids = [payload.get("documentId") or payload.get("document_id")]
-            doc_ids += [item.get("documentId") or item.get("document_id") for item in (payload.get("items") or []) if isinstance(item, dict)]
-            for doc_id in doc_ids:
-                if doc_id:
-                    if not isinstance(doc_id, str):
-                        raise AppException(422, "VALIDATION_ERROR", "Invalid document identifier.")
-                    check_owner(db.get(Document, doc_id), session, user)
-    if order_id:
+        if not isinstance(payload, dict):
+            raise AppException(422, "VALIDATION_ERROR", "Request body must be a JSON object.")
+        # Collect every alias rather than short-circuiting so mismatched query/body/alias IDs cannot bypass ownership.
+        for key in ("orderId", "order_id"):
+            if key in payload and payload[key] is not None and payload[key] != "":
+                order_ids.append(payload[key])
+        for key in ("documentId", "document_id"):
+            if key in payload and payload[key] is not None and payload[key] != "":
+                doc_ids.append(payload[key])
+        items = payload.get("items") or []
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict):
+                    for key in ("documentId", "document_id"):
+                        if key in item and item[key] is not None and item[key] != "":
+                            doc_ids.append(item[key])
+
+    checked_docs = set()
+    for doc_id in doc_ids:
+        if not isinstance(doc_id, str):
+            raise AppException(422, "VALIDATION_ERROR", "Invalid document identifier.")
+        if doc_id not in checked_docs:
+            checked_docs.add(doc_id)
+            check_owner(db.get(Document, doc_id), session, user)
+
+    checked_orders = set()
+    for order_id in order_ids:
         if not isinstance(order_id, str):
             raise AppException(422, "VALIDATION_ERROR", "Invalid order identifier.")
-        check_owner(db.get(Order, order_id), session, user)
-    if document_id:
-        check_owner(db.get(Document, document_id), session, user)
+        if order_id not in checked_orders:
+            checked_orders.add(order_id)
+            check_owner(db.get(Order, order_id), session, user)

@@ -478,6 +478,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                   padding: const EdgeInsets.all(16),
                   child: RealDocumentPreview(
                     document: config.document,
+                    selectedPages: config.previewPages,
                     isLandscape: config.orientation == 'landscape',
                   ),
                 ),

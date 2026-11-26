@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, timezone
 from app.services.printer_availability import printer_state, recent
 import io
@@ -266,6 +267,7 @@ class AdminService:
                 test_message=p.test_message,
                 has_mismatch=bool(p.has_mismatch) if p.has_mismatch is not None else False,
                 mismatch_details=p.mismatch_details,
+                health_detail=p.health_detail,
             ))
 
         return results
@@ -1398,6 +1400,8 @@ class AdminService:
         now = datetime.now(timezone.utc)
         validate_job_transition(job.status, PrintJobStatus.QUEUED)
         job.status = PrintJobStatus.QUEUED
+        previous_job_id = job.id
+        job.id = f"job_{uuid.uuid4().hex[:12]}"
         job.retry_count = 0
         job.error_code = None
         job.error_message = None
@@ -1437,6 +1441,7 @@ class AdminService:
                 "order_id": order.id,
                 "admin_email": admin_user.email if admin_user else "admin",
                 "release_code_rotated": True,
+                "previous_job_id": previous_job_id,
             },
             commit=True,
         )

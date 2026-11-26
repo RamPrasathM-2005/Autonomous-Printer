@@ -1,6 +1,6 @@
 class WebAppPromptService {
   static bool hasSeenPromptThisSession() => true;
   static void markPromptSeenThisSession() {}
-  static bool isMobileBrowser() => false;
+  static Future<bool> hasInstalledApp() async => false;
 }
 

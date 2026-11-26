@@ -5,6 +5,7 @@ import '../widgets/user_action.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 
 import '../config/theme.dart';
@@ -57,6 +58,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
   bool _isSubmittingPrinter = false;
   bool _otpRevealed = false;
   bool _isCancelling = false;
+  bool _isReprinting = false;
 
   // 'WAITING', 'PRINTING', 'COMPLETED'
   String _printStatus = 'WAITING';
@@ -378,6 +380,78 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
         behavior: SnackBarBehavior.floating,
       ),
     );
+  }
+
+  Future<void> _requestFreeReprint() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Print not received?'),
+        content: const Text(
+          'Confirm you did not receive your pages. One free reprint is available within 24 hours.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Request reprint'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _isReprinting = true);
+    try {
+      try {
+        await _apiService.requestFreeReprint(widget.orderId);
+      } on ApiError catch (error) {
+        if (error.code != 'DOCUMENT_MISSING') rethrow;
+        if (!mounted) return;
+        final restore = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Upload the same file'),
+            content: const Text(
+              'The stored document is unavailable. Select the original file to continue.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Choose file'),
+              ),
+            ],
+          ),
+        );
+        if (restore != true) return;
+        final files = await FilePicker.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+        );
+        if (files.isEmpty) return;
+        final uploaded = await _apiService.uploadDocumentBytes(
+          filename: files.first.name,
+          bytes: await files.first.readAsBytes(),
+        );
+        await _apiService.restoreOrderDocument(widget.orderId, uploaded.id);
+        await _apiService.requestFreeReprint(widget.orderId);
+      }
+      if (!mounted) return;
+      await _fetchOtpAndOrder();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(userError(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _isReprinting = false);
+    }
   }
 
   void _printAnotherDocument() {
@@ -1141,8 +1215,12 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 4),
-        const Text(
-          'No expiry',
+        Text(
+          _otpData?.expiresAt == null
+              ? 'Reopen this order to refresh the code'
+              : DateTime.now().isAfter(_otpData!.expiresAt!)
+              ? 'Code expired. Reopen this order to renew.'
+              : 'Code valid for ${_otpData!.expiresAt!.difference(DateTime.now()).inMinutes + 1} minutes',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
         ),
@@ -1274,6 +1352,12 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
             ),
           ],
           if (isCompleted) ...[
+            TextButton(
+              onPressed: _isReprinting ? null : _requestFreeReprint,
+              child: Text(
+                _isReprinting ? 'Requesting?' : 'Print not received?',
+              ),
+            ),
             const SizedBox(height: 14),
             GestureDetector(
               onTap: _printAnotherDocument,

@@ -9,7 +9,7 @@ import 'package:frontend/widgets/otp_display.dart';
 void main() {
   for (final expiry in [null, '2000-01-01T00:00:00Z']) {
     testWidgets(
-      'Release code screen has no countdown with legacy expiry $expiry',
+      'Release code screen displays validity for expiry $expiry',
       (tester) async {
         final otp = OrderOtp.fromJson({
           'orderId': 'permanent-order',
@@ -43,12 +43,12 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('No expiry'), findsOneWidget);
+        expect(find.text(expiry == null ? 'Reopen this order to refresh the code' : 'Code expired. Reopen this order to renew.'), findsOneWidget);
         expect(find.text('Expired'), findsNothing);
         expect(find.text('00:00'), findsNothing);
         await tester.pump(const Duration(minutes: 20));
         await tester.pump();
-        expect(find.text('No expiry'), findsOneWidget);
+        expect(find.text(expiry == null ? 'Reopen this order to refresh the code' : 'Code expired. Reopen this order to renew.'), findsOneWidget);
         expect(find.text('Expired'), findsNothing);
         status = 'COMPLETED';
         await tester.pump(const Duration(seconds: 3));
@@ -101,7 +101,7 @@ void main() {
       ),
     );
     expect(
-      find.text('Valid until the order is released or cancelled.'),
+      find.text('Open your paid order again to renew an expired code.'),
       findsOneWidget,
     );
     expect(find.textContaining('Expires:'), findsNothing);

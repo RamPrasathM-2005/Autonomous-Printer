@@ -19,6 +19,7 @@ external void _renderPdfToCanvas(
 
 class RealDocumentPreviewWidget extends StatefulWidget {
   final UploadedDocument document;
+  final List<int>? selectedPages;
   final bool isLandscape;
   final bool isThumbnail;
   final double? width;
@@ -27,6 +28,7 @@ class RealDocumentPreviewWidget extends StatefulWidget {
   const RealDocumentPreviewWidget({
     super.key,
     required this.document,
+    this.selectedPages,
     this.isLandscape = false,
     this.isThumbnail = false,
     this.width,
@@ -44,10 +46,14 @@ class _RealDocumentPreviewWidgetState extends State<RealDocumentPreviewWidget> {
   final int _instanceId = _nextId++;
   String? _viewType;
   int _currentPage = 1;
+  List<int> get _pages =>
+      widget.selectedPages ??
+      List<int>.generate(widget.document.pages, (index) => index + 1);
 
   @override
   void initState() {
     super.initState();
+    if (_pages.isNotEmpty) _currentPage = _pages.first;
     _setupView();
     _triggerRender();
   }
@@ -56,8 +62,9 @@ class _RealDocumentPreviewWidgetState extends State<RealDocumentPreviewWidget> {
   void didUpdateWidget(covariant RealDocumentPreviewWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.document.id != widget.document.id ||
-        oldWidget.isLandscape != widget.isLandscape) {
-      if (oldWidget.document.id != widget.document.id) _currentPage = 1;
+        oldWidget.isLandscape != widget.isLandscape ||
+        oldWidget.selectedPages != widget.selectedPages) {
+      if (_pages.isNotEmpty) _currentPage = _pages.first;
       _setupView();
       _triggerRender();
     }
@@ -120,7 +127,9 @@ class _RealDocumentPreviewWidgetState extends State<RealDocumentPreviewWidget> {
   }
 
   void _changePage(int delta) {
-    final newPage = (_currentPage + delta).clamp(1, widget.document.pages);
+    if (_pages.isEmpty) return;
+    final index = _pages.indexOf(_currentPage);
+    final newPage = _pages[(index + delta).clamp(0, _pages.length - 1)];
     if (newPage != _currentPage) {
       setState(() {
         _currentPage = newPage;
@@ -133,6 +142,13 @@ class _RealDocumentPreviewWidgetState extends State<RealDocumentPreviewWidget> {
   Widget build(BuildContext context) {
     final doc = widget.document;
     final bytes = DocumentBytesCache.get(doc.id);
+    if (_pages.isEmpty) {
+      return SizedBox(
+        width: widget.width,
+        height: widget.height,
+        child: const Center(child: Text('No pages selected')),
+      );
+    }
 
     // 1. If it is an image and we have cached bytes
     if (!doc.isPdf && bytes != null && bytes.isNotEmpty) {
@@ -185,11 +201,13 @@ class _RealDocumentPreviewWidgetState extends State<RealDocumentPreviewWidget> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       InkWell(
-                        onTap: _currentPage > 1 ? () => _changePage(-1) : null,
+                        onTap: _pages.indexOf(_currentPage) > 0
+                            ? () => _changePage(-1)
+                            : null,
                         child: Icon(
                           Icons.chevron_left,
                           size: 16,
-                          color: _currentPage > 1
+                          color: _pages.indexOf(_currentPage) > 0
                               ? Colors.white
                               : Colors.white.withValues(alpha: 0.4),
                         ),
@@ -197,7 +215,7 @@ class _RealDocumentPreviewWidgetState extends State<RealDocumentPreviewWidget> {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: Text(
-                          'Page $_currentPage of ${doc.pages}',
+                          'Page $_currentPage ? ${_pages.indexOf(_currentPage) + 1} of ${_pages.length} selected',
                           style: const TextStyle(
                             fontSize: 10,
                             color: Colors.white,
@@ -206,13 +224,14 @@ class _RealDocumentPreviewWidgetState extends State<RealDocumentPreviewWidget> {
                         ),
                       ),
                       InkWell(
-                        onTap: _currentPage < doc.pages
+                        onTap: _pages.indexOf(_currentPage) < _pages.length - 1
                             ? () => _changePage(1)
                             : null,
                         child: Icon(
                           Icons.chevron_right,
                           size: 16,
-                          color: _currentPage < doc.pages
+                          color:
+                              _pages.indexOf(_currentPage) < _pages.length - 1
                               ? Colors.white
                               : Colors.white.withValues(alpha: 0.4),
                         ),

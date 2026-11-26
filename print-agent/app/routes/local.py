@@ -135,6 +135,13 @@ def get_cups_printers():
     if request.method == "OPTIONS":
         return "", 200
 
+    is_valid, err_msg = _verify_internal_token()
+    if not is_valid:
+        return jsonify({
+            "error": "UNAUTHORIZED",
+            "message": err_msg
+        }), 401
+
     from app.services.cups_service import cups_service
     detected = cups_service.get_detected_printers()
     return jsonify(detected), 200

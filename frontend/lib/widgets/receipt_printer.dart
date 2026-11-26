@@ -82,16 +82,15 @@ class _ReceiptPrinterState extends State<ReceiptPrinter>
             children: [
               if (widget.receipt != null)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
                   child: ClipRect(
                     child: AnimatedBuilder(
                       animation: _feed,
                       child: Container(
                         key: const ValueKey('a4-document'),
                         width: double.infinity,
-                        constraints: BoxConstraints(
-                          minHeight:
-                              math.max(0, bounds.maxWidth - 48) * 297 / 210,
+                        constraints: const BoxConstraints(
+                          minHeight: 180,
                         ),
                         padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
                         decoration: BoxDecoration(

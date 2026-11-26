@@ -110,6 +110,24 @@ class ApiService {
 
   bool get hasSession => readSessionValue(_sessionKey) != null;
 
+  /// Synchronous headers for authenticated Image.network document previews on native clients.
+  Map<String, String> cachedPreviewHeaders() {
+    String? session;
+    final saved = readSessionValue(_sessionKey);
+    if (saved != null) {
+      try {
+        session =
+            (jsonDecode(saved) as Map<String, dynamic>)['token'] as String?;
+      } catch (_) {}
+    }
+    final access = CustomerAuthService().validCachedAccessToken;
+    final bearer = access ?? session;
+    final headers = <String, String>{};
+    if (bearer != null) headers['Authorization'] = 'Bearer $bearer';
+    if (session != null) headers['X-Customer-Session'] = session;
+    return headers;
+  }
+
   Future<bool> checkHealth() async {
     try {
       return (await http
@@ -275,6 +293,30 @@ class ApiService {
         .get(Uri.parse('$_baseUrl/api/orders'), headers: await _headers())
         .timeout(const Duration(seconds: 10)),
   ) as List).map((j) => PrintOrder.fromJson(j)).toList();
+  Future<void> restoreOrderDocument(String id, String documentId) async {
+    _decode(
+      await http
+          .post(
+            Uri.parse('$_baseUrl/api/orders/$id/restore-document'),
+            headers: await _headers(),
+            body: jsonEncode({'documentId': documentId}),
+          )
+          .timeout(const Duration(seconds: 15)),
+    );
+  }
+
+  Future<void> requestFreeReprint(String id) async {
+    _decode(
+      await http
+          .post(
+            Uri.parse('$_baseUrl/api/orders/$id/reprint'),
+            headers: await _headers(),
+            body: jsonEncode({'confirm_not_received': true}),
+          )
+          .timeout(const Duration(seconds: 15)),
+    );
+  }
+
   Future<PrintOrder> getOrder(String id) async => PrintOrder.fromJson(
     _decode(
       await http

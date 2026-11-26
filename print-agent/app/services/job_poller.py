@@ -27,7 +27,7 @@ class JobPoller:
 
         # Perform startup spool cleanup of orphaned temp files
         try:
-            file_service.cleanup_orphaned_files()
+            file_service.cleanup_orphaned_files(max_age_seconds=86400)
         except Exception as err:
             agent_logger.debug(f"Initial spool cleanup note: {err}")
 
@@ -78,11 +78,18 @@ class JobPoller:
             self._stop_event.wait(current_interval)
 
     def _poll_loop(self):
+        last_cleanup = time.monotonic()
         current_interval = float(config.POLL_INTERVAL_SECONDS)
         max_interval = float(config.BACKOFF_MAX_SECONDS)
 
         while self._running:
             try:
+                if time.monotonic() - last_cleanup >= 300:
+                    with self._lock:
+                        idle = not self.processing_jobs
+                    if idle:
+                        file_service.cleanup_orphaned_files(max_age_seconds=86400)
+                        last_cleanup = time.monotonic()
                 backend_client.flush_status_updates()
                 print_service.recover_submissions()
                 jobs = backend_client.poll_jobs()

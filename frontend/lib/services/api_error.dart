@@ -3,7 +3,8 @@ import 'dart:io';
 
 class ApiError implements Exception {
   final String message;
-  const ApiError(this.message);
+  final String? code;
+  const ApiError(this.message, {this.code});
 
   factory ApiError.fromCode(String? code) => ApiError(switch (code) {
     'SESSION_EXPIRED' ||
@@ -15,10 +16,14 @@ class ApiError implements Exception {
     'PRINT_SERVER_DISABLED' =>
       'This print station is disabled. Select another station.',
     'WRONG_STATION' => 'Enter the code at the station selected for this order.',
-    'PRINTER_UNAVAILABLE' || 'INVALID_PRINTER' => 'The selected printer is unavailable at this station.',
-    'STATION_RELEASE_REQUIRED' => 'Enter your code on the department touchscreen.',
-    'PAYMENT_NOT_COMPLETED' => 'Complete payment before requesting a release code.',
-    'REFUND_FAILED' || 'REFUND_REVIEW_REQUIRED' => 'Order cancelled. Refund needs review by the attendant.',
+    'PRINTER_UNAVAILABLE' ||
+    'INVALID_PRINTER' => 'The selected printer is unavailable at this station.',
+    'STATION_RELEASE_REQUIRED' =>
+      'Enter your code on the department touchscreen.',
+    'PAYMENT_NOT_COMPLETED' =>
+      'Complete payment before requesting a release code.',
+    'REFUND_FAILED' || 'REFUND_REVIEW_REQUIRED' =>
+      'Order cancelled. Refund needs review by the attendant.',
     'MISSING_DOCUMENT' => 'Select a document.',
     'UNSUPPORTED_TYPE' => 'Choose a PDF, PNG or JPG file.',
     'INVALID_FILENAME' => 'Rename the file and try again.',
@@ -34,13 +39,16 @@ class ApiError implements Exception {
     'ORDER_TOO_LARGE' => 'Too many pages. Reduce the selection or copies.',
     'INCONSISTENT_LAYOUT' =>
       'Use the same paper size, orientation and sides for all files.',
-    'UNSUPPORTED_OPTIONS' => 'These options are unavailable at this station.',
+    'DUPLEX_UNAVAILABLE' => 'No ready printer supports double-sided printing. Choose single-sided or another station.',
+    'COLOR_UNAVAILABLE' =>
+      'No ready colour printer. Choose black and white or another station.',
+    'UNSUPPORTED_OPTIONS' => 'No ready printer supports colour and double-sided together. Change either option.',
     'INVALID_EMAIL_DOMAIN' =>
       'Only institutional email addresses ending with @nec.edu.in are allowed.',
     'VALIDATION_ERROR' => 'Check your entries and try again.',
     'INVALID_OTP' ||
     'RELEASE_FAILED' => 'Code invalid, expired or already used.',
-    'OTP_EXPIRED' => 'Code expired. Check your order status.',
+    'OTP_EXPIRED' => 'Code expired. Reopen your paid order for a new code.',
     'OTP_NOT_AVAILABLE' ||
     'OTP_ALREADY_ISSUED' => 'Release code unavailable. Check your order.',
     'OTP_UNAVAILABLE' => 'Unable to load the release code. Try again.',
@@ -64,8 +72,19 @@ class ApiError implements Exception {
     'IDEMPOTENCY_CONFLICT' => 'Order options changed. Review your order.',
     'INVALID_STATE' ||
     'JOB_ALREADY_CLAIMED' => 'Order updated. Check its status.',
+    'REPRINT_ALREADY_USED' =>
+      'The free reprint has already been used. Contact the helpdesk.',
+    'REPRINT_EXPIRED' || 'DOCUMENT_EXPIRED' =>
+      'The 24-hour recovery period has ended. Contact the helpdesk.',
+    'PRINT_REVIEW_REQUIRED' => 'The print outcome is unconfirmed. Ask the attendant to check the existing job.',
+    'REPRINT_PAYMENT_CONFLICT' =>
+      'The payment or refund needs review. Contact the helpdesk.',
+    'DOCUMENT_MISSING' =>
+      'Upload the same document again to recover this order.',
+    'DOCUMENT_MISMATCH' => 'Choose the exact same file used for this order.',
+    'DOCUMENT_AVAILABLE' => 'The original document is still available.',
     _ => 'Unable to complete the request. Try again.',
-  });
+  }, code: code);
 
   @override
   String toString() => message;

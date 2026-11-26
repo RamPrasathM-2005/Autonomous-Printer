@@ -13,6 +13,7 @@
         "utilities"
     ],
     "prefer_related_applications": false,
+    "related_applications": [{"platform": "play", "id": "com.autonomous.printer.frontend"}],
     "icons": [
         {
             "src": "icons/Icon-192.png",

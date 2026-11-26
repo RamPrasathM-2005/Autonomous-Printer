@@ -28,14 +28,14 @@ def paid_order(client, station, gateway, filename="permanent-code.pdf"):
 
 
 @pytest.mark.parametrize("printer", ["HP_LaserJet_400_M401dn_F36EC0", "HP_LaserJet_400_M401dn_E9A0F4"])
-def test_legacy_elapsed_code_survives_worker_and_releases_once(
+def test_elapsed_code_renews_and_releases_once(
     client, test_print_server, db_session, gateway, monkeypatch, printer
 ):
     from app import worker
 
     order_id = paid_order(client, test_print_server, gateway)
     initial = client.get(f"/api/orders/{order_id}/otp").json()
-    assert initial["expiresAt"] is None
+    assert initial["expiresAt"] is not None
     code = initial["printerOtps"][printer]["otp"]
 
     row = db_session.query(OTP).filter(OTP.order_id == order_id).one()
@@ -58,11 +58,14 @@ def test_legacy_elapsed_code_survives_worker_and_releases_once(
 
     refreshed = client.get(f"/api/orders/{order_id}/otp")
     assert refreshed.status_code == 200
-    assert refreshed.json()["expiresAt"] is None
-    assert refreshed.json()["printerOtps"][printer]["otp"] == code
+    assert refreshed.json()["expiresAt"] is not None
+    assert refreshed.json()["printerOtps"][printer]["otp"] != code
+    stale = client.post("/api/agent/release-kiosk", headers={"Authorization": "Bearer test-agent-device-token-secret"}, json={"otp": code})
+    assert stale.status_code == 400
+    code = refreshed.json()["printerOtps"][printer]["otp"]
     recovery = client.get(f"/api/orders/active?order_id={order_id}").json()
     assert recovery["stage"] == "WAITING_FOR_OTP"
-    assert recovery["otp"]["expiresAt"] is None
+    assert recovery["otp"]["expiresAt"] is not None
 
     monkeypatch.setattr("requests.post", Mock(return_value=Mock(status_code=200)))
     release = client.post("/api/agent/release-kiosk", headers={"Authorization": "Bearer test-agent-device-token-secret"}, json={"otp": code})

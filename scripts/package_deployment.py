@@ -73,7 +73,8 @@ def main():
         copy_tree(ROOT / 'deploy/docker', stage / 'deploy/docker')
         copy_tree(ROOT / 'deploy/apache', stage / 'deploy/apache')
         (stage / 'scripts').mkdir(exist_ok=True)
-        for name in ('backup_production.py', 'restore_production.py', 'production_config.py', 'verify_docker_release.py'):
+        copy_tree(ROOT / 'scripts/systemd', stage / 'scripts/systemd')
+        for name in ('monthly_backup.py', 'backup_production.py', 'restore_production.py', 'production_config.py', 'verify_docker_release.py'):
             if (ROOT / 'scripts' / name).exists():
                 shutil.copyfile(ROOT / 'scripts' / name, stage / 'scripts' / name)
         for folder in ('app', 'deploy', 'scripts'):

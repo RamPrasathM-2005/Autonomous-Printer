@@ -2,7 +2,7 @@ import time
 import logging
 import threading
 from collections import deque
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 from fastapi import status
 
@@ -18,10 +18,13 @@ from app.utils.state_machine import validate_order_transition, validate_job_tran
 
 logger = logging.getLogger("smartprint.security")
 
-# Keep the legacy NOT NULL database column compatible with existing installations.
-# Order release codes have no time limit; this value is never used for validation
-# or exposed as an expiry in API responses.
-LEGACY_NO_EXPIRY_TIMESTAMP = datetime(9999, 12, 31)
+def code_expired(record):
+    if not record:
+        return True
+    deadline = record.expires_at.replace(tzinfo=timezone.utc)
+    # Legacy orders used a year-9999 sentinel. Rotate them on owner retrieval.
+    return deadline.year == 9999 or deadline <= datetime.now(timezone.utc)
+
 
 class OTPRateLimiter:
     """Thread-safe in-memory sliding-window rate limiter & cooldown manager for OTP verifications."""
@@ -85,7 +88,7 @@ class OTPService:
             old.active = False
 
         # Reserve every active code, including secondary printer codes. Codes
-        # remain valid indefinitely and must not collide with another order.
+        # must not collide with another order or the code being renewed.
         reserved_hashes = set()
         for active_otp, active_order in db.query(OTP, Order).join(
             Order, Order.id == OTP.order_id
@@ -117,7 +120,7 @@ class OTPService:
         hashed_p1 = hash_sha256(otp_p1)
         encrypted_p1 = encrypt_value(otp_p1)
         hashed_p2 = hash_sha256(otp_p2)
-        expires_at = LEGACY_NO_EXPIRY_TIMESTAMP
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.OTP_TTL_MINUTES)
 
         otp_record = db.query(OTP).filter(OTP.order_id == order_id).with_for_update().first()
         if otp_record is None:
@@ -234,7 +237,7 @@ class OTPService:
                 if isinstance(first_val, dict) and first_val.get("otp"):
                     plaintext = str(first_val["otp"])
 
-        return plaintext, None, printer_otps
+        return plaintext, otp_record.expires_at.replace(tzinfo=timezone.utc), printer_otps
 
     @staticmethod
     def verify_and_release_job(
@@ -332,14 +335,7 @@ class OTPService:
                             .first()
                         )
                         if not otp_rec:
-                            otp_rec = OTP(
-                                order_id=ord_row.id,
-                                otp_hash=hashed_input,
-                                expires_at=LEGACY_NO_EXPIRY_TIMESTAMP,
-                                active=True
-                            )
-                            db.add(otp_rec)
-                            db.flush()
+                            continue
                         matching_entry = (otp_rec, ord_row, jb_row, dc_row)
                         break
                 if matching_entry:
@@ -398,6 +394,9 @@ class OTPService:
                 message="This print job has already been released. Its release codes are no longer valid."
             )
 
+        if code_expired(otp_rec):
+            raise AppException(400, "OTP_EXPIRED", "Open the paid order to renew its release code.")
+
         # 6. Check attempts lockout
         if otp_rec.attempt_count >= settings.MAX_OTP_ATTEMPTS:
             otp_rec.active = False
@@ -434,6 +433,9 @@ class OTPService:
                 error_code="PAYMENT_NOT_COMPLETED",
                 message="Payment has not been completed for this order."
             )
+
+        from app.services.document_retention import require_document
+        require_document(doc_rec)
 
         # 9. Successful Verification: Reset attempts & clear rate limiter
         otp_rec.attempt_count = 0

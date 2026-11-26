@@ -186,6 +186,7 @@ class PrintOrder {
 class OrderOtp {
   final String orderId;
   final String otp;
+  final DateTime? expiresAt;
   final Map<String, dynamic>? printerOtps;
   final String? selectedPrinter;
   final bool printerSelectionLocked;
@@ -193,6 +194,7 @@ class OrderOtp {
   OrderOtp({
     required this.orderId,
     required this.otp,
+    this.expiresAt,
     this.printerOtps,
     this.selectedPrinter,
     this.printerSelectionLocked = false,
@@ -229,6 +231,7 @@ class OrderOtp {
     return OrderOtp(
       orderId: json['orderId'] ?? json['order_id'] ?? '',
       otp: json['otp'] ?? '',
+      expiresAt: DateTime.tryParse((json['expiresAt'] ?? json['expires_at'] ?? '').toString()),
       printerOtps: json['printerOtps'] ?? json['printer_otps'],
       selectedPrinter: json['selectedPrinter'] ?? json['selected_printer'],
       printerSelectionLocked:

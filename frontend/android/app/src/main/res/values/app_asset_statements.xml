@@ -1,0 +1,3 @@
+<resources>
+    <string name="app_asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://nec.edu.in\"}}]</string>
+</resources>

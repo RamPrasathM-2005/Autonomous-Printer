@@ -34,7 +34,7 @@ async def throttle_auth(request: Request):
     # Never trust a caller-supplied forwarded IP here. Nginx/Uvicorn handle the
     # explicitly trusted proxy configuration before request.client is populated.
     auth_limiter.check(("auth-ip", address), 60, 60)
-    if request.url.path.endswith(("/login", "/send-otp", "/verify-otp")):
+    if request.url.path.endswith(("/login", "/send-otp", "/verify-otp", "/signup", "/register")):
         try:
             body = await request.json()
         except ValueError:

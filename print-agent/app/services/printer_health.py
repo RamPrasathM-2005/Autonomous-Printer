@@ -1,5 +1,7 @@
 """Physical device observations, bounded separately from CUPS queue state."""
+import re
 import socket
+import subprocess
 import threading
 import time
 from urllib.parse import urlsplit
@@ -36,17 +38,56 @@ def reachable(uri, force=False):
     return result
 
 
+_media_observations = {}
+
+
+def device_media_status(uri):
+    """Recheck a CUPS paper report against the mapped IPP device."""
+    if urlsplit(str(uri)).scheme not in ('ipp', 'ipps'):
+        return None
+    now = time.monotonic()
+    with _lock:
+        cached = _media_observations.get(uri)
+        if cached and now - cached[0] < 8:
+            return cached[1]
+    result = None
+    try:
+        probe = subprocess.run(
+            ['ipptool', '-V', '1.0', '-T', '2', '-tv', uri,
+             '/usr/share/cups/ipptool/get-printer-attributes.test'],
+            capture_output=True, text=True, errors='replace', timeout=3,
+        )
+        # Older Toshiba firmware returns valid attributes but fails optional test assertions.
+        attrs = dict(re.findall(r'^\s*(printer-state(?:-reasons)?|printer-is-accepting-jobs)\s+\([^)]*\) = ([^\r\n]+)',
+                                probe.stdout, re.MULTILINE))
+        if ('status-code = successful-ok' in probe.stdout
+                and attrs.get('printer-state-reasons') == 'none'
+                and attrs.get('printer-state') in ('idle', 'processing')
+                and attrs.get('printer-is-accepting-jobs') == 'true'):
+            result = 'ready'
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    with _lock:
+        if len(_media_observations) >= 128:
+            _media_observations.clear()
+        _media_observations[uri] = (now, result)
+    return result
+
+
 def observe(info, force=False):
     uri = info.get('device-uri', '')
     if reachable(uri, force) is False:
         return 'OFFLINE', 'Printer offline. Reconnect or turn on the printer.'
-    reasons = ' '.join(str(x).lower() for x in info.get('printer-state-reasons', []))
+    raw_reasons = info.get('printer-state-reasons') or []
+    reasons = raw_reasons.lower() if isinstance(raw_reasons, str) else ' '.join(str(x).lower() for x in raw_reasons)
     message = str(info.get('printer-state-message') or '').lower()
     text = reasons + ' ' + message
     if any(x in text for x in ('offline', 'unreachable', 'unable to connect', 'not responding', 'may not exist', 'connecting-to-device')):
         return 'OFFLINE', 'Printer offline. Reconnect or turn on the printer.'
     if any(x in text for x in ('media-empty', 'media-needed', 'out of paper', 'load paper')):
-        return 'OUT_OF_PAPER', 'Load paper to continue printing.'
+        if device_media_status(uri) != 'ready' or 'load paper' in message or 'media-needed' in reasons:
+            return 'OUT_OF_PAPER', 'Check the requested paper size and input tray.'
+        # A clear device can override a stale supply warning, while other faults still apply.
     if any(x in text for x in ('media-jam', 'paper jam', 'door-open', 'cover-open', 'toner-empty', 'filter failed')):
         return 'ERROR', 'Printer needs attention. Check paper, covers and toner.'
     if info.get('printer-state') == 5 or info.get('printer-is-accepting-jobs') is False:

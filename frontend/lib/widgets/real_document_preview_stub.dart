@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../config/api_config.dart';
 import '../config/theme.dart';
 import '../models/document.dart';
+import '../services/api_service.dart';
 import '../services/document_bytes_cache.dart';
 
-class RealDocumentPreviewWidget extends StatelessWidget {
+class RealDocumentPreviewWidget extends StatefulWidget {
   final UploadedDocument document;
+  final List<int>? selectedPages;
   final bool isLandscape;
   final bool isThumbnail;
   final double? width;
@@ -15,6 +17,7 @@ class RealDocumentPreviewWidget extends StatelessWidget {
   const RealDocumentPreviewWidget({
     super.key,
     required this.document,
+    this.selectedPages,
     this.isLandscape = false,
     this.isThumbnail = false,
     this.width,
@@ -22,7 +25,68 @@ class RealDocumentPreviewWidget extends StatelessWidget {
   });
 
   @override
+  State<RealDocumentPreviewWidget> createState() => _RealDocumentPreviewState();
+}
+
+class _RealDocumentPreviewState extends State<RealDocumentPreviewWidget> {
+  int _index = 0;
+  UploadedDocument get document => widget.document;
+  bool get isThumbnail => widget.isThumbnail;
+  double? get width => widget.width;
+  double? get height => widget.height;
+  List<int> get _pages =>
+      widget.selectedPages ?? List.generate(document.pages, (i) => i + 1);
+
+  @override
   Widget build(BuildContext context) {
+    if (_pages.isEmpty) {
+      return SizedBox(
+        width: width,
+        height: height,
+        child: const Center(child: Text('No pages selected')),
+      );
+    }
+    _index = _index.clamp(0, _pages.length - 1);
+    return Stack(
+      children: [
+        _buildPreview(context),
+        if (!isThumbnail && document.isPdf && _pages.length > 1)
+          Positioned(
+            bottom: 8,
+            right: 8,
+            child: Material(
+              color: Colors.black87,
+              borderRadius: BorderRadius.circular(18),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Previous page',
+                    icon: const Icon(Icons.chevron_left, color: Colors.white),
+                    onPressed: _index > 0
+                        ? () => setState(() => _index--)
+                        : null,
+                  ),
+                  Text(
+                    'Page ${_pages[_index]} ? ${_index + 1} of ${_pages.length} selected',
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                  IconButton(
+                    tooltip: 'Next page',
+                    icon: const Icon(Icons.chevron_right, color: Colors.white),
+                    onPressed: _index < _pages.length - 1
+                        ? () => setState(() => _index++)
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildPreview(BuildContext context) {
     final bytes = DocumentBytesCache.get(document.id);
 
     if (!document.isPdf && bytes != null && bytes.isNotEmpty) {
@@ -38,12 +102,14 @@ class RealDocumentPreviewWidget extends StatelessWidget {
     }
 
     final previewUrl =
-        '${ApiConfig.backendUrl}/api/documents/${document.id}/preview?page=1';
+        '${ApiConfig.backendUrl}/api/documents/${document.id}/preview?page=${_pages[_index]}';
+    final headers = ApiService().cachedPreviewHeaders();
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(isThumbnail ? 6 : 10),
       child: Image.network(
         previewUrl,
+        headers: headers.isEmpty ? null : headers,
         width: width,
         height: height,
         fit: isThumbnail ? BoxFit.cover : BoxFit.contain,
@@ -80,9 +146,7 @@ class RealDocumentPreviewWidget extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            document.isPdf
-                ? Icons.picture_as_pdf_rounded
-                : Icons.image_rounded,
+            document.isPdf ? Icons.picture_as_pdf_rounded : Icons.image_rounded,
             size: isThumbnail ? 16 : 36,
             color: document.isPdf
                 ? const Color(0xFFDC2626)

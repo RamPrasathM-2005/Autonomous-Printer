@@ -41,9 +41,12 @@ class OtpDisplayCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: chars.map((ch) => _digitBox(ch)).toList(),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: chars.map(_digitBox).toList(),
+            ),
           ),
           const SizedBox(height: 16),
           InkWell(
@@ -74,7 +77,7 @@ class OtpDisplayCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           const Text(
-            'Valid until the order is released or cancelled.',
+            'Open your paid order again to renew an expired code.',
             style: TextStyle(fontSize: 11, color: Colors.white70),
             textAlign: TextAlign.center,
           ),

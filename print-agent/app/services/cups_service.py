@@ -251,12 +251,13 @@ class CupsService:
 
         return file_path
 
-    def is_printer_out_of_paper(self) -> bool:
+    def is_printer_out_of_paper(self, printer_name=None) -> bool:
         """Checks if the printer currently has a media-empty or paper-out condition."""
+        printer_name = printer_name or self.printer_name
         if self.has_pycups:
             try:
                 conn = self.cups.Connection(host=config.CUPS_SERVER)
-                attrs = conn.getPrinterAttributes(self.printer_name)
+                attrs = conn.getPrinterAttributes(printer_name)
                 reasons = [str(r).lower() for r in attrs.get("printer-state-reasons", [])]
                 msg = str(attrs.get("printer-state-message") or "").lower()
                 return any(
@@ -266,7 +267,7 @@ class CupsService:
                 pass
 
         try:
-            res = subprocess.run(["lpstat", "-p", self.printer_name, "-l"], capture_output=True, text=True)
+            res = subprocess.run(["lpstat", "-h", config.CUPS_SERVER, "-p", printer_name, "-l"], capture_output=True, text=True, timeout=10)
             out_lower = res.stdout.lower()
             return ("media-empty" in out_lower or "out of paper" in out_lower or "tray empty" in out_lower or "load paper" in out_lower)
         except Exception:
@@ -439,7 +440,7 @@ class CupsService:
                     if any(line.split()[0] == str(cups_job_id) for line in res.stdout.splitlines() if line.split()):
                         # lpstat completed includes canceled/aborted jobs: require pycups for reliable outcomes.
                         return "STATUS_UNKNOWN"
-                    paper_empty = self.is_printer_out_of_paper()
+                    paper_empty = self.is_printer_out_of_paper(printer_name)
                 if on_status_callback and paper_empty != last_reported:
                     on_status_callback(status="PRINTING", error_code="OUT_OF_PAPER" if paper_empty else None,
                                        message="Load paper to continue printing." if paper_empty else None)
@@ -489,6 +490,10 @@ class CupsService:
                         "device_uri": uri,
                         "ip_address": ip,
                         "status": state_str,
+                        "diagnostic": "; ".join(filter(None, [
+                            ", ".join(map(str, info.get("printer-state-reasons") or [])),
+                            str(info.get("printer-state-message") or ""),
+                        ]))[:500],
                         "jobs": 0,
                         "supports_color": info.get("color-supported") if isinstance(info.get("color-supported"), bool) else None,
                         "supports_duplex": any(s.startswith('two-sided') for s in info.get('sides-supported', [])) if 'sides-supported' in info else None,

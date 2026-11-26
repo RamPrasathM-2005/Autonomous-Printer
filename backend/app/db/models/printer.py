@@ -38,6 +38,7 @@ class Printer(Base):
 
     # Real-time health & Connection Validation
     printer_status = Column(String(64), nullable=True)   # READY, BUSY, OFFLINE, ERROR
+    health_detail = Column(String(512), nullable=True)
     job_count = Column(Integer, default=0, nullable=False)
     last_seen = Column(DateTime, nullable=True)
     last_tested_at = Column(DateTime, nullable=True)

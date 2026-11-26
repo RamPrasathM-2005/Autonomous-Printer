@@ -3,6 +3,7 @@ import re
 from datetime import datetime, timezone
 from decimal import Decimal
 from sqlalchemy.orm import Session
+from sqlalchemy import or_, and_
 from fastapi import status
 
 from app.config.settings import settings
@@ -16,8 +17,12 @@ class RefundService:
     @staticmethod
     def reconcile_pending(db):
         from app.services.payment_service import payment_service
-        pending = db.query(Refund).filter(Refund.status == RefundStatus.PROCESSING,
-                                         Refund.razorpay_refund_id != None).all()
+        pending = db.query(Refund).filter(or_(
+            Refund.status == RefundStatus.PROCESSING,
+            and_(Refund.status == RefundStatus.FAILED,
+                 Refund.razorpay_refund_id == None,
+                 Refund.error_message == "Gateway refund outcome needs review. Check Razorpay before retrying."),
+        )).all()
         if not pending:
             return
         gateway = payment_service._gateway_client()
@@ -25,11 +30,35 @@ class RefundService:
             # Use the same lock order as refund creation and refresh after waiting.
             order = db.query(Order).filter(Order.id == candidate.order_id).with_for_update().populate_existing().first()
             refund = db.query(Refund).filter(Refund.id == candidate.id).with_for_update().populate_existing().first()
-            if not order or not refund or refund.status != RefundStatus.PROCESSING:
+            if not order or not refund or refund.status not in (RefundStatus.PROCESSING, RefundStatus.FAILED):
                 db.rollback()
                 continue
-            entity = payment_service._gateway_call(gateway.refund.fetch, refund.razorpay_refund_id)
             payment = db.get(Payment, refund.payment_id)
+            if not payment or not payment.razorpay_payment_id:
+                db.rollback()
+                continue
+            if refund.razorpay_refund_id:
+                entity = payment_service._gateway_call(gateway.refund.fetch, refund.razorpay_refund_id)
+            else:
+                result = payment_service._gateway_call(
+                    gateway.payment.fetch_multiple_refund, payment.razorpay_payment_id,
+                    {"count": 100},
+                )
+                matches = [item for item in result.get("items", []) if
+                           isinstance(item, dict) and
+                           isinstance(item.get("notes"), dict) and
+                           item["notes"].get("orderId") == order.id and
+                           item.get("payment_id") == payment.razorpay_payment_id and
+                           item.get("amount") == int(Decimal(str(refund.amount)) * 100) and
+                           item.get("currency") == payment.currency and
+                           re.fullmatch(r"rfnd_[A-Za-z0-9]+", str(item.get("id", "")))]
+                if len(matches) != 1:
+                    db.commit()
+                    continue
+                entity = matches[0]
+                refund.razorpay_refund_id = entity["id"]
+                refund.status = RefundStatus.PROCESSING
+                refund.error_message = None
             if (not isinstance(entity, dict) or not payment or
                     entity.get("id") != refund.razorpay_refund_id or
                     entity.get("payment_id") != payment.razorpay_payment_id or

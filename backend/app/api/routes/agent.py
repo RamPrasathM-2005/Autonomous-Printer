@@ -43,13 +43,14 @@ def agent_heartbeat(
 
     # Heartbeat printer synchronization & mismatch validation
     if req.printers is not None:
-        registered_printers = db.query(Printer).filter(Printer.server_id == server.id).all()
+        registered_printers = db.query(Printer).filter(Printer.server_id == server.id).with_for_update().all()
         reported_by_name = {
             r.cups_printer_name.strip().lower(): r for r in req.printers if r.cups_printer_name
         }
 
         # 1. Check registered printers for mismatches or missing status
         for p in registered_printers:
+            previous_state = p.printer_status
             p_name_key = p.cups_printer_name.strip().lower()
             if p_name_key not in reported_by_name:
                 p.has_mismatch = True
@@ -58,6 +59,7 @@ def agent_heartbeat(
                     if req.printers else "Printer not detected in CUPS (no connected printers reported)"
                 )
                 p.printer_status = "OFFLINE"
+                p.health_detail = p.mismatch_details
             else:
                 rep = reported_by_name[p_name_key]
                 # Older admin clients map by queue name only. Bind missing metadata
@@ -81,6 +83,7 @@ def agent_heartbeat(
                     p.has_mismatch = False
                     p.mismatch_details = None
 
+                p.health_detail = (rep.diagnostic or "")[:500] or None
                 p.printer_status = rep.status or "UNKNOWN"
                 if p.printer_status == "DISCOVERED":
                     p.printer_status = "CONFIGURING"
@@ -95,6 +98,11 @@ def agent_heartbeat(
                 if rep.supports_duplex is not None:
                     p.supports_duplex = rep.supports_duplex
                 p.last_seen = now
+
+            if (p.is_active and p.is_enabled and p.printer_status != previous_state
+                    and p.printer_status in {"OFFLINE", "ERROR", "OUT_OF_PAPER", "STOPPED"}):
+                from app.services.notification_service import queue_printer_incident
+                queue_printer_incident(db, p, server, now)
 
         # 2. Track unregistered discovered printers without auto-modifying Printer table
         for rep in req.printers:
@@ -195,6 +203,8 @@ def download_file_for_agent(
     allowed = db.query(Document).join(Order, Order.document_id == Document.id).join(PrintJob, PrintJob.order_id == Order.id).filter(Document.storage_key == storage_key, PrintJob.server_id == server.id, PrintJob.status.in_([PrintJobStatus.RELEASED, PrintJobStatus.PRINTING])).first()
     if not allowed:
         raise AppException(404, "NOT_FOUND", "No released job for this document at this station.")
+    from app.services.document_retention import require_document
+    require_document(allowed)
     path = storage_service.resolve_storage_key(storage_key)
     if not path.exists() or not path.is_file():
         raise AppException(

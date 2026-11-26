@@ -926,14 +926,17 @@ class _PrintersScreenState extends State<PrintersScreen>
                 ),
               ),
               DataCell(
-                AdminBadge(
+                Tooltip(
+                  message: [p['mismatch_details'], p['health_detail'], p['last_heartbeat']]
+                      .whereType<String>().where((v) => v.isNotEmpty).join('\n'),
+                  child: AdminBadge(
                   isActive
                       ? 'Active'
                       : (!isEnabled ? 'Disabled' : p['test_status'] == 'PENDING' ? 'Validation pending' : p['printer_state'] ?? 'Unknown'),
                   tone: isActive
                       ? AdminTone.success
                       : (isEnabled ? AdminTone.warning : AdminTone.neutral),
-                ),
+                )),
               ),
               DataCell(
                 AdminRowActions(

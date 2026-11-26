@@ -35,6 +35,10 @@ class CustomerAuthService {
   bool get isLoggedIn => _currentUser != null && _accessToken != null;
   UserProfile? get currentUser => _currentUser;
   String? get accessToken => _accessToken;
+  String? get validCachedAccessToken =>
+      (_accessToken != null && !_isTokenExpired(_accessToken))
+          ? _accessToken
+          : null;
 
   String get _baseUrl => ApiConfig.backendUrl;
 

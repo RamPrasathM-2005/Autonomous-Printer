@@ -49,13 +49,11 @@ class StorageService:
         """
         Safely deletes a file. Returns True if deleted, False if did not exist.
         """
+        target_path = self.resolve_storage_key(storage_key)
         try:
-            target_path = self.resolve_storage_key(storage_key)
-            if target_path.exists() and target_path.is_file():
-                target_path.unlink()
-                return True
-            return False
-        except Exception:
+            target_path.unlink()
+            return True
+        except FileNotFoundError:
             return False
 
 storage_service = StorageService()

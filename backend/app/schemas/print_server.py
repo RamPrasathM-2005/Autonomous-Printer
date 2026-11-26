@@ -30,7 +30,6 @@ class PrintServerResponse(BaseModel):
     last_heartbeat: Optional[datetime] = None
     printer_state: Optional[str] = None
     paper_state: Optional[str] = None
-    software_version: Optional[str] = None
     printers: List[PrinterResponse] = []
 
 class ReportedPrinterInfo(BaseModel):
@@ -38,6 +37,7 @@ class ReportedPrinterInfo(BaseModel):
     ip_address: Optional[str] = None
     device_uri: Optional[str] = None
     status: Optional[str] = "READY"
+    diagnostic: Optional[str] = None
     jobs: Optional[int] = 0
     supports_color: Optional[bool] = None
     supports_duplex: Optional[bool] = None

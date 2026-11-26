@@ -11,6 +11,8 @@ from app.db.models.printer import Printer
 from app.schemas.print_server import PrintServerResponse, PrinterResponse
 from app.utils.errors import AppException
 
+# Station readiness catalog must stay readable before sign-in or upload for landing pages and mobile apps;
+# sensitive fields (IPs, URIs, agent software_version, token hashes) are excluded from the public schemas.
 router = APIRouter(prefix="/api/print-servers", tags=["Print Servers"])
 
 def _update_server_offline_status(server: PrintServer, db: Session):

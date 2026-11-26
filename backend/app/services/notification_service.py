@@ -18,11 +18,25 @@ def enqueue_notification(db, payload):
     return True
 
 
+def queue_printer_incident(db, printer, station, observed):
+    from app.db.models.department import Department
+    department = db.get(Department, printer.department_id) if printer.department_id else None
+    fields = {
+        "Printer": printer.display_name, "Status": printer.printer_status,
+        "Reported detail": printer.health_detail or printer.mismatch_details or "No device detail",
+        "Queue": printer.cups_printer_name, "Address": printer.ip_address,
+        "Station": station.name, "Agent ID": station.id,
+        "Department": department.name if department else None,
+        "Location": printer.location or station.location, "Observed (UTC)": observed.isoformat(),
+    }
+    db.add(EmailNotification(id=str(uuid.uuid4()),
+                             payload=encrypt_value(json.dumps({"printer_incident": fields})),
+                             available_at=observed.replace(tzinfo=None)))
+
+
 def deliver_notifications(db, limit=20):
     from app.services.email_service import EmailService
     from app.config.settings import settings
-    if not settings.ENABLE_EMAIL_STATUS_NOTIFICATIONS:
-        return
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     db.execute(delete(EmailNotification).where(EmailNotification.created_at < now - timedelta(days=7)))
     db.commit()
@@ -43,7 +57,24 @@ def deliver_notifications(db, limit=20):
             continue
         item = db.get(EmailNotification, notification_id)
         try:
-            sent = EmailService.send_order_status_notification(**json.loads(decrypt_value(item.payload)))
+            payload = json.loads(decrypt_value(item.payload))
+            if "printer_incident" in payload:
+                from html import escape
+                fields = payload["printer_incident"]
+                body = "\n".join(f"{name}: {value}" for name, value in fields.items() if value)
+                subject = f"Achuppori printer alert: {fields['Status']}"
+                sent = EmailService._dispatch_smtp("achupporihelpdesk@gmail.com", subject, body,
+                                                   "<pre>" + escape(body) + "</pre>")
+            elif not settings.ENABLE_EMAIL_STATUS_NOTIFICATIONS:
+                db.execute(update(EmailNotification).where(
+                    EmailNotification.id == notification_id,
+                    EmailNotification.lease_token == token,
+                ).values(available_at=now + timedelta(hours=1), lease_token=None,
+                         attempts=EmailNotification.attempts - 1))
+                db.commit()
+                continue
+            else:
+                sent = EmailService.send_order_status_notification(**payload)
         except Exception:
             log.exception('Notification delivery failed: %s', notification_id)
             sent = False

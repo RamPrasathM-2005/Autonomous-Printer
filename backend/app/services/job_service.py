@@ -24,6 +24,8 @@ class JobService:
         order = db.query(Order).filter(Order.id == candidate.order_id).with_for_update().populate_existing().first()
         if not order:
             return False
+        from app.services.document_retention import require_document
+        require_document(db.get(Document, order.document_id))
         # A conditional UPDATE arbitrates duplicate pollers, kiosk threads, and
         # restarted agents before any irreversible CUPS submission.
         result = db.execute(sql_update(PrintJob).where(
