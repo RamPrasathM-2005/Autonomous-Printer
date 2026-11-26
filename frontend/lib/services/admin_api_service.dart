@@ -442,6 +442,18 @@ class AdminApiService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  static Future<void> cancelQueuedJob(String jobId) async {
+    final response = await http
+        .post(
+          Uri.parse('${ApiConfig.backendUrl}/api/admin/jobs/$jobId/cancel'),
+          headers: await AdminAuthService.getAuthenticatedHeaders(),
+        )
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode >= 400) {
+      throw _responseError(response, 'Unable to cancel job.');
+    }
+  }
+
   static Future<Map<String, dynamic>> retryPrintJob(String jobId) async {
     final origin = ApiConfig.backendUrl;
     final token = await AdminAuthService.getValidAccessToken();

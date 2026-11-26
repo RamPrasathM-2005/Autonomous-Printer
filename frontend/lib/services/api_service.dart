@@ -305,18 +305,6 @@ class ApiService {
     );
   }
 
-  Future<void> requestFreeReprint(String id) async {
-    _decode(
-      await http
-          .post(
-            Uri.parse('$_baseUrl/api/orders/$id/reprint'),
-            headers: await _headers(),
-            body: jsonEncode({'confirm_not_received': true}),
-          )
-          .timeout(const Duration(seconds: 15)),
-    );
-  }
-
   Future<PrintOrder> getOrder(String id) async => PrintOrder.fromJson(
     _decode(
       await http

@@ -33,6 +33,36 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     _loadMetrics();
   }
 
+  Future<void> _cancelQueuedJob(String id) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cancel queued job?'),
+        content: Text(id),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep job'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Cancel job'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await AdminApiService.cancelQueuedJob(id);
+      if (mounted) await _loadMetrics();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    }
+  }
+
   Future<void> _loadMetrics() async {
     setState(() {
       _isLoading = true;
@@ -1055,22 +1085,37 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           ),
                         ),
                         DataCell(
-                          IconButton(
-                            icon: const Icon(
-                              Icons.visibility_outlined,
-                              size: 18,
-                              color: AppTheme.primary,
-                            ),
-                            tooltip: 'View Job Details',
-                            onPressed: () {
-                              showDialog(
-                                context: context,
-                                builder: (ctx) => JobDetailDialog(
-                                  jobId: act['id'] ?? '',
-                                  initialData: act,
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (['QUEUED', 'RELEASED'].contains(status))
+                                IconButton(
+                                  tooltip: 'Cancel queued job',
+                                  icon: const Icon(
+                                    Icons.cancel_outlined,
+                                    size: 18,
+                                  ),
+                                  onPressed: () =>
+                                      _cancelQueuedJob(act['id'] ?? ''),
                                 ),
-                              );
-                            },
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.visibility_outlined,
+                                  size: 18,
+                                  color: AppTheme.primary,
+                                ),
+                                tooltip: 'View Job Details',
+                                onPressed: () {
+                                  showDialog(
+                                    context: context,
+                                    builder: (ctx) => JobDetailDialog(
+                                      jobId: act['id'] ?? '',
+                                      initialData: act,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
                           ),
                         ),
                       ],

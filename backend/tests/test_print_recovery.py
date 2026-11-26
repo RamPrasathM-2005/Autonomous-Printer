@@ -6,6 +6,7 @@ from app.db.models.document import Document, DocumentStatus
 from app.db.models.payment import Payment, PaymentStatus
 from app.services.cleanup_service import cleanup_service
 from tests.test_non_expiring_order_codes import paid_order
+from tests.test_audit_and_retry import admin_user, admin_token
 
 
 def complete(db, order_id):
@@ -20,33 +21,10 @@ def complete(db, order_id):
     return job, doc
 
 
-def test_reprint_rotates_job_and_only_allows_once(client, test_print_server, gateway, db_session):
+def test_completed_order_has_no_customer_reprint_endpoint(client, test_print_server, gateway, db_session):
     order_id = paid_order(client, test_print_server, gateway)
-    job, doc = complete(db_session, order_id)
-    old_id = job.id
-    cleanup_service.run_storage_cleanup(db_session)
-    db_session.refresh(doc)
-    assert doc.status == DocumentStatus.CLEANUP_PENDING
-    response = client.post(f"/api/orders/{order_id}/reprint", json={"confirm_not_received": True})
-    assert response.status_code == 200, response.text
-    assert response.json()["jobId"] != old_id
-    assert db_session.get(PrintJob, old_id) is None
-    assert client.post(f"/api/orders/{order_id}/reprint", json={"confirm_not_received": True}).status_code == 409
-    stale = client.post(f"/api/agent/jobs/{old_id}/status", headers={"Authorization": "Bearer test-agent-device-token-secret"}, json={"status": "COMPLETED"})
-    assert stale.status_code == 404
-    assert client.get(f"/api/orders/{order_id}/otp").status_code == 200
-
-
-def test_reprint_requires_confirmation_owner_and_reconciled_outcome(client, test_print_server, gateway, db_session):
-    order_id = paid_order(client, test_print_server, gateway)
-    assert client.post(f"/api/orders/{order_id}/reprint", json={}).status_code == 422
-    assert client.post(f"/api/orders/{order_id}/reprint", json={"confirm_not_received": True}).status_code == 409
     complete(db_session, order_id)
-    assert client.post(f"/api/orders/{order_id}/reprint", headers={"X-Customer-Session": "sess_anothercustomer123456789"}, json={"confirm_not_received": True}).status_code == 404
-    payment = db_session.query(Payment).filter_by(order_id=order_id).one()
-    payment.status = PaymentStatus.REFUNDED
-    db_session.commit()
-    assert client.post(f"/api/orders/{order_id}/reprint", json={"confirm_not_received": True}).status_code == 409
+    assert client.post(f"/api/orders/{order_id}/reprint", json={"confirm_not_received": True}).status_code in (404, 405)
 
 
 def test_24_hour_retention_removes_active_files_without_erasing_payment(client, test_print_server, gateway, db_session):
@@ -85,3 +63,20 @@ def test_restore_requires_identical_owned_file_and_preserves_paid_settings(clien
     assert order.document_id == same
     assert order.print_settings == before
     assert db_session.get(Document, same).expires_at is not None
+
+
+def test_admin_cancels_queued_job_and_blocks_claimed_job(client, test_print_server, gateway, db_session, admin_token):
+    order_id = paid_order(client, test_print_server, gateway)
+    job = db_session.query(PrintJob).filter_by(order_id=order_id).one()
+    path = f"/api/admin/jobs/{job.id}/cancel"
+    assert client.post(path).status_code == 401
+    response = client.post(path, headers={"Authorization": f"Bearer {admin_token}"})
+    assert response.status_code == 200, response.text
+    db_session.refresh(job)
+    assert job.status == PrintJobStatus.CANCELLED
+    assert client.post(f"/api/agent/jobs/{job.id}/claim", headers={"Authorization": "Bearer test-agent-device-token-secret"}).json()["claimed"] is False
+    other = paid_order(client, test_print_server, gateway)
+    job2 = db_session.query(PrintJob).filter_by(order_id=other).one()
+    job2.status = PrintJobStatus.PRINTING
+    db_session.commit()
+    assert client.post(f"/api/admin/jobs/{job2.id}/cancel", headers={"Authorization": f"Bearer {admin_token}"}).status_code == 409

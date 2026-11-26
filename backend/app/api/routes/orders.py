@@ -508,16 +508,6 @@ def resend_order_email_endpoint(
     return {"status": "SUCCESS", "orderId": order.id, "sent": sent}
 
 
-class ReprintRequest(BaseModel):
-    confirm_not_received: bool = False
-
-
-@router.post("/{order_id}/reprint")
-def request_reprint(order_id: str, payload: ReprintRequest, db: Session = Depends(get_db)):
-    from app.services.print_recovery import request_reprint
-    return request_reprint(db, order_id, payload.confirm_not_received)
-
-
 class RestoreDocumentRequest(BaseModel):
     documentId: str
 

@@ -126,6 +126,12 @@ class JobService:
             job.status = PrintJobStatus.PRINTING
             if update.cupsJobId:
                 job.cups_job_id = update.cupsJobId
+            if update.errorCode in ("STATUS_UNKNOWN", "SUBMISSION_UNKNOWN") and job.error_code != update.errorCode:
+                from app.services.audit_service import audit_service
+                audit_service.log(db, action="PRINT_OUTCOME_UNCERTAIN", actor_type="AGENT",
+                                  entity_type="PrintJob", entity_id=job.id,
+                                  meta_data={"order_id": order.id, "station_id": server_id,
+                                             "cups_job_id": job.cups_job_id, "error_code": update.errorCode})
             job.error_code = update.errorCode
             job.error_message = update.message
             if order.status == OrderStatus.RELEASED:

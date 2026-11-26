@@ -383,6 +383,8 @@ class ExportService:
         buffer = io.BytesIO()
         doc = SimpleDocTemplate(
             buffer,
+            title="Achuppori Management Report",
+            author="Achuppori",
             pagesize=A4,
             leftMargin=36,
             rightMargin=36,

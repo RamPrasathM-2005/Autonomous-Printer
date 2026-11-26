@@ -395,3 +395,9 @@ def retry_admin_print_job(
     return admin_service.retry_print_job(job_id=job_id, admin_user=admin, db=db)
 
 
+
+
+@router.post("/jobs/{job_id}/cancel")
+def cancel_admin_queued_job(job_id: str, admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
+    from app.services.queue_control import cancel_queued_job
+    return cancel_queued_job(db, job_id, admin)
