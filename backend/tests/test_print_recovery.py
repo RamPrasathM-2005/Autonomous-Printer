@@ -1,3 +1,4 @@
+from tests.conftest import confirm_printer
 from datetime import datetime, timedelta, timezone
 import pytest
 from app.db.models.order import Order, OrderStatus
@@ -31,6 +32,7 @@ def test_24_hour_retention_removes_active_files_without_erasing_payment(client, 
     order_id = paid_order(client, test_print_server, gateway)
     order = db_session.get(Order, order_id)
     doc = db_session.get(Document, order.document_id)
+    confirm_printer(client, order_id, "HP_LaserJet_400_M401dn_F36EC0")
     code = client.get(f"/api/orders/{order_id}/otp").json()["otp"]
     doc.created_at = datetime.now(timezone.utc) - timedelta(hours=25)
     db_session.commit()

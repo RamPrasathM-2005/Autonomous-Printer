@@ -189,3 +189,11 @@ def get_auth_token(client, test_user):
 def isolate_station_rate_limits(monkeypatch):
     from app.services import otp_service
     monkeypatch.setattr(otp_service, "_otp_rate_limiter", otp_service.OTPRateLimiter())
+
+
+def confirm_printer(client, order_id, queue="HP_LaserJet_400_M401dn_F36EC0", headers=None):
+    response = client.get(f"/api/orders/{order_id}", headers=headers or {})
+    if response.status_code != 200 or response.json()["printSettings"].get("printer_selection_locked"):
+        return
+    result = client.post(f"/api/orders/{order_id}/printer", headers=headers or {}, json={"cups_printer_name": queue})
+    assert result.status_code == 200, result.text

@@ -597,7 +597,12 @@ class _OrdersSheetContentState extends State<_OrdersSheetContent> {
                                     ),
                                   ),
                                 ),
-                                _statusBadge(order.status),
+                                _statusBadge(
+                                  order.status,
+                                  locked: order
+                                      .printSettings
+                                      .printerSelectionLocked,
+                                ),
                               ],
                             ),
                             if (order.printSettings.items.isNotEmpty) ...[
@@ -640,7 +645,10 @@ class _OrdersSheetContentState extends State<_OrdersSheetContent> {
                               children: [
                                 if (order.releaseCode != null &&
                                     order.releaseCode!.isNotEmpty &&
-                                    isWaitingOtp) ...[
+                                    isWaitingOtp &&
+                                    order
+                                        .printSettings
+                                        .printerSelectionLocked) ...[
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
@@ -673,7 +681,11 @@ class _OrdersSheetContentState extends State<_OrdersSheetContent> {
                                       Icons.qr_code_rounded,
                                       size: 14,
                                     ),
-                                    label: const Text('Release Code'),
+                                    label: Text(
+                                      order.printSettings.printerSelectionLocked
+                                          ? 'Release Code'
+                                          : 'Select printer',
+                                    ),
                                     style: FilledButton.styleFrom(
                                       backgroundColor: AppTheme.primary,
                                       padding: const EdgeInsets.symmetric(
@@ -762,7 +774,7 @@ class _OrdersSheetContentState extends State<_OrdersSheetContent> {
     );
   }
 
-  Widget _statusBadge(String status) {
+  Widget _statusBadge(String status, {bool locked = false}) {
     Color bg;
     Color fg;
     String label;
@@ -773,7 +785,7 @@ class _OrdersSheetContentState extends State<_OrdersSheetContent> {
       case 'JOB_QUEUED':
         bg = const Color(0xFFEFF6FF);
         fg = AppTheme.primary;
-        label = 'Ready to Print';
+        label = locked ? 'Ready to Print' : 'Select printer';
         break;
       case 'WAITING_FOR_PAYMENT':
       case 'CREATED':

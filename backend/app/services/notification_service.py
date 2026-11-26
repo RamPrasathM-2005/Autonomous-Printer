@@ -74,6 +74,19 @@ def deliver_notifications(db, limit=20):
                 db.commit()
                 continue
             else:
+                if payload.get("status") == "WAITING_FOR_OTP":
+                    from app.db.models.order import Order, OrderStatus
+                    from app.services.otp_service import otp_service
+                    order = db.get(Order, payload.get("order_id"))
+                    valid = bool(order and order.status == OrderStatus.WAITING_FOR_OTP and
+                                 (order.print_settings or {}).get("printer_selection_locked") is True)
+                    if valid:
+                        current_code, _, _ = otp_service.get_otp_for_order(db, order.id)
+                        valid = payload.get("otp_code") == current_code
+                    if not valid:
+                        db.execute(delete(EmailNotification).where(EmailNotification.id == notification_id, EmailNotification.lease_token == token))
+                        db.commit()
+                        continue
                 sent = EmailService.send_order_status_notification(**payload)
         except Exception:
             log.exception('Notification delivery failed: %s', notification_id)

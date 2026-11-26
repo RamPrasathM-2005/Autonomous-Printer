@@ -159,14 +159,16 @@ def test_dual_printer_otps_and_one_time_switch_lock(client, test_print_server, t
     potps = otp_data["printerOtps"]
     assert "HP_LaserJet_400_M401dn_F36EC0" in potps
     assert "HP_LaserJet_400_M401dn_E9A0F4" in potps
-    otp1 = potps["HP_LaserJet_400_M401dn_F36EC0"]["otp"]
-    otp2 = potps["HP_LaserJet_400_M401dn_E9A0F4"]["otp"]
-    assert otp1 != otp2
+    assert all("otp" not in info for info in potps.values())
 
     # Switch printer allowed once
     switch_res = client.post(f"/api/orders/{order['id']}/printer", json={"cups_printer_name": "HP_LaserJet_400_M401dn_E9A0F4"})
     assert switch_res.status_code == 200
     assert switch_res.json()["printerSelectionLocked"] == True
+
+    locked = client.get(f"/api/orders/{order['id']}/otp").json()["printerOtps"]
+    otp1 = locked["HP_LaserJet_400_M401dn_F36EC0"]["otp"]
+    otp2 = locked["HP_LaserJet_400_M401dn_E9A0F4"]["otp"]
 
     # Switching a second time must be BLOCKED
     switch_res2 = client.post(f"/api/orders/{order['id']}/printer", json={"cups_printer_name": "HP_LaserJet_400_M401dn_F36EC0"})

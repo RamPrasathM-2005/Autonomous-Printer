@@ -1,3 +1,4 @@
+from tests.conftest import confirm_printer
 from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock
@@ -34,6 +35,7 @@ def test_elapsed_code_renews_and_releases_once(
     from app import worker
 
     order_id = paid_order(client, test_print_server, gateway)
+    confirm_printer(client, order_id, printer)
     initial = client.get(f"/api/orders/{order_id}/otp").json()
     assert initial["expiresAt"] is not None
     code = initial["printerOtps"][printer]["otp"]
@@ -56,6 +58,7 @@ def test_elapsed_code_renews_and_releases_once(
     assert order.status == OrderStatus.WAITING_FOR_OTP
     assert db_session.query(Refund).filter(Refund.order_id == order_id).count() == 0
 
+    confirm_printer(client, order_id, "HP_LaserJet_400_M401dn_F36EC0")
     refreshed = client.get(f"/api/orders/{order_id}/otp")
     assert refreshed.status_code == 200
     assert refreshed.json()["expiresAt"] is not None
@@ -81,6 +84,7 @@ def test_elapsed_code_renews_and_releases_once(
 
 def test_cancelled_elapsed_code_stays_invalid(client, test_print_server, db_session, gateway):
     order_id = paid_order(client, test_print_server, gateway)
+    confirm_printer(client, order_id, "HP_LaserJet_400_M401dn_F36EC0")
     code = client.get(f"/api/orders/{order_id}/otp").json()["otp"]
     row = db_session.query(OTP).filter(OTP.order_id == order_id).one()
     row.expires_at = datetime.now(timezone.utc) - timedelta(days=365)
@@ -93,6 +97,7 @@ def test_cancelled_elapsed_code_stays_invalid(client, test_print_server, db_sess
 
 def test_new_codes_avoid_active_primary_and_secondary_codes(client, test_print_server, db_session, gateway, monkeypatch):
     first_id = paid_order(client, test_print_server, gateway)
+    confirm_printer(client, first_id)
     first = client.get(f"/api/orders/{first_id}/otp").json()
     used = {printer["otp"] for printer in first["printerOtps"].values()}
     choices = (f"{value:06}" for value in range(100000, 100100) if f"{value:06}" not in used)
@@ -100,13 +105,15 @@ def test_new_codes_avoid_active_primary_and_secondary_codes(client, test_print_s
     generated = iter([first["otp"], first["printerOtps"]["HP_LaserJet_400_M401dn_E9A0F4"]["otp"], fresh[0], fresh[0], fresh[1]])
     monkeypatch.setattr("app.services.otp_service.generate_secure_otp", lambda _: next(generated))
     second_id = paid_order(client, test_print_server, gateway, "another.pdf")
-    second = client.get(f"/api/orders/{second_id}/otp").json()
+    code, _, printers = otp_service.get_otp_for_order(db_session, second_id)
+    second = {"otp": code, "printerOtps": printers}
     assert {p["otp"] for p in second["printerOtps"].values()} == set(fresh)
     assert otp_service.get_otp_for_order(db_session, first_id)[0] == first["otp"]
 
 
 def test_older_secondary_code_remains_discoverable_after_fifty_new_orders(client, test_print_server, db_session, gateway, monkeypatch):
     first_id = paid_order(client, test_print_server, gateway)
+    confirm_printer(client, first_id, "HP_LaserJet_400_M401dn_E9A0F4")
     code = client.get(f"/api/orders/{first_id}/otp").json()["printerOtps"]["HP_LaserJet_400_M401dn_E9A0F4"]["otp"]
     for index in range(51):
         paid_order(client, test_print_server, gateway, f"new-{index}.pdf")

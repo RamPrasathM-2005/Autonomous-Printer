@@ -1,3 +1,4 @@
+from tests.conftest import confirm_printer
 import json
 from tests.conftest import create_sample_pdf, sign_payload
 
@@ -66,6 +67,7 @@ def test_full_payment_otp_and_agent_workflow(client, test_print_server, test_age
     assert wh_dup.status_code == 200
 
     # 5. User checks OTP directly on phone WITHOUT LOGIN
+    confirm_printer(client, order_id, "HP_LaserJet_400_M401dn_F36EC0")
     otp_res = client.get(f"/api/orders/{order_id}/otp")
     assert otp_res.status_code == 200
     otp_code = otp_res.json()["otp"]

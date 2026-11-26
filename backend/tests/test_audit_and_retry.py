@@ -96,6 +96,8 @@ def test_admin_manual_failed_job_retry(client: TestClient, admin_user: User, adm
         department_id=dept.id,
         cups_printer_name="MTRX_Laser",
         display_name="Mechatronics Laser",
+        printer_status="READY",
+        last_seen=datetime.now(timezone.utc),
         is_enabled=True,
         is_active=True,
     )
@@ -184,6 +186,9 @@ def test_admin_manual_failed_job_retry(client: TestClient, admin_user: User, adm
     assert "release_code" not in audit_log.meta_data
     assert audit_log.meta_data["release_code_rotated"] is True
 
+    from tests.conftest import confirm_printer
+    confirm_printer(client, order.id, printer.cups_printer_name, headers=admin_headers)
+    new_release_code = client.get(f"/api/orders/{order.id}/otp", headers=admin_headers).json()["otp"]
     # 2. Agent claims the newly issued OTP release code at station
     release_res = client.post("/api/agent/release", headers=agent_headers, json={"otp": new_release_code})
     assert release_res.status_code == 200

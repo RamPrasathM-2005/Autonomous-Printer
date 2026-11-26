@@ -475,6 +475,9 @@ class EmailService:
 
             status_str = new_status.value if hasattr(new_status, "value") else str(new_status)
 
+            if status_str == "WAITING_FOR_OTP" and settings_dict.get("printer_selection_locked") is not True:
+                return False
+
             station_name = None
             if order.print_server_id:
                 from app.db.models.print_server import PrintServer

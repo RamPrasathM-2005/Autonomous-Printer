@@ -452,7 +452,9 @@ class OTPService:
         ).first()
         if not printer:
             raise AppException(409, "PRINTER_UNAVAILABLE", "The selected printer is no longer assigned or enabled. Contact the attendant.")
-        if order_settings.get("printer_selection_locked") and order_settings.get("cups_printer_name") != target_printer:
+        if order_settings.get("printer_selection_locked") is not True:
+            raise AppException(409, "PRINTER_SELECTION_REQUIRED", "Confirm your printer in the order before using the release code.")
+        if order_settings.get("cups_printer_name") != target_printer:
             raise AppException(400, "INVALID_OTP", "Use the release code for your selected printer.")
         from app.services.printer_availability import available
         from app.db.models.print_server import PrintServer

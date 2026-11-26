@@ -610,7 +610,7 @@ class _OrderHistoryDialogState extends State<_OrderHistoryDialog> {
                                                 borderRadius: BorderRadius.circular(6),
                                               ),
                                               child: Text(
-                                                order.statusLabel,
+                                                isWaitingOtp && !order.printSettings.printerSelectionLocked ? 'Select printer' : order.statusLabel,
                                                 style: TextStyle(
                                                   fontSize: 11,
                                                   fontWeight: FontWeight.w600,
@@ -631,7 +631,7 @@ class _OrderHistoryDialogState extends State<_OrderHistoryDialog> {
                                         const SizedBox(height: 8),
                                         Row(
                                           children: [
-                                            if (order.releaseCode != null && order.releaseCode!.isNotEmpty && isWaitingOtp) ...[
+                                            if (order.releaseCode != null && order.releaseCode!.isNotEmpty && isWaitingOtp && order.printSettings.printerSelectionLocked) ...[
                                               Container(
                                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                                 decoration: BoxDecoration(
@@ -663,7 +663,7 @@ class _OrderHistoryDialogState extends State<_OrderHistoryDialog> {
                                                   );
                                                 },
                                                 icon: const Icon(Icons.qr_code_rounded, size: 13),
-                                                label: const Text('Release Code'),
+                                                label: Text(order.printSettings.printerSelectionLocked ? 'Release Code' : 'Select printer'),
                                                 style: FilledButton.styleFrom(
                                                   backgroundColor: AppTheme.primary,
                                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),

@@ -1,3 +1,4 @@
+from tests.conftest import confirm_printer
 from datetime import datetime, timezone, timedelta
 from app.db.models.printer import Printer
 from app.db.models.otp import OTP
@@ -8,6 +9,7 @@ from tests.test_department_print_flow import checkout, AGENT
 
 def test_offline_release_preserves_paid_otp(client, test_print_server, gateway, db_session):
     order_id, _ = checkout(client, test_print_server, gateway)
+    confirm_printer(client, order_id, "HP_LaserJet_400_M401dn_F36EC0")
     code = client.get(f'/api/orders/{order_id}/otp').json()['otp']
     for p in db_session.query(Printer):
         p.printer_status = 'OFFLINE'
@@ -72,6 +74,7 @@ def test_heartbeat_returns_only_own_mapped_queue_and_activates_when_ready(client
 
 def test_customer_order_exposes_offline_printer_message(client, test_print_server, gateway, db_session):
     order_id, _ = checkout(client, test_print_server, gateway)
+    confirm_printer(client, order_id, "HP_LaserJet_400_M401dn_F36EC0")
     code = client.get(f'/api/orders/{order_id}/otp').json()['otp']
     result = client.post('/api/agent/release', headers=AGENT, json={'otp': code})
     assert result.status_code == 200

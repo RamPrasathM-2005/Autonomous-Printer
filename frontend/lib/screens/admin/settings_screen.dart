@@ -33,7 +33,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _heartbeatTimeoutCtrl = TextEditingController();
 
   Map<String, dynamic>? _settingsData;
-  Map<String, dynamic>? _dbStatus;
 
   @override
   void initState() {
@@ -62,15 +61,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     try {
       final data = await AdminApiService.getSettings();
-      Map<String, dynamic>? dbStatus;
-      try {
-        dbStatus = await AdminApiService.getDatabaseStatus();
-      } catch (_) {}
-
       if (mounted) {
         setState(() {
           _settingsData = data;
-          _dbStatus = dbStatus;
           _rateCtrl.text = (data['per_page_rate'] ?? 2.0).toString();
           _feeCtrl.text = (data['base_fee'] ?? 0.0).toString();
           _uploadMbCtrl.text = (data['max_upload_mb'] ?? 50).toString();
@@ -349,108 +342,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               const SizedBox(height: 12),
 
-              // Card 5: Production Database Health & Schema Status
-              if (_dbStatus?['status'] != null)
-                _buildSectionCard(
-                  title: 'Database',
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppTheme.surfaceSubtle,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Column(
-                        children: [
-                          Wrap(
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 12,
-                            runSpacing: 10,
-                            children: [
-                              const Text(
-                                'Connection Status',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: AppTheme.textMuted,
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.success.withOpacity(0.12),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: const BoxDecoration(
-                                        color: AppTheme.success,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      '${_dbStatus!['status']} (${_dbStatus!['latency_ms']} ms)',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppTheme.success,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const Divider(height: 18),
-                          _buildDetailRow(
-                            'Database',
-                            _dbStatus!['database_url_masked'] ??
-                                '127.0.0.1:3306/printer',
-                          ),
-                          const Divider(height: 18),
-                          _buildDetailRow(
-                            'Environment',
-                            (_dbStatus!['environment'] ?? 'production')
-                                .toString()
-                                .toUpperCase(),
-                          ),
-                          const Divider(height: 18),
-                          Wrap(
-                            spacing: 12,
-                            runSpacing: 8,
-                            alignment: WrapAlignment.spaceAround,
-                            children: [
-                              _buildStatBadge(
-                                'Departments',
-                                '${_dbStatus!['total_departments'] ?? '—'}',
-                              ),
-                              _buildStatBadge(
-                                'Users',
-                                '${_dbStatus!['total_users'] ?? '—'}',
-                              ),
-                              _buildStatBadge(
-                                'Printers',
-                                '${_dbStatus!['total_printers'] ?? '—'}',
-                              ),
-                              _buildStatBadge(
-                                'Print Jobs',
-                                '${_dbStatus!['total_print_jobs'] ?? '—'}',
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
               const SizedBox(height: 28),
 
               // Save Button
@@ -528,25 +419,4 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
     },
   );
-
-  Widget _buildStatBadge(String label, String count) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          count,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: AppTheme.textPrimary,
-          ),
-        ),
-      ],
-    );
-  }
 }

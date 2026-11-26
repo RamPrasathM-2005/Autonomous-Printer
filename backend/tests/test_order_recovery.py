@@ -87,7 +87,10 @@ def test_order_recovery_lifecycle(client, test_print_server, db_session, gateway
     assert rec_paid["hasActiveOrder"] is True
     assert rec_paid["stage"] == "WAITING_FOR_OTP"
     assert rec_paid["canUploadNew"] is True
-    initial_otp = rec_paid["otp"]["otp"]
+    from tests.conftest import confirm_printer
+    confirm_printer(client, order_id, headers=headers)
+    recovery = client.get(f"/api/orders/active?order_id={order_id}", headers=headers).json()
+    initial_otp = recovery["otp"]["otp"]
     assert len(initial_otp) == 6
 
     # Refresh/Reload multiple times: OTP MUST NOT change or invalidate

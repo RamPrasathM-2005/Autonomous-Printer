@@ -111,6 +111,8 @@ def test_email_otp_flow_and_student_auth(client, test_print_server, test_agent_t
     paid = client.post("/api/payments/verify", headers=headers,
                        json=checkout_payload(client, gateway, order["id"]))
     assert paid.status_code == 200
+    from tests.conftest import confirm_printer
+    confirm_printer(client, order["id"], headers=headers)
     recovery = client.get("/api/orders/active", headers=headers).json()
     assert recovery["order"]["id"] == order["id"]
     assert recovery["stage"] == "WAITING_FOR_OTP"

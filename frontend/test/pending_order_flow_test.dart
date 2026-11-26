@@ -130,7 +130,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('old-paid'), findsOneWidget);
       expect(find.text('printed'), findsNothing);
-      expect(find.text('Release Code'), findsOneWidget);
+      expect(find.text('Release Code'), findsNothing);
+      expect(find.text('Select printer'), findsNWidgets(2));
+      expect(find.textContaining('Code:'), findsNothing);
       auth.orders = [
         order('old-paid', 'PRINTING'),
         order('new-unpaid', 'CREATED'),

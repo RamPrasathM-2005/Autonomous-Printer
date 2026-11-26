@@ -64,3 +64,5 @@ Automated tests cover hostile settings/prices, session ownership, callback proof
 - Python installed-dependency audit after replacing python-jose/ecdsa with PyJWT and upgrading pip: no known vulnerabilities reported. Audits are time-specific, not a security guarantee.
 
 Web checkout is implemented; native mobile checkout and bank settlement reconciliation remain outside this verified path. See the deployment steps above before using live credentials.
+
+Release codes remain hidden in customer order lists, recovery responses and OTP responses until the customer confirms the printer. Confirmation rotates existing codes and queues the release-code email. Station release requires the persisted printer lock and matching queue. The notification worker discards obsolete or unlocked release-code notifications before SMTP delivery.

@@ -1,3 +1,4 @@
+from tests.conftest import confirm_printer
 import os
 import pytest
 from unittest.mock import patch
@@ -94,6 +95,7 @@ def test_task3_plaintext_otp_not_exposed_in_order_response(client, test_print_se
     assert client.post("/api/payments/verify", json=checkout_payload(client, gateway, order_id)).status_code == 200
 
     # Dedicated OTP endpoint must still work for authorized access
+    confirm_printer(client, order_id, "HP_LaserJet_400_M401dn_F36EC0")
     otp_res = client.get(f"/api/orders/{order_id}/otp")
     assert otp_res.status_code == 200
     otp_res_data = otp_res.json()
@@ -121,6 +123,8 @@ def test_task4_secure_print_agent_token(client, test_print_server, db_session):
     db_session.add(pmt)
     db_session.commit()
 
+    confirm_printer(client, order["id"])
+    otp_code = client.get(f"/api/orders/{order['id']}/otp").json()["otp"]
     with patch("requests.post") as mock_post:
         mock_post.return_value.status_code = 200
         res = client.post("/api/agent/release-kiosk", headers={"Authorization": "Bearer test-agent-device-token-secret"}, json={"otp": otp_code})

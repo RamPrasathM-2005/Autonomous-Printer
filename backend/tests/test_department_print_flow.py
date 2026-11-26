@@ -8,7 +8,7 @@ from app.db.models.order import Order, OrderStatus
 from app.db.models.otp import OTP
 from app.db.models.refund import Refund, RefundStatus
 from app.services.settings_service import load_platform_settings
-from tests.conftest import create_sample_pdf, checkout_payload
+from tests.conftest import create_sample_pdf, checkout_payload, confirm_printer
 
 AGENT = {"Authorization": "Bearer test-agent-device-token-secret"}
 
@@ -21,6 +21,7 @@ def checkout(client, station, gateway, paid=True):
     order_id = response.json()["id"]
     if paid:
         assert client.post("/api/payments/verify", json=checkout_payload(client, gateway, order_id)).status_code == 200
+        confirm_printer(client, order_id)
     return order_id, uploaded.json()["documentId"]
 
 
@@ -78,7 +79,7 @@ def test_codes_for_three_real_printers_and_regeneration(client, test_print_serve
     assert len(codes) == 3
     assert len({info["otp"] for info in codes.values()}) == 3
     assert "Actual_Third_Queue" in codes
-    assert client.post(f"/api/orders/{order_id}/printer", json={"cups_printer_name": "Printer_2"}).json()["error"] == "INVALID_PRINTER"
+    assert client.post(f"/api/orders/{order_id}/printer", json={"cups_printer_name": "Printer_2"}).json()["error"] == "PRINTER_LOCKED"
     from app.services.otp_service import otp_service
     otp_service.generate_and_store_otp(db_session, order_id)
     db_session.commit()

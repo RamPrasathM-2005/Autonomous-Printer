@@ -70,7 +70,7 @@ def get_my_orders(
     result = []
     for o in orders:
         release_code = None
-        if o.status in [OrderStatus.WAITING_FOR_OTP, OrderStatus.PAID, OrderStatus.JOB_QUEUED]:
+        if o.status in [OrderStatus.WAITING_FOR_OTP, OrderStatus.PAID, OrderStatus.JOB_QUEUED] and (o.print_settings or {}).get("printer_selection_locked") is True:
             try:
                 plaintext, _, _ = otp_service.get_otp_for_order(db, o.id)
                 release_code = plaintext
@@ -192,7 +192,10 @@ def get_active_order(
             db.commit()
 
         plaintext, expires_at, printer_otps = otp_service.get_otp_for_order(db, order.id)
-        ord_resp.releaseCode = plaintext
+        if not (order.print_settings or {}).get("printer_selection_locked"):
+            plaintext = ""
+            printer_otps = {k: {key: value for key, value in v.items() if key not in ("otp", "otp_hash")} for k, v in printer_otps.items()}
+        ord_resp.releaseCode = plaintext or None
         selected_printer = cur_settings.get("cups_printer_name") or cur_settings.get("selected_printer")
         is_locked = cur_settings.get("printer_selection_locked", False)
 
@@ -379,6 +382,9 @@ def get_order_otp(
 
     plaintext, expires_at, printer_otps = otp_service.get_otp_for_order(db, order.id)
     cur_settings = dict(order.print_settings or {})
+    if not cur_settings.get("printer_selection_locked"):
+        plaintext = ""
+        printer_otps = {k: {key: value for key, value in v.items() if key not in ("otp", "otp_hash")} for k, v in printer_otps.items()}
     return OTPResponse(
         order_id=order.id,
         otp=plaintext,
@@ -437,6 +443,10 @@ def select_order_printer(
     current_settings["printer_selection_locked"] = True
     order.print_settings = current_settings
 
+    # Rotate codes at confirmation so earlier leaked codes become invalid.
+    otp_service.generate_and_store_otp(db, order.id)
+    current_settings = dict(order.print_settings or {})
+
     # Also update active OTP record in database to match the chosen printer
     potps = current_settings.get("printer_otps", {})
     p_info = potps.get(chosen_printer)
@@ -451,9 +461,9 @@ def select_order_printer(
             otp_rec.otp_hash = p_info.get("otp_hash") or hash_sha256(str(p_info["otp"]))
             otp_rec.encrypted_value = encrypt_value(str(p_info["otp"]))
 
-    # Also update any queued print job
-    job = db.query(PrintJob).filter(PrintJob.order_id == order.id).first()
     db.commit()
+    from app.services.email_service import email_service
+    email_service.notify_order_status(db, order, OrderStatus.WAITING_FOR_OTP)
 
     return {
         "status": "SUCCESS",
