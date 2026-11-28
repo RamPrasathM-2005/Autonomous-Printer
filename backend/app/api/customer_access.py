@@ -27,6 +27,8 @@ def identity(request: Request, db: Session):
         raise AppException(422, "VALIDATION_ERROR", "Invalid customer session format.")
     user = None
     if payload and payload.get("type") == "access":
+        from app.config.security import require_live_session
+        require_live_session(db, payload)
         try:
             user = db.get(User, int(payload["sub"]))
         except (KeyError, ValueError, TypeError):
@@ -43,6 +45,11 @@ def identity(request: Request, db: Session):
         raise AppException(401, "UNAUTHENTICATED", "Invalid or inactive customer account.")
     if not session and not user:
         raise AppException(401, "UNAUTHENTICATED", "Start a customer session to continue.")
+    if session.startswith('sess_'):
+        from app.db.models.security_state import GuestSession
+        guest = db.get(GuestSession, hash_token(session))
+        if not guest or guest.revoked or guest.expires_at.replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc):
+            raise AppException(401, 'SESSION_EXPIRED', 'Start a new customer session.')
     if session and db.get(RevokedSession, hash_token(session)):
         raise AppException(401, "SESSION_REVOKED", "This customer session has ended.")
     return session, user

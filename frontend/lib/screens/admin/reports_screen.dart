@@ -24,11 +24,13 @@ import 'job_detail_dialog.dart';
 class ReportsScreen extends StatefulWidget {
   final int? initialDepartmentId;
   final String? initialPrinterId;
+  final int? initialUserId;
 
   const ReportsScreen({
     super.key,
     this.initialDepartmentId,
     this.initialPrinterId,
+    this.initialUserId,
   });
 
   @override
@@ -72,6 +74,7 @@ class _ReportsScreenState extends State<ReportsScreen>
   final int _jobsPageSize = 15;
   int _jobsTotalPages = 1;
   bool _jobsLoading = false;
+  String? _jobsError;
   String _jobSearchQuery = '';
   final TextEditingController _searchController = TextEditingController();
 
@@ -81,7 +84,11 @@ class _ReportsScreenState extends State<ReportsScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(
+      length: 4,
+      vsync: this,
+      initialIndex: widget.initialUserId == null ? 0 : 2,
+    );
     _selectedDepartmentId = widget.initialDepartmentId;
     _selectedPrinterId = widget.initialPrinterId;
     _loadInitialData();
@@ -129,16 +136,6 @@ class _ReportsScreenState extends State<ReportsScreen>
         }
         if (_customEndDate != null) endIso = _customEndDate!.toIso8601String();
       }
-
-      // Also trigger getDepartmentReport to maintain compatibility with department-level auditing
-      AdminApiService.getDepartmentReport(
-        departmentId: _selectedDepartmentId,
-        printerId: _selectedPrinterId,
-        startDate: startIso,
-        endDate: endIso,
-        status: _selectedStatus,
-        isColor: _selectedColorMode,
-      ).catchError((_) => <String, dynamic>{});
 
       final data =
           await AdminApiService.getAnalyticsReport(
@@ -195,7 +192,10 @@ class _ReportsScreenState extends State<ReportsScreen>
   }
 
   Future<void> _fetchDetailedJobLogs() async {
-    setState(() => _jobsLoading = true);
+    setState(() {
+      _jobsLoading = true;
+      _jobsError = null;
+    });
     try {
       String? startIso;
       String? endIso;
@@ -207,6 +207,7 @@ class _ReportsScreenState extends State<ReportsScreen>
       }
 
       final res = await AdminApiService.getDetailedPrintJobs(
+        userId: widget.initialUserId,
         departmentId: _selectedDepartmentId,
         printerId: _selectedPrinterId,
         status: _selectedStatus,
@@ -228,7 +229,10 @@ class _ReportsScreenState extends State<ReportsScreen>
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _jobsLoading = false);
+        setState(() {
+          _jobsLoading = false;
+          _jobsError = 'Unable to load print jobs.';
+        });
       }
     }
   }
@@ -290,6 +294,7 @@ class _ReportsScreenState extends State<ReportsScreen>
 
       if (format == 'PDF') {
         bytes = await AdminApiService.exportReportPdf(
+          userId: widget.initialUserId,
           departmentId: _selectedDepartmentId,
           printerId: _selectedPrinterId,
           period: _periodPreset != 'custom' ? _periodPreset : null,
@@ -301,6 +306,7 @@ class _ReportsScreenState extends State<ReportsScreen>
         filename = 'Achuppori_Management_Report_$dateStr.pdf';
       } else if (format == 'EXCEL') {
         bytes = await AdminApiService.exportReportExcel(
+          userId: widget.initialUserId,
           departmentId: _selectedDepartmentId,
           printerId: _selectedPrinterId,
           period: _periodPreset != 'custom' ? _periodPreset : null,
@@ -312,6 +318,7 @@ class _ReportsScreenState extends State<ReportsScreen>
         filename = 'Achuppori_Reconciliation_$dateStr.xlsx';
       } else {
         bytes = await AdminApiService.exportReportCsv(
+          userId: widget.initialUserId,
           departmentId: _selectedDepartmentId,
           printerId: _selectedPrinterId,
           period: _periodPreset != 'custom' ? _periodPreset : null,
@@ -319,9 +326,7 @@ class _ReportsScreenState extends State<ReportsScreen>
           endDate: endIso,
           status: _selectedStatus,
           isColor: _selectedColorMode,
-          reportType: _selectedDepartmentId != null
-              ? 'department'
-              : 'department',
+          reportType: 'department',
         );
         filename = 'Achuppori_Data_Export_$dateStr.csv';
       }
@@ -393,7 +398,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                             padding: const EdgeInsets.only(top: 10),
                             child: Text(
                               '${recipient['role']}: ${(recipient['email']?.toString().isNotEmpty ?? false) ? recipient['email'] : 'Not configured'}'
-                              ' ? ${recipient['status'] == 'DISPATCHED' ? 'Sent' : 'Failed'}',
+                              ' / ${recipient['status'] == 'DISPATCHED' ? 'Sent' : 'Failed'}',
                               style: const TextStyle(fontSize: 12),
                             ),
                           ),
@@ -1410,7 +1415,9 @@ class _ReportsScreenState extends State<ReportsScreen>
               labels: [
                 'Departments (${(_reportData!['department_performance'] as List? ?? []).length})',
                 'Printers (${(_reportData!['printer_stats'] as List? ?? []).length})',
-                'Jobs ($_jobsTotal)',
+                widget.initialUserId == null
+                    ? 'Jobs ($_jobsTotal)'
+                    : 'User #${widget.initialUserId} jobs ($_jobsTotal)',
                 'Users',
               ],
             ),
@@ -1837,6 +1844,14 @@ class _ReportsScreenState extends State<ReportsScreen>
 
   // 3. Print Job Audit Logs
   Widget _buildDetailedJobLogsView() {
+    if (_jobsError != null) {
+      return Center(
+        child: TextButton(
+          onPressed: _fetchDetailedJobLogs,
+          child: Text('$_jobsError Retry'),
+        ),
+      );
+    }
     return Column(
       children: [
         // Search and pagination toolbar
@@ -1992,7 +2007,10 @@ class _ReportsScreenState extends State<ReportsScreen>
                           cells: [
                             DataCell(
                               Text(
-                                (job['id']?.toString() ?? '').substring(0, 8),
+                                (job['id']?.toString() ?? '')
+                                    .split('')
+                                    .take(8)
+                                    .join(),
                                 style: const TextStyle(fontFamily: 'monospace'),
                               ),
                             ),

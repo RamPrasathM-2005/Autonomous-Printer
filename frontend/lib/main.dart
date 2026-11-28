@@ -61,25 +61,8 @@ class PrintApp extends StatelessWidget {
           '/admin/printers': (_) => _adminPage(const PrintersScreen()),
           '/admin/users': (_) => _adminPage(const UsersScreen()),
           '/admin/settings': (_) => _adminPage(const SettingsScreen()),
-          '/admin/reports': (context) {
-            final args = ModalRoute.of(context)?.settings.arguments;
-            int? deptId;
-            String? printerId;
-            if (args is int) {
-              deptId = args;
-            } else if (args is String) {
-              printerId = args;
-            } else if (args is Map<String, dynamic>) {
-              deptId = args['department_id'] as int?;
-              printerId = args['printer_id'] as String?;
-            }
-            return _adminPage(
-              ReportsScreen(
-                initialDepartmentId: deptId,
-                initialPrinterId: printerId,
-              ),
-            );
-          },
+          '/admin/reports': (context) =>
+              _reportsPage(ModalRoute.of(context)?.settings.arguments),
         },
       },
       onGenerateRoute: (settings) {
@@ -121,6 +104,12 @@ class PrintApp extends StatelessWidget {
             settings: settings,
           );
         }
+        if (clean == '/admin/reports') {
+          return MaterialPageRoute(
+            builder: (_) => _reportsPage(settings.arguments),
+            settings: settings,
+          );
+        }
         if (clean == '/admin/settings') {
           return MaterialPageRoute(
             builder: (_) => _adminPage(const SettingsScreen()),
@@ -129,6 +118,17 @@ class PrintApp extends StatelessWidget {
         }
         return null;
       },
+    );
+  }
+
+  Widget _reportsPage(Object? args) {
+    final map = args is Map ? args : const {};
+    return _adminPage(
+      ReportsScreen(
+        initialDepartmentId: args is int ? args : map['department_id'] as int?,
+        initialPrinterId: args is String ? args : map['printer_id'] as String?,
+        initialUserId: map['user_id'] as int?,
+      ),
     );
   }
 

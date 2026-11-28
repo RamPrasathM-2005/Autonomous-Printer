@@ -162,6 +162,7 @@ class OrderService:
 
             single_settings = item.settings.model_dump(by_alias=True)
             single_settings["document_filename"] = document.original_filename
+            single_settings["base_fee"] = settings.BASE_FEE
             single_settings["source_category"] = item.sourceCategory
             if session_token:
                 single_settings["session_token"] = session_token
@@ -278,53 +279,19 @@ class OrderService:
 
         any_duplex = any(d["sides"] in ["two-sided-long-edge", "two-sided-short-edge", "duplex"] for d in documents_for_merge)
 
-        writer = PdfWriter()
-        for doc_item in documents_for_merge:
-            f_path = doc_item["path"]
-            sel_pages = doc_item["pages"]
-            copies = doc_item["copies"]
-            doc_duplex = doc_item["sides"] in ["two-sided-long-edge", "two-sided-short-edge", "duplex"]
-            orientation = doc_item["orientation"].lower()
-
-            for _ in range(copies):
-                # If printer is printing duplex, ensure new document copy starts on a new physical sheet (odd page)
-                if any_duplex and len(writer.pages) % 2 != 0:
-                    writer.add_blank_page()
-
-                if doc_item["is_image"]:
-                    with Image.open(f_path) as img:
-                        if orientation == "landscape" and img.width < img.height:
-                            img = img.rotate(90, expand=True)
-                        elif orientation == "portrait" and img.width > img.height:
-                            img = img.rotate(90, expand=True)
-                        rgb_img = img.convert("RGB")
-                        buf = io.BytesIO()
-                        rgb_img.save(buf, format="PDF")
-                        buf.seek(0)
-                        img_reader = PdfReader(buf)
-                        for p in img_reader.pages:
-                            writer.add_page(p)
-                            if any_duplex and not doc_duplex:
-                                writer.add_blank_page()
-                else:
-                    reader = PdfReader(str(f_path))
-                    t_pages = len(reader.pages)
-                    pages_to_add = sel_pages if sel_pages else list(range(1, t_pages + 1))
-                    for p_num in pages_to_add:
-                        if 1 <= p_num <= t_pages:
-                            p = reader.pages[p_num - 1]
-                            w = float(p.mediabox.width)
-                            h = float(p.mediabox.height)
-                            if orientation == "landscape" and w < h:
-                                p.rotate(90)
-                            elif orientation == "portrait" and w > h:
-                                p.rotate(90)
-                            writer.add_page(p)
-                            if any_duplex and not doc_duplex:
-                                writer.add_blank_page()
-
-        with open(target_combined_path, "wb") as f_out:
-            writer.write(f_out)
+        from app.utils.parser_sandbox import run_parser, MAX_OUTPUT
+        from app.services.storage_budget import reserve, release, settle
+        reservation = reserve(db, MAX_OUTPUT, user_id, session_token, maximum=MAX_OUTPUT)
+        reservation.document_id = combined_doc_id
+        reservation.storage_key = target_combined_rel
+        db.commit()
+        try:
+            page_count = run_parser({'operation': 'merge', 'items': documents_for_merge}, target_combined_path)['pages']
+        except (ValueError, TimeoutError):
+            target_combined_path.unlink(missing_ok=True)
+            release(db, reservation)
+            db.commit()
+            raise AppException(400, 'DOCUMENT_PROCESSING_FAILED', 'Document processing failed or exceeded its limits.')
 
         file_bytes = target_combined_path.read_bytes()
         sha256 = hashlib.sha256(file_bytes).hexdigest()
@@ -340,11 +307,12 @@ class OrderService:
             mime_type="application/pdf",
             file_size=len(file_bytes),
             sha256=sha256,
-            page_count=len(writer.pages),
+            page_count=page_count,
             status=DocumentStatus.ACTIVE,
             created_at=datetime.now(timezone.utc)
         )
         db.add(merged_document)
+        settle(db, reservation, len(file_bytes))
         db.commit()
 
         # Save order with combined document and total amount
@@ -355,6 +323,7 @@ class OrderService:
         combined_settings["pageRange"] = "all"
         combined_settings["page_range"] = "all"
         combined_settings["items"] = items_summary
+        combined_settings["base_fee"] = settings.BASE_FEE
         if session_token:
             combined_settings["session_token"] = session_token
         notification_email = req.email.strip().lower() if getattr(req, "email", None) else None
@@ -374,7 +343,7 @@ class OrderService:
             document_id=merged_document.id,
             print_server_id=server.id,
             print_settings=combined_settings,
-            total_pages=len(writer.pages),
+            total_pages=page_count,
             copies=1,
             amount=round(total_amount + settings.BASE_FEE, 2),
             currency="INR",

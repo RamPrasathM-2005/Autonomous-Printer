@@ -88,85 +88,13 @@ class InvoiceService {
         : (authUser?.email ?? '');
     final finalDept = (userDept != null && userDept.isNotEmpty)
         ? userDept
-        : (order.department ?? authUser?.department ?? 'CSE');
+        : (order.department ?? authUser?.department ?? 'Not recorded');
     final finalLocation = (location != null && location.isNotEmpty)
         ? location
-        : (order.department ?? 'CSE');
+        : (order.department ?? 'Not recorded');
     final finalOtp = otp ?? '';
 
-    // Build line items
-    final List<List<String>> tableData = [];
-    if (configs != null && configs.isNotEmpty) {
-      for (int i = 0; i < configs.length; i++) {
-        final c = configs[i];
-        final rate = c.isColor ? 10.0 : 2.0;
-        final subtotal = c.estimatedCost;
-        tableData.add([
-          '${i + 1}',
-          c.document.filename,
-          c.pageRangeDescription.toLowerCase() == 'all'
-              ? 'all'
-              : c.pageRangeDescription,
-          c.colorDescription,
-          c.sidesDescription,
-          '${c.copies}',
-          '${c.calculatedPages * c.copies}',
-          'Rs ${rate.toStringAsFixed(2)}',
-          'Rs ${subtotal.toStringAsFixed(2)}',
-        ]);
-      }
-    } else if (order.printSettings.items.isNotEmpty) {
-      for (int i = 0; i < order.printSettings.items.length; i++) {
-        final item = order.printSettings.items[i];
-        tableData.add([
-          '${i + 1}',
-          item.filename,
-          order.printSettings.pageRange.toLowerCase() == 'all'
-              ? 'all'
-              : order.printSettings.pageRange,
-          item.colour ? 'Full Color' : 'Black & White',
-          order.printSettings.sides == 'one-sided'
-              ? 'Single-Sided'
-              : 'Double-Sided',
-          '${item.copies}',
-          '${item.pages * item.copies}',
-          item.colour ? 'Rs 10.00' : 'Rs 2.00',
-          item.amount.isNotEmpty
-              ? 'Rs ${item.amount}'
-              : 'Rs ${(item.pages * item.copies * (item.colour ? 10.0 : 2.0)).toStringAsFixed(2)}',
-        ]);
-      }
-    } else if (documents != null && documents.isNotEmpty) {
-      for (int i = 0; i < documents.length; i++) {
-        final d = documents[i];
-        final rate = order.isColor ? 10.0 : 2.0;
-        final subtotal = d.pages * order.copies * rate;
-        tableData.add([
-          '${i + 1}',
-          d.filename,
-          order.pageRange.toLowerCase() == 'all' ? 'all' : order.pageRange,
-          order.isColor ? 'Full Color' : 'Black & White',
-          order.duplex ? 'Double-Sided' : 'Single-Sided',
-          '${order.copies}',
-          '${d.pages * order.copies}',
-          'Rs ${rate.toStringAsFixed(2)}',
-          'Rs ${subtotal.toStringAsFixed(2)}',
-        ]);
-      }
-    } else {
-      final rate = order.isColor ? 10.0 : 2.0;
-      tableData.add([
-        '1',
-        order.printSettings.documentFilename ?? 'Document',
-        order.pageRange.toLowerCase() == 'all' ? 'all' : order.pageRange,
-        order.isColor ? 'Full Color' : 'Black & White',
-        order.duplex ? 'Double-Sided' : 'Single-Sided',
-        '${order.copies}',
-        '${order.totalPages}',
-        'Rs ${rate.toStringAsFixed(2)}',
-        'Rs ${order.amount.toStringAsFixed(2)}',
-      ]);
-    }
+    final tableData = order.invoiceRows;
 
     final List<pw.TableRow> tableRows = [];
     // Header row
@@ -606,7 +534,7 @@ class InvoiceService {
                     pw.SizedBox(height: 7),
                     _buildDetailLine(
                       'Your Email:',
-                      finalEmail.isNotEmpty ? finalEmail : '—',
+                      finalEmail.isNotEmpty ? finalEmail : 'Not recorded',
                     ),
                     pw.SizedBox(height: 7),
                     _buildDetailLine('Your Dept:', finalDept),

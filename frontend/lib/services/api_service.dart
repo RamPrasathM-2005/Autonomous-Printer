@@ -1,3 +1,7 @@
+import 'package:flutter/foundation.dart';
+
+import '../models/pricing.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -23,8 +27,16 @@ class ApiService {
   String get _sessionKey => 'customer-session:$_baseUrl';
 
   dynamic _decode(http.Response response) {
-    final data = jsonDecode(response.body);
+    dynamic data;
+    try {
+      data = jsonDecode(response.body);
+    } on FormatException {
+      throw ApiError.fromResponse(null, statusCode: response.statusCode);
+    }
     if (response.statusCode >= 400) {
+      if (data is! Map) {
+        throw ApiError.fromResponse(null, statusCode: response.statusCode);
+      }
       if (data['error'] == 'UNSUPPORTED_OPTIONS') {
         if (data['message'] == 'This printer does not support color.') {
           throw const ApiError('Color printing unavailable at this station.');
@@ -35,9 +47,23 @@ class ApiService {
           );
         }
       }
-      throw ApiError.fromCode(data['error'] as String?);
+      throw ApiError.fromResponse(data, statusCode: response.statusCode);
     }
     return data;
+  }
+
+  Future<bool> isApkAvailable() async {
+    final response = await http
+        .get(Uri.parse('$_baseUrl/api/downloads/availability'))
+        .timeout(const Duration(seconds: 10));
+    return _decode(response)['available'] == true;
+  }
+
+  Future<PrintPricing> fetchPricing() async {
+    final response = await http
+        .get(Uri.parse('$_baseUrl/api/print-servers/pricing'))
+        .timeout(const Duration(seconds: 10));
+    return PrintPricing.fromJson(Map<String, dynamic>.from(_decode(response)));
   }
 
   Future<List<Map<String, dynamic>>> getDepartments() async {
@@ -55,9 +81,20 @@ class ApiService {
     final saved = readSessionValue(_sessionKey);
     if (saved != null) {
       final value = jsonDecode(saved);
-      // Guest capabilities remain tied to paid orders until explicitly cleared.
-      // The backend does not expire these opaque session identifiers.
-      return value['token'];
+      final expiry = DateTime.tryParse(value['expiresAt'] as String? ?? '');
+      if (expiry != null && expiry.isBefore(DateTime.now())) {
+        await clearSessionValue(_sessionKey);
+      } else if (kIsWeb && value['token'] != 'sess_browser_cookie_reference') {
+        final response = await http.post(
+          Uri.parse('$_baseUrl/api/sessions?migrate=true'),
+          headers: {'X-Customer-Session': value['token'] as String},
+        );
+        final migrated = _decode(response);
+        await writeSessionValue(_sessionKey, jsonEncode(migrated));
+        return migrated['token'] as String;
+      } else {
+        return value['token'];
+      }
     }
     _pendingSession ??= () async {
       final response = await http

@@ -1,3 +1,4 @@
+from app.services.printer_security import validate_uri, validate_queue, validate_address
 """Discover advertised IPP devices on the Pi; provision only admin-mapped queues."""
 import hashlib
 import re
@@ -36,9 +37,14 @@ class PrinterDiscovery:
                     # Stable IP URI avoids a .local resolver dependency in the worker.
                     try:
                         host = socket.gethostbyname(parts.hostname)
-                    except OSError:
+                        validate_address(host)
+                    except (OSError, ValueError):
                         continue
                     uri = urlunsplit((parts.scheme, host + (':' + str(parts.port) if parts.port and parts.port != 631 else ''), parts.path, '', ''))
+                    try:
+                        validate_uri(uri)
+                    except ValueError:
+                        continue
                     queue = re.sub(r'[^A-Za-z0-9_-]', '_', name)[:80] + '_' + hashlib.sha256(uri.encode()).hexdigest()[:8]
                     devices.append({'cups_printer_name': queue, 'device_uri': uri,
                                     'ip_address': host, 'status': 'DISCOVERED', 'jobs': 0})
@@ -53,6 +59,11 @@ class PrinterDiscovery:
         advertised = {d['device_uri'] for d in self.devices}
         for item in assignments[:32]:
             name, uri = item.get('cups_printer_name', ''), item.get('device_uri', '')
+            try:
+                validate_queue(name)
+                validate_uri(uri)
+            except ValueError:
+                continue
             if name.casefold() in installed or uri not in advertised or not re.fullmatch(r'[A-Za-z0-9_-]{1,127}', name):
                 continue
             if time.monotonic() - self.attempts.get(name, -60) < 60:

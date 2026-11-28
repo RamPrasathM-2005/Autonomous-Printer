@@ -1,6 +1,7 @@
 import '../widgets/print_action_bar.dart';
 import '../widgets/app_scaffold.dart';
 import '../widgets/help_action.dart';
+
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
@@ -9,10 +10,12 @@ import '../widgets/real_document_preview.dart';
 
 class DocumentEditorScreen extends StatefulWidget {
   final DocumentPrintConfig initialConfig;
+  final DocumentPrintConfig? defaultConfig;
 
   const DocumentEditorScreen({
     super.key,
     required this.initialConfig,
+    this.defaultConfig,
   });
 
   @override
@@ -49,51 +52,20 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
     super.dispose();
   }
 
-  int get _calculatedPages {
-    final total = widget.initialConfig.document.pages <= 0
-        ? 1
-        : widget.initialConfig.document.pages;
-    if (_rangeOption == 'all') return total;
-    if (_rangeOption == 'odd') return (total / 2).ceil();
-    if (_rangeOption == 'even') return (total / 2).floor();
-    if (_rangeOption == 'custom' && _customRange.trim().isNotEmpty) {
-      try {
-        int count = 0;
-        final parts = _customRange.split(',');
-        for (var part in parts) {
-          part = part.trim();
-          if (part.contains('-')) {
-            final range = part.split('-');
-            if (range.length == 2) {
-              final start = int.parse(range[0].trim());
-              final end = int.parse(range[1].trim());
-              if (start <= end) {
-                final validStart = start.clamp(1, total);
-                final validEnd = end.clamp(1, total);
-                if (validEnd >= validStart) {
-                  count += (validEnd - validStart + 1);
-                }
-              }
-            }
-          } else if (part.isNotEmpty) {
-            final page = int.parse(part);
-            if (page >= 1 && page <= total) count++;
-          }
-        }
-        return count > 0 ? count : total;
-      } catch (_) {
-        return total;
-      }
-    }
-    return total;
-  }
-
-  double get _estimatedCost {
-    final rate = _isColor ? 10.0 : 2.0;
-    return _calculatedPages * _copies * rate;
-  }
+  DocumentPrintConfig get _currentConfig => widget.initialConfig.copyWith(
+    copies: _copies,
+    isColor: _isColor,
+    rangeOption: _rangeOption,
+    customRange: _customRange,
+    sides: _sides,
+    orientation: _orientation,
+    paperSize: _paperSize,
+  );
+  int get _calculatedPages => _currentConfig.calculatedPages;
+  double get _estimatedCost => _currentConfig.estimatedCost;
 
   void _saveSettings() {
+    if (_calculatedPages == 0) return;
     final updated = widget.initialConfig.copyWith(
       copies: _copies,
       isColor: _isColor,
@@ -102,23 +74,35 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
       sides: _sides,
       orientation: _orientation,
       paperSize: _paperSize,
-      hasCustomSettings: true,
+      hasCustomSettings:
+          widget.defaultConfig == null ||
+          _isColor != widget.defaultConfig!.isColor ||
+          _sides != widget.defaultConfig!.sides ||
+          _paperSize != widget.defaultConfig!.paperSize ||
+          _orientation != widget.defaultConfig!.orientation ||
+          _rangeOption != 'all',
+      hasCustomCopies: _copies != (widget.defaultConfig?.copies ?? 1),
     );
     Navigator.pop(context, updated);
   }
 
   void _resetToDefault() {
-    final reset = widget.initialConfig.copyWith(
-      copies: 1,
-      isColor: false,
-      rangeOption: 'all',
-      customRange: '',
-      sides: 'one-sided',
-      orientation: 'portrait',
-      paperSize: 'A4',
-      hasCustomSettings: false,
-    );
-    Navigator.pop(context, reset);
+    final reset =
+        widget.defaultConfig ??
+        DocumentPrintConfig(
+          document: widget.initialConfig.document,
+          pricing: widget.initialConfig.pricing,
+        );
+    setState(() {
+      _copies = reset.copies;
+      _isColor = reset.isColor;
+      _rangeOption = reset.rangeOption;
+      _customRange = reset.customRange;
+      _sides = reset.sides;
+      _orientation = reset.orientation;
+      _paperSize = reset.paperSize;
+      _rangeController.text = _customRange;
+    });
   }
 
   @override
@@ -206,7 +190,11 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
     );
   }
 
-  Widget _buildPreviewCard(UploadedDocument doc, bool isLandscape, double height) {
+  Widget _buildPreviewCard(
+    UploadedDocument doc,
+    bool isLandscape,
+    double height,
+  ) {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.surfaceWhite,
@@ -232,12 +220,19 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
-                    color: _isColor ? AppTheme.primarySurface : AppTheme.surfaceSubtle,
+                    color: _isColor
+                        ? AppTheme.primarySurface
+                        : AppTheme.surfaceSubtle,
                     borderRadius: BorderRadius.circular(5),
                     border: Border.all(
-                      color: _isColor ? AppTheme.primaryBorder : AppTheme.border,
+                      color: _isColor
+                          ? AppTheme.primaryBorder
+                          : AppTheme.border,
                     ),
                   ),
                   child: Text(
@@ -245,7 +240,9 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
-                      color: _isColor ? AppTheme.primary : AppTheme.textSecondary,
+                      color: _isColor
+                          ? AppTheme.primary
+                          : AppTheme.textSecondary,
                     ),
                   ),
                 ),
@@ -305,11 +302,7 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
   }
 
   Widget _dividerDot() {
-    return Container(
-      width: 1,
-      height: 20,
-      color: AppTheme.border,
-    );
+    return Container(width: 1, height: 20, color: AppTheme.border);
   }
 
   Widget _buildControlsCard() {
@@ -349,7 +342,8 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
                   TextField(
                     controller: _rangeController,
                     decoration: InputDecoration(
-                      hintText: 'e.g. 1-3, 5, 7-${widget.initialConfig.document.pages}',
+                      hintText:
+                          'e.g. 1-3, 5, 7-${widget.initialConfig.document.pages}',
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 11,
@@ -364,8 +358,10 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
-                        borderSide:
-                            const BorderSide(color: AppTheme.primary, width: 1.5),
+                        borderSide: const BorderSide(
+                          color: AppTheme.primary,
+                          width: 1.5,
+                        ),
                       ),
                       filled: true,
                       fillColor: AppTheme.surfaceWhite,
@@ -376,6 +372,12 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
                 ],
                 const SizedBox(height: 18),
 
+                if (_calculatedPages == 0)
+                  const Text(
+                    'Enter valid pages within this document.',
+                    style: TextStyle(color: AppTheme.danger),
+                  ),
+
                 // Color Mode
                 _sectionLabel('Color Mode'),
                 const SizedBox(height: 8),
@@ -384,7 +386,8 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
                     Expanded(
                       child: _choiceCard(
                         label: 'Black & White',
-                        detail: '₹2.00 / page',
+                        detail:
+                            '₹${(widget.initialConfig.pricing?.monochromeRate ?? 0).toStringAsFixed(2)} / page',
                         selected: !_isColor,
                         onTap: () => setState(() => _isColor = false),
                       ),
@@ -393,7 +396,8 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
                     Expanded(
                       child: _choiceCard(
                         label: 'Full Color',
-                        detail: '₹10.00 / page',
+                        detail:
+                            '₹${(widget.initialConfig.pricing?.colorRate ?? 0).toStringAsFixed(2)} / page',
                         selected: _isColor,
                         onTap: () => setState(() => _isColor = true),
                       ),
@@ -521,7 +525,9 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 120),
                 decoration: BoxDecoration(
-                  color: isSelected ? AppTheme.surfaceWhite : Colors.transparent,
+                  color: isSelected
+                      ? AppTheme.surfaceWhite
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(5),
                   border: Border.all(
                     color: isSelected ? AppTheme.border : Colors.transparent,
@@ -533,7 +539,9 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                    color: isSelected ? AppTheme.textPrimary : AppTheme.textSecondary,
+                    color: isSelected
+                        ? AppTheme.textPrimary
+                        : AppTheme.textSecondary,
                   ),
                 ),
               ),
@@ -605,7 +613,9 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
               child: Icon(
                 Icons.remove_rounded,
                 size: 15,
-                color: _copies > 1 ? AppTheme.textSecondary : AppTheme.textMuted,
+                color: _copies > 1
+                    ? AppTheme.textSecondary
+                    : AppTheme.textMuted,
               ),
             ),
           ),
@@ -627,7 +637,9 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
               child: Icon(
                 Icons.add_rounded,
                 size: 15,
-                color: _copies < 100 ? AppTheme.textSecondary : AppTheme.textMuted,
+                color: _copies < 100
+                    ? AppTheme.textSecondary
+                    : AppTheme.textMuted,
               ),
             ),
           ),
@@ -703,6 +715,6 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
     details: '$_calculatedPages pages \u00d7 $_copies',
     amount: '\u20b9${_estimatedCost.toStringAsFixed(2)}',
     action: 'Apply Settings',
-    onPressed: _saveSettings,
+    onPressed: _calculatedPages == 0 ? null : _saveSettings,
   );
 }

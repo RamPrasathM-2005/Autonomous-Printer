@@ -95,8 +95,8 @@ def test_admin_maintenance_reports_and_agent_require_auth(db_session):
 
 
 def test_query_and_alias_idor_cannot_bypass_customer_access(client, test_print_server, db_session):
-    sess_a = {"X-Customer-Session": f"sess_{uuid.uuid4().hex}"}
-    sess_b = {"X-Customer-Session": f"sess_{uuid.uuid4().hex}"}
+    sess_a = {"X-Customer-Session": client.post("/api/sessions").json()["token"]}
+    sess_b = {"X-Customer-Session": client.post("/api/sessions").json()["token"]}
 
     doc_a = client.post(
         "/api/documents/upload",
@@ -158,7 +158,7 @@ def test_signed_in_user_cannot_access_other_users_order_via_shared_browser_sessi
 
     token_a = AuthService._issue_tokens(db_session, user_a)[1]
     token_b = AuthService._issue_tokens(db_session, user_b)[1]
-    shared_guest_session = f"sess_{uuid.uuid4().hex}"
+    shared_guest_session = client.post("/api/sessions").json()["token"]
 
     doc = client.post(
         "/api/documents/upload",

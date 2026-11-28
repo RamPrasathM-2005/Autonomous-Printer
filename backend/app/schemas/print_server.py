@@ -27,9 +27,9 @@ class PrintServerResponse(BaseModel):
     location: Optional[str] = None
     department_id: Optional[int] = None
     status: PrintServerStatus
-    last_heartbeat: Optional[datetime] = None
-    printer_state: Optional[str] = None
-    paper_state: Optional[str] = None
+
+
+
     printers: List[PrinterResponse] = []
 
 class ReportedPrinterInfo(BaseModel):

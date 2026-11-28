@@ -106,7 +106,7 @@ void main() {
                       u.path ==
                       (dashboard
                           ? '/achuppori/api/admin/dashboard'
-                          : '/achuppori/api/reports/department'),
+                          : '/achuppori/api/reports/analytics'),
                 ),
                 isTrue,
               );
@@ -141,7 +141,7 @@ void main() {
                 expect(
                   requests.any(
                     (u) =>
-                        u.path == '/achuppori/api/reports/department' &&
+                        u.path == '/achuppori/api/reports/analytics' &&
                         u.queryParameters['department_id'] == '1',
                   ),
                   isTrue,

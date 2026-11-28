@@ -29,8 +29,12 @@ def main():
                '-e', 'STORAGE_ROOT=/tmp/storage',
                '-e', 'ADMIN_EMAIL=smoke@example.com',
                '-e', 'ADMIN_PASSWORD=isolated-smoke-password-12345',
-               args.image, 'python', '-m', 'uvicorn', 'app.main:app',
-               '--host', '0.0.0.0', '--port', '8010')
+               args.image, 'python', '-c',
+               "import os,json; from pathlib import Path; from cryptography.fernet import Fernet; "
+               "p=Path('/tmp/otp-keys.json'); p.write_text(json.dumps({'active':'smoke','keys':{'smoke':"
+               "{'encryption':Fernet.generate_key().decode(),'hmac':Fernet.generate_key().decode()}}})); "
+               "p.chmod(0o600); os.environ['OTP_KEYRING_FILE']=str(p); "
+               "os.execvp('python',['python','-m','uvicorn','app.main:app','--host','0.0.0.0','--port','8010'])")
         address = docker('port', name, '8010/tcp').stdout.strip()
         base = 'http://' + address
         for attempt in range(60):

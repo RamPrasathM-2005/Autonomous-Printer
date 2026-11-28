@@ -7,14 +7,9 @@ import os
 import http.client
 
 BACKEND_PROXY_PORT = int(os.environ.get('BACKEND_PROXY_PORT', '8000'))
+FRONTEND_DEV_PORT = int(os.environ.get('FRONTEND_DEV_PORT', '0'))
 
-CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://*.razorpay.com https://*.razorpay.in https://www.gstatic.com; "
-       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-       "font-src 'self' data: https://fonts.gstatic.com; "
-       "img-src 'self' data: blob: https://*.razorpay.com https://*.razorpay.in; "
-       "connect-src 'self' http://127.0.0.1:8000 http://127.0.0.1:5000 http://127.0.0.1:5001 https://*.razorpay.com https://*.razorpay.in https://www.gstatic.com https: http:; "
-       "frame-src https://*.razorpay.com https://*.razorpay.in; "
-       "worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.razorpay.com; font-src 'self' data:; connect-src 'self' https://*.razorpay.com; frame-src https://*.razorpay.com https://*.razorpay.in; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://*.razorpay.com"
 
 class Handler(SimpleHTTPRequestHandler):
     def read_proxy_body(self):
@@ -78,7 +73,8 @@ class Handler(SimpleHTTPRequestHandler):
             target_path = '/'
             clean_target = '/'
 
-        if not clean_target.startswith(('/api/', '/health')):
+        api_request = clean_target.startswith(('/api/', '/health'))
+        if not api_request and not FRONTEND_DEV_PORT:
             return False
         try:
             body = self.read_proxy_body()
@@ -90,7 +86,7 @@ class Handler(SimpleHTTPRequestHandler):
             return True
         headers = {k: v for k, v in self.headers.items() if k.lower() not in ('host', 'connection', 'transfer-encoding')}
         headers['Content-Length'] = str(len(body))
-        connection = http.client.HTTPConnection('127.0.0.1', BACKEND_PROXY_PORT, timeout=120)
+        connection = http.client.HTTPConnection('127.0.0.1', BACKEND_PROXY_PORT if api_request else FRONTEND_DEV_PORT, timeout=120)
         try:
             connection.request(self.command, target_path, body=body, headers=headers)
             response = connection.getresponse()

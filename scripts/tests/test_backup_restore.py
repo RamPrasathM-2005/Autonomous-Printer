@@ -8,7 +8,12 @@ from scripts.backup_production import perform_backup
 from scripts.restore_production import perform_restore, compute_sha256
 
 
-def test_backup_and_restore_cycle(tmp_path: Path):
+def test_backup_and_restore_cycle(tmp_path: Path, monkeypatch):
+    from cryptography.fernet import Fernet
+    key = tmp_path / "backup.key"
+    key.write_bytes(Fernet.generate_key())
+    key.chmod(0o600)
+    monkeypatch.setenv("ACHUPPORI_BACKUP_KEY_FILE", str(key))
     # Setup mock SQLite DB
     db_file = tmp_path / "test.db"
     conn = sqlite3.connect(str(db_file))
@@ -37,14 +42,10 @@ def test_backup_and_restore_cycle(tmp_path: Path):
 
     assert res["status"] == "success"
     backup_folder = Path(res["backup_path"])
-    assert (backup_folder / "manifest.json").exists()
-
-    with open(backup_folder / "manifest.json", "r", encoding="utf-8") as f:
-        manifest = json.load(f)
-
-    db_dump = backup_folder / manifest["database_dump"]["filename"]
-    assert db_dump.exists()
-    assert compute_sha256(db_dump) == manifest["database_dump"]["sha256"]
+    assert (backup_folder / 'sealed.json').exists()
+    assert (backup_folder / 'backup.aes').exists()
+    assert not list(backup_folder.glob('*.gz'))
+    assert b'Ada Lovelace' not in (backup_folder / 'backup.aes').read_bytes()
 
     # 2. Dry run restore
     dry_res = perform_restore(

@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Native credentials use platform secure storage; browser behavior is unchanged.
+/// Native credentials use secure storage. Browsers persist only cookie references.
 class SessionStore {
   static SharedPreferences? _prefs;
   static final Map<String, String> _cache = {};
@@ -66,6 +66,14 @@ class SessionStore {
     for (final key in _prefs!.getKeys()) {
       if (!kIsWeb && isCredential(key)) continue;
       final value = _prefs!.get(key);
+      if (kIsWeb &&
+          isCredential(key) &&
+          !key.startsWith('customer-session:') &&
+          value is String &&
+          !value.startsWith('browser-')) {
+        await _prefs!.remove(key);
+        continue;
+      }
       if (value is String) _cache[key] = value;
     }
   }

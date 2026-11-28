@@ -111,9 +111,7 @@ def test_oversized_pdf_preview_does_not_allocate_bitmap(client):
     data = io.BytesIO()
     writer.write(data)
     uploaded = client.post('/api/documents/upload', files={'file': ('large-page.pdf', data.getvalue(), 'application/pdf')})
-    assert uploaded.status_code == 201
-    response = client.get('/api/documents/' + uploaded.json()['documentId'] + '/preview')
-    assert response.status_code == 413
+    assert uploaded.status_code == 400
 
 
 def test_old_customer_token_does_not_gain_admin_after_promotion(client, test_user, db_session):
@@ -123,4 +121,5 @@ def test_old_customer_token_does_not_gain_admin_after_promotion(client, test_use
     test_user.role = UserRole.ADMIN
     db_session.commit()
     response = client.get('/api/admin/dashboard', headers={'Authorization': f'Bearer {old_token}'})
-    assert response.status_code == 403
+    assert response.status_code == 401
+    assert response.json()['error'] == 'SESSION_REVOKED'

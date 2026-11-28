@@ -81,7 +81,7 @@ def restore_mysql_cli(gz_path: Path, parsed_url) -> bool:
             proc = subprocess.Popen(cmd, stdin=sql_input, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
             _, stderr = proc.communicate()
             if proc.returncode != 0:
-                sys.stderr.write(f"mysql restore error: {stderr.decode('utf-8', errors='replace')}\n")
+                sys.stderr.write('mysql restore failed; inspect private server logs.\n')
                 return False
         return True
     except Exception as e:
@@ -109,7 +109,7 @@ def validate_storage_archive(archive: Path, target_storage: Path):
                 raise ValueError('Storage backup contains an unsafe path.')
 
 
-def perform_restore(
+def _perform_plain_restore(
     backup_dir: Path,
     database_url: str,
     target_storage: Path,
@@ -200,6 +200,30 @@ def perform_restore(
     }
 
 
+def perform_restore(backup_dir, database_url, target_storage, confirm=False, dry_run=False, allow_legacy=False):
+    try:
+        from .backup_crypto import decrypt
+    except ImportError:
+        from backup_crypto import decrypt
+    backup_dir = Path(backup_dir)
+    if not (backup_dir / 'sealed.json').is_file():
+        if not allow_legacy:
+            raise ValueError('Legacy plaintext backup requires --allow-legacy after a retention review.')
+        return _perform_plain_restore(backup_dir, database_url, target_storage, confirm, dry_run)
+    with tempfile.TemporaryDirectory(prefix='.private-restore-', dir=backup_dir.parent) as folder:
+        stage = Path(folder)
+        archive = stage / 'snapshot.tar'
+        decrypt(backup_dir / 'backup.aes', archive)
+        extracted = stage / 'snapshot'
+        extracted.mkdir(mode=0o700)
+        with tarfile.open(archive, 'r') as bundle:
+            members = bundle.getmembers()
+            if len(members) > 10 or any(not m.isfile() or Path(m.name).name != m.name for m in members):
+                raise ValueError('Invalid encrypted backup contents.')
+            bundle.extractall(extracted, members=members, filter='data')
+        return _perform_plain_restore(extracted, database_url, target_storage, confirm, dry_run)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Achuppori Production Restore Utility")
     parser.add_argument("--backup-dir", required=True, help="Path to backup directory containing manifest.json")
@@ -209,6 +233,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Verify integrity without modifying data")
 
     parser.add_argument("--env-file", help="Private production dotenv file", default=None)
+    parser.add_argument('--allow-legacy', action='store_true', help='Permit a reviewed historical plaintext backup')
     args = parser.parse_args()
 
     db_url = args.database_url
@@ -227,6 +252,7 @@ def main():
             target_storage=storage_path,
             confirm=args.confirm,
             dry_run=args.dry_run,
+            allow_legacy=args.allow_legacy,
         )
         print(json.dumps(result, indent=2))
         sys.exit(0)

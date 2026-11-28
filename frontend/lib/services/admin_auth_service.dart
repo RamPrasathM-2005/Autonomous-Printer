@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
 import 'session_store.dart';
+import 'refresh_lock.dart';
 
 /// Admin credentials persist across browser refreshes via SessionStore.
 class AdminAuthService {
@@ -46,7 +47,7 @@ class AdminAuthService {
     } catch (_) {
       return token; // The API will reject malformed tokens.
     }
-    _refreshing ??= _refreshAccessToken();
+    _refreshing ??= withRefreshLock('admin', _refreshAccessToken);
     try {
       return await _refreshing;
     } finally {
@@ -77,6 +78,10 @@ class AdminAuthService {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final updated = data['access_token'] as String;
       await SessionStore.write(_kAccessTokenKey, updated);
+      await SessionStore.write(
+        _kRefreshTokenKey,
+        data['refresh_token'] as String,
+      );
       return updated;
     } catch (_) {
       return null;

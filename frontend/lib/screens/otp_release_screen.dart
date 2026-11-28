@@ -147,7 +147,20 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
       if (existingPrinter != null && existingPrinter.toString().isNotEmpty) {
         initialSelectedPrinter = existingPrinter.toString();
       } else if (initialSelectedPrinter == null && loadedPrinters.isNotEmpty) {
-        initialSelectedPrinter = loadedPrinters.first.cupsQueueName;
+        initialSelectedPrinter = loadedPrinters
+            .where((p) => p.isAvailable)
+            .firstOrNull
+            ?.cupsQueueName;
+      }
+
+      if (!isLocked &&
+          !loadedPrinters.any(
+            (p) => p.cupsQueueName == initialSelectedPrinter && p.isAvailable,
+          )) {
+        initialSelectedPrinter = loadedPrinters
+            .where((p) => p.isAvailable)
+            .firstOrNull
+            ?.cupsQueueName;
       }
 
       setState(() {
@@ -398,8 +411,8 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
         title: const Text('Cancel Order & Refund?'),
         content: Text(
           refundAmount.isNotEmpty
-              ? 'Are you sure you want to cancel? Your release OTP will be permanently deactivated and $refundAmount will be refunded.'
-              : 'Are you sure you want to cancel? Your release OTP will be permanently deactivated and your payment will be refunded.',
+              ? 'Cancel this order and refund $refundAmount?'
+              : 'Cancel this order and refund the payment?',
         ),
         actions: [
           TextButton(
@@ -642,7 +655,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                   ),
                 ),
                 const Divider(height: 32),
-                for (final item in order.printSettings.items) ...[
+                for (final item in order.receiptItems) ...[
                   Text(
                     item.filename,
                     style: const TextStyle(
@@ -864,8 +877,11 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                   ),
                 const SizedBox(height: 14),
                 // View OTP button
-                GestureDetector(
-                  onTap: _isSubmittingPrinter ? null : _viewOtp,
+                FilledButton(
+                  onPressed:
+                      _isSubmittingPrinter || _selectedPrinterName == null
+                      ? null
+                      : _viewOtp,
                   child: Container(
                     height: 46,
                     alignment: Alignment.center,
@@ -895,7 +911,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                               Text(
                                 _selectedPrinterName == null
                                     ? 'Select a printer first'
-                                    : 'Lock OTP',
+                                    : 'Confirm printer & view OTP',
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
@@ -1279,8 +1295,8 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
           ],
           if (isCompleted) ...[
             const SizedBox(height: 14),
-            GestureDetector(
-              onTap: _printAnotherDocument,
+            OutlinedButton(
+              onPressed: _printAnotherDocument,
               child: Container(
                 height: 44,
                 alignment: Alignment.center,
@@ -1307,14 +1323,14 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
   // 5. Steps Guide
   Widget _buildStepsGuide() {
     final printerLabel = _selectedPrinterName != null
-        ? 'the selected printer ($_selectedPrinterName)'
+        ? _friendlyPrinterName
         : 'the station printer';
 
     const steps = [
       {
         'step': '1',
         'title': 'Walk to the kiosk terminal',
-        'detail': 'Locate the Station 1 touchscreen.',
+        'detail': 'Locate the selected station touchscreen.',
       },
       {
         'step': '2',

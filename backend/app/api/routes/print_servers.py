@@ -1,3 +1,4 @@
+from fastapi import Request
 from app.services.printer_availability import printer_state
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
@@ -13,7 +14,11 @@ from app.utils.errors import AppException
 
 # Station readiness catalog must stay readable before sign-in or upload for landing pages and mobile apps;
 # sensitive fields (IPs, URIs, agent software_version, token hashes) are excluded from the public schemas.
-router = APIRouter(prefix="/api/print-servers", tags=["Print Servers"])
+def catalog_limit(request: Request, db: Session = Depends(get_db)):
+    from app.utils.rate_limit import auth_limiter
+    auth_limiter.check(('catalog', request.client.host if request.client else 'unknown'), 120, 60, db=db)
+
+router = APIRouter(prefix="/api/print-servers", tags=["Print Servers"], dependencies=[Depends(catalog_limit)])
 
 def _update_server_offline_status(server: PrintServer, db: Session):
     """
@@ -36,6 +41,11 @@ def _update_server_offline_status(server: PrintServer, db: Session):
             if server.status != PrintServerStatus.OFFLINE:
                 server.status = PrintServerStatus.OFFLINE
                 db.commit()
+
+@router.get("/pricing")
+def public_pricing():
+    return {"per_page_rate": settings.PER_PAGE_RATE, "color_rate": 10.0, "base_fee": settings.BASE_FEE}
+
 
 @router.get("", response_model=List[PrintServerResponse])
 def list_print_servers(

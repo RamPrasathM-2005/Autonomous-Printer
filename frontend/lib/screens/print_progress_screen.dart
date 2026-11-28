@@ -1,5 +1,6 @@
 import '../widgets/app_scaffold.dart';
 import '../widgets/help_action.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -100,7 +101,6 @@ class _PrintProgressScreenState extends State<PrintProgressScreen> {
           icon: const Icon(Icons.arrow_back_rounded),
           tooltip: 'Back to home',
           onPressed: () {
-            OrderRecoveryService().clearAll();
             Navigator.pushAndRemoveUntil(
               context,
               MaterialPageRoute(builder: (_) => const UploadScreen()),
@@ -120,171 +120,165 @@ class _PrintProgressScreenState extends State<PrintProgressScreen> {
             constraints: const BoxConstraints(maxWidth: 720),
             child: Column(
               children: [
-                      // Progress Animation Card
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(32),
-                        decoration: BoxDecoration(
-                          color: AppTheme.surfaceWhite,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppTheme.border),
-                          boxShadow: AppTheme.cardShadow,
+                // Progress Animation Card
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(32),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceWhite,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.border),
+                    boxShadow: AppTheme.cardShadow,
+                  ),
+                  child: Column(
+                    children: [
+                      if (_isCompleted) ...[
+                        Container(
+                          width: 84,
+                          height: 84,
+                          decoration: const BoxDecoration(
+                            color: AppTheme.successSurface,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.check_circle_rounded,
+                            size: 56,
+                            color: AppTheme.success,
+                          ),
                         ),
-                        child: Column(
-                          children: [
-                            if (_isCompleted) ...[
-                              Container(
-                                width: 84,
-                                height: 84,
-                                decoration: const BoxDecoration(
-                                  color: AppTheme.successSurface,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.check_circle_rounded,
-                                  size: 56,
-                                  color: AppTheme.success,
-                                ),
-                              ),
-                              const SizedBox(height: 20),
-                              const Text(
-                                'Print complete',
-                                style: AppTheme.userHeading,
-                              ),
-                            ] else if (_errorMessage != null) ...[
-                              UiErrorView(
-                                message: _errorMessage!,
-                                onRetry: _startStatusPolling,
-                              ),
-                            ] else ...[
-                              Container(
-                                width: 84,
-                                height: 84,
-                                decoration: BoxDecoration(
-                                  color: AppTheme.primarySurface,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: AppTheme.primary.withValues(
-                                      alpha: 0.3,
-                                    ),
-                                    width: 2,
-                                  ),
-                                ),
-                                child: const Icon(
-                                  Icons.print_rounded,
-                                  size: 46,
-                                  color: AppTheme.primary,
-                                ),
-                              ),
-                              const SizedBox(height: 24),
-                              Text(
-                                _statusMessage,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.textPrimary,
-                                ),
-                              ),
-                              if (_isPrinting &&
-                                  !MediaQuery.disableAnimationsOf(context)) ...[
-                                const SizedBox(height: 20),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: LinearProgressIndicator(
-                                    minHeight: 10,
-                                    backgroundColor: AppTheme.surfaceSubtle,
-                                    valueColor:
-                                        const AlwaysStoppedAnimation<Color>(
-                                          AppTheme.accent,
-                                        ),
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 12),
-                            ],
-                          ],
+                        const SizedBox(height: 20),
+                        const Text(
+                          'Print complete',
+                          style: AppTheme.userHeading,
                         ),
-                      ),
-
-                      const SizedBox(height: 20),
-
-                      // Order details
-                      Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: AppTheme.surfaceWhite,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppTheme.border),
-                          boxShadow: AppTheme.cardShadow,
+                      ] else if (_errorMessage != null) ...[
+                        UiErrorView(
+                          message: _errorMessage!,
+                          onRetry: _startStatusPolling,
                         ),
-                        child: Column(
-                          children: [
-                            _buildRow('Order', widget.orderId),
-                            const Divider(height: 20),
-                            _buildRow('Station', widget.printServerId),
-                          ],
+                      ] else ...[
+                        Container(
+                          width: 84,
+                          height: 84,
+                          decoration: BoxDecoration(
+                            color: AppTheme.primarySurface,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppTheme.primary.withValues(alpha: 0.3),
+                              width: 2,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.print_rounded,
+                            size: 46,
+                            color: AppTheme.primary,
+                          ),
                         ),
-                      ),
-
-                      const SizedBox(height: 20),
-
-                      if (!_isCompleted) ...[
-                        TextButton.icon(
-                          onPressed: _startStatusPolling,
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('Refresh status'),
+                        const SizedBox(height: 24),
+                        Text(
+                          _statusMessage,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.textPrimary,
+                          ),
                         ),
-                        const SizedBox(height: 8),
-                        TextButton.icon(
-                          onPressed: () {
-                            OrderRecoveryService().clearAll();
-                            Navigator.pushAndRemoveUntil(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const UploadScreen(),
-                              ),
-                              (route) => false,
-                            );
-                          },
-                          icon: const Icon(Icons.home_outlined),
-                          label: const Text('Print another document / Home'),
-                        ),
-                      ],
-                      if (_isCompleted)
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton.icon(
-                            onPressed: () async {
-                              OrderRecoveryService().printAgain();
-                              try {
-                                await _apiService.endSession();
-                              } catch (_) {}
-                              if (!context.mounted) return;
-                              Navigator.pushAndRemoveUntil(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (ctx) => const UploadScreen(),
-                                ),
-                                (route) => false,
-                              );
-                            },
-                            icon: const Icon(Icons.add_circle_outline_rounded),
-                            label: const Text('Print Again'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.primary,
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
+                        if (_isPrinting &&
+                            !MediaQuery.disableAnimationsOf(context)) ...[
+                          const SizedBox(height: 20),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: LinearProgressIndicator(
+                              minHeight: 10,
+                              backgroundColor: AppTheme.surfaceSubtle,
+                              valueColor: const AlwaysStoppedAnimation<Color>(
+                                AppTheme.accent,
                               ),
                             ),
                           ),
-                        ),
+                        ],
+                        const SizedBox(height: 12),
+                      ],
                     ],
                   ),
                 ),
-              ),
+
+                const SizedBox(height: 20),
+
+                // Order details
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceWhite,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppTheme.border),
+                    boxShadow: AppTheme.cardShadow,
+                  ),
+                  child: Column(
+                    children: [
+                      _buildRow('Order', widget.orderId),
+                      const Divider(height: 20),
+                      _buildRow('Station', widget.printServerId),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                if (!_isCompleted) ...[
+                  TextButton.icon(
+                    onPressed: _startStatusPolling,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Refresh status'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.pushAndRemoveUntil(
+                        context,
+                        MaterialPageRoute(builder: (_) => const UploadScreen()),
+                        (route) => false,
+                      );
+                    },
+                    icon: const Icon(Icons.home_outlined),
+                    label: const Text('Print another document / Home'),
+                  ),
+                ],
+                if (_isCompleted)
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () async {
+                        OrderRecoveryService().printAgain();
+                        try {
+                          await _apiService.endSession();
+                        } catch (_) {}
+                        if (!context.mounted) return;
+                        Navigator.pushAndRemoveUntil(
+                          context,
+                          MaterialPageRoute(
+                            builder: (ctx) => const UploadScreen(),
+                          ),
+                          (route) => false,
+                        );
+                      },
+                      icon: const Icon(Icons.add_circle_outline_rounded),
+                      label: const Text('Print Again'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primary,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
+          ),
+        ),
+      ),
     );
   }
 

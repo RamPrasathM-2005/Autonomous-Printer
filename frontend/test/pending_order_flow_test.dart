@@ -1,3 +1,5 @@
+import 'station_fixture.dart';
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -64,7 +66,8 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: UploadScreen(
-            loadStations: () async => [],
+            loadDepartments: () async => [],
+            loadStations: () async => [readyStation()],
             pickFiles: () async => [PickedPdf()],
             uploadDocument: (bytes, filename) async {
               uploaded.add(filename);
@@ -83,12 +86,8 @@ void main() {
       expect(find.text('Upload File'), findsOneWidget);
       await tester.tap(find.text('Upload File'));
       await tester.pumpAndSettle();
-      tester.binding.handleAppLifecycleStateChanged(
-        AppLifecycleState.inactive,
-      );
-      tester.binding.handleAppLifecycleStateChanged(
-        AppLifecycleState.resumed,
-      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(find.text('new-document.pdf'), findsOneWidget);
       expect(find.text('Unpaid Order Exists'), findsNothing);

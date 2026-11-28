@@ -1,17 +1,7 @@
 import pytest
 import uuid
 
-@pytest.fixture(autouse=True)
-def isolate_email_delivery(monkeypatch):
-    from app.services.auth_service import auth_service
-    from app.services.email_service import email_service
-    auth_service._email_otps.clear()
-    monkeypatch.setattr(email_service, "send_otp", lambda *args: True)
-    yield
-    auth_service._email_otps.clear()
-
-
-def test_email_otp_flow_and_student_auth(client, test_print_server, test_agent_token, monkeypatch, gateway):
+def test_email_otp_flow_and_student_auth(client, test_print_server, test_agent_token, monkeypatch, gateway, isolate_email_delivery):
     uid = uuid.uuid4().hex[:8]
     test_email = f"student_otp_{uid}@example.com"
     test_roll = f"ROLL_{uid.upper()}"
@@ -30,8 +20,7 @@ def test_email_otp_flow_and_student_auth(client, test_print_server, test_agent_t
 
     # Retrieve actual generated 6-digit OTP from auth_service memory store
     from app.services.auth_service import auth_service
-    assert test_email in auth_service._email_otps
-    otp = auth_service._email_otps[test_email]["otp"]
+    otp = isolate_email_delivery[test_email]
     assert len(otp) == 6
 
     # 3. Verify OTP
@@ -67,7 +56,7 @@ def test_email_otp_flow_and_student_auth(client, test_print_server, test_agent_t
     # 6. Student login with email: request login OTP
     resp = client.post("/api/auth/send-otp", json={"email": test_email, "purpose": "login"})
     assert resp.status_code == 200
-    login_otp = auth_service._email_otps[test_email]["otp"]
+    login_otp = isolate_email_delivery[test_email]
     assert len(login_otp) == 6
 
     login_payload = {
@@ -130,7 +119,7 @@ def test_email_otp_flow_and_student_auth(client, test_print_server, test_agent_t
     assert client.post("/api/auth/refresh", json=refresh_payload).status_code == 401
 
 
-def test_email_delivery_failure_is_reported(client, monkeypatch):
+def test_email_delivery_failure_is_reported(client, monkeypatch, db_session):
     from app.services.email_service import email_service
     from app.services.auth_service import auth_service
     monkeypatch.setattr(email_service, "send_otp", lambda *args: False)
@@ -138,7 +127,8 @@ def test_email_delivery_failure_is_reported(client, monkeypatch):
     response = client.post("/api/auth/send-otp", json={"email": email, "purpose": "signup"})
     assert response.status_code == 503
     assert response.json()["error"] == "EMAIL_DELIVERY_FAILED"
-    assert "otp" not in auth_service._email_otps[email]
+    from app.db.models.security_state import EmailChallenge
+    assert db_session.get(EmailChallenge, email).consumed
 
 
 def test_missing_smtp_credentials_does_not_report_delivery(monkeypatch):
@@ -149,13 +139,13 @@ def test_missing_smtp_credentials_does_not_report_delivery(monkeypatch):
     assert EmailService._send_smtp("student@example.com", "654321") is False
 
 
-def test_duplicate_roll_does_not_consume_signup_code(client, db_session, test_user):
+def test_duplicate_roll_does_not_consume_signup_code(client, db_session, test_user, isolate_email_delivery):
     from app.services.auth_service import auth_service
     test_user.roll_number = "EXISTING"
     db_session.commit()
     email = "another-student@example.com"
     client.post("/api/auth/send-otp", json={"email": email, "purpose": "signup"})
-    otp = auth_service._email_otps[email]["otp"]
+    otp = isolate_email_delivery[email]
     payload = {"full_name": "Another Student", "roll_number": "EXISTING",
                "email": email, "department": "CSE", "otp": otp}
     response = client.post("/api/auth/student/signup", json=payload)

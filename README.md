@@ -162,3 +162,12 @@ python -m unittest scripts/tests/test_deployment_package.py
 ## License & Ownership
 
 Developed for National Engineering College (Autonomous), Kovilpatti. All rights reserved.
+
+
+### Local launcher security configuration
+
+Run `start.bat --no-agent` or `./start.ps1 -NoAgent` for the API, worker and web app. Use `start.bat` for a configured local print agent. The launcher prints the actual selected URL and stops its child services on Ctrl+C.
+
+Local startup requires `ENVIRONMENT=development`; production uses the deployment scripts. The launcher creates independent local OTP keys outside the checkout under the current user's `.achuppori` directory and preserves them on later runs. An explicit missing `OTP_KEYRING_FILE` is an error and must be restored. Existing private environment files and database settings are preserved. Browser cookies use the local root path and selected local origin. The frontend uses the same-origin API proxy, including hot mode.
+
+Launcher verification: isolated API/migration/worker/frontend startup and guest-cookie creation passed; no production database or external payment/printer services were used. Physical agent and complete hot-reload browser behavior still require their configured environments. The security review ZIP predates these launcher corrections; rebuild a bundle before distributing the current source.

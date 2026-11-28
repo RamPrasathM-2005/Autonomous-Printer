@@ -29,6 +29,9 @@ from app.services.report_service import report_service
 
 
 def safe_spreadsheet_text(value):
+    if isinstance(value, str):
+        import re
+        value = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', value)
     if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@')):
         return "'" + value
     return value

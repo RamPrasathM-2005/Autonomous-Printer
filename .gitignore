@@ -83,7 +83,19 @@ graphify-out/
 .graphify*
 
 # Local deployment files, backups and release archives
-/deploy/
+/deploy/*
+!/deploy/docker/
+!/deploy/apache/
+/deploy/docker/*
+!/deploy/docker/compose.yaml
+!/deploy/docker/achuppori
+!/deploy/docker/upgrade.sh
+!/deploy/docker/prepare-server.sh
+!/deploy/docker/install-docker-ubuntu.sh
+!/deploy/docker/backend.env.example
+!/deploy/docker/agent.env.example
+/deploy/apache/*
+!/deploy/apache/achuppori-subpath.conf
 backups/
 release-artifacts/
 docs/Autonomous_Printer_Architecture_and_Developer_Handbook.pdf
@@ -91,3 +103,7 @@ docs/Autonomous_Printer_Architecture_and_Developer_Handbook.pdf
 # Archived Android releases
 /apk-archive/
 /artifact-archive/
+
+# Local browser verification artifacts
+.playwright-cli/
+output/playwright/

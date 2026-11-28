@@ -273,9 +273,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
           'Delete Department',
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
-        content: Text(
-          'Are you sure you want to delete "${dept['name']} (${dept['code']})"?',
-        ),
+        content: Text('Delete "${dept['name']} (${dept['code']})"?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),

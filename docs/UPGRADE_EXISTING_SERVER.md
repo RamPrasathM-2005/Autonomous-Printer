@@ -1,3 +1,5 @@
+> Security candidate prerequisite: read [SECURITY_OPERATIONS.md](SECURITY_OPERATIONS.md) before following deployment commands. Independent private keys, encrypted backups and Linux parser isolation are required. The current candidate has no verified Docker image or new signed APK; historical release artifacts below do not certify it.
+
 # Update the running Achuppori installation: release-20261117-r1
 
 Public address: `https://nec.edu.in/achuppori/`. This procedure preserves the existing Apache include, HTTPS configuration, MySQL database, `/etc/achuppori/backend.env`, private storage, and station credentials. Production continues on `127.0.0.1:8010`. A candidate must not run migrations, refunds or notification workers against production while the old release serves traffic. The included smoke test uses temporary SQLite and a random loopback port.
@@ -134,7 +136,7 @@ cd /opt/achuppori/releases/release-20261117-r1
 sudo bash deploy/docker/upgrade.sh "${PREVIOUS_RELEASE:?Identify the current release in step 1 first}"
 ```
 
-The script checks for active released/printing jobs, saves configuration and previous pointers, stops the old API/worker, backs up MySQL/documents, starts the new image, then switches the frontend symlink. If backup fails it restarts the previous release. If new startup fails, it leaves the frontend link unchanged and stops for diagnosis. Read the printed backup location. Both releases use the same Compose project `achuppori`, so the final cutover replaces the previous services on the same port.
+The script checks for active released/printing jobs, encrypts the environment backup and saves previous pointers, stops the old API/worker, backs up MySQL/documents, starts the new image, then switches the frontend symlink. If backup fails it restarts the previous release. If new startup fails, it leaves the frontend link unchanged and stops for diagnosis. Read the printed backup location. Both releases use the same Compose project `achuppori`, so the final cutover replaces the previous services on the same port.
 
 There is no Apache edit/reload and no domain change in this update. A new backend port would require changing Apache; keep 8010 for the final service. Do not run the first-install scripts or SQL.
 
@@ -162,7 +164,7 @@ The backend keeps the existing device token/heartbeat protocol. A backend-only u
 
 ## Rollback
 
-Retain previous image, backend directory and frontend directory. The session changes require no database schema change. The exact running college version is not known; compare its schema before rollback because other accumulated updates may migrate it. Never restore an old production DB over newer payments automatically.
+Retain previous image, backend directory and frontend directory. The November 27 security update adds guest-session, email-challenge, rate-counter, release-code and migration tables plus a document-session index, and encrypts legacy release-code JSON. Back up before startup migration and do not roll back blindly to code that expects plaintext release codes. The exact running college version is not known; compare its schema before rollback because other accumulated updates may migrate it. Never restore an old production DB over newer payments automatically.
 
 If the new release fails before acceptance, inspect logs. During maintenance, select the previous image using its wrapper:
 
@@ -193,7 +195,7 @@ From the extracted release directory on the NEC server, install the timer with t
 
 \`\`\`bash
 sudo install -d -m 0755 /opt/achuppori/backup-tools
-sudo install -m 0644 scripts/{monthly_backup,backup_production,production_config}.py /opt/achuppori/backup-tools/
+sudo install -m 0644 scripts/{monthly_backup,backup_production,backup_crypto,production_config}.py /opt/achuppori/backup-tools/
 sudo install -m 0644 scripts/systemd/achuppori-monthly-backup.{timer,service} /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now achuppori-monthly-backup.timer
@@ -202,4 +204,4 @@ systemctl list-timers achuppori-monthly-backup.timer
 sudo journalctl -u achuppori-monthly-backup.service -n 20 --no-pager
 \`\`\`
 
-Monthly copies live under /var/backups/achuppori/monthly/YYYY-MM-DD-Month with a SHA-256 manifest. The timer uses India time and catches up after downtime. Each successful monthly database snapshot is retained. Student document files are excluded. A second run within the same month reuses the published snapshot. Verify the manifest and restore a copy into an isolated database before relying on this schedule.
+Monthly copies live under /var/backups/achuppori/monthly/YYYY-MM-DD-Month with a SHA-256 manifest. The timer uses India time and catches up after downtime. Monthly snapshots are encrypted; review and expire copies older than twelve months unless institutional retention requires otherwise. Student document files are excluded. A second run within the same month reuses the published snapshot. Verify the manifest and restore a copy into an isolated database before relying on this schedule.

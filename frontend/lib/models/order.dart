@@ -24,6 +24,8 @@ class PrintLineItem {
 }
 
 class PrintSettings {
+  final double baseFee;
+  final bool hasPricingSnapshot;
   final String pageRange;
   final int copies;
   final bool colour;
@@ -39,6 +41,8 @@ class PrintSettings {
   final String sourceCategory;
 
   PrintSettings({
+    this.baseFee = 0,
+    this.hasPricingSnapshot = false,
     this.pageRange = 'all',
     this.copies = 1,
     this.colour = false,
@@ -68,6 +72,8 @@ class PrintSettings {
 
   factory PrintSettings.fromJson(Map<String, dynamic> json) {
     return PrintSettings(
+      baseFee: (json['base_fee'] as num?)?.toDouble() ?? 0,
+      hasPricingSnapshot: json['base_fee'] is num,
       pageRange: json['pageRange'] ?? json['page_range'] ?? 'all',
       copies: json['copies'] ?? 1,
       colour: json['colour'] ?? false,
@@ -126,6 +132,64 @@ class PrintOrder {
     this.releaseCode,
     required this.createdAt,
   });
+
+  List<PrintLineItem> get receiptItems => printSettings.items.isNotEmpty
+      ? printSettings.items
+      : [
+          PrintLineItem(
+            filename: printSettings.documentFilename ?? 'Document',
+            pages: totalPages,
+            copies: copies,
+            colour: isColor,
+            amount: (amount - printSettings.baseFee).toStringAsFixed(2),
+            sourceCategory: printSettings.sourceCategory,
+          ),
+        ];
+
+  List<List<String>> get invoiceRows {
+    final rows = <List<String>>[];
+    for (final item in receiptItems) {
+      final quantity = item.pages * item.copies;
+      final subtotal = double.tryParse(item.amount);
+      rows.add([
+        '${rows.length + 1}',
+        item.filename,
+        pageRange,
+        item.colour ? 'Full Color' : 'Black & White',
+        duplex ? 'Double-Sided' : 'Single-Sided',
+        '${item.copies}',
+        '$quantity',
+        subtotal != null &&
+                quantity > 0 &&
+                (printSettings.items.isNotEmpty ||
+                    printSettings.hasPricingSnapshot)
+            ? 'Rs ${(subtotal / quantity).toStringAsFixed(2)}'
+            : 'Not recorded',
+        subtotal == null ? 'Not recorded' : 'Rs ${subtotal.toStringAsFixed(2)}',
+      ]);
+    }
+    final itemsTotal = receiptItems.fold<double>(
+      0,
+      (sum, item) => sum + (double.tryParse(item.amount) ?? 0),
+    );
+    final fee = printSettings.items.isNotEmpty
+        ? amount - itemsTotal
+        : printSettings.baseFee;
+    if (fee > 0.005) {
+      rows.add([
+        '',
+        'Service fee',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        'Rs ${fee.toStringAsFixed(2)}',
+      ]);
+    }
+    return rows;
+  }
 
   String get formattedAmount => '₹${amount.toStringAsFixed(2)}';
 

@@ -37,59 +37,48 @@ class DocumentService:
     @staticmethod
     @bounded_inspection
     def inspect_and_count_pages(file_path: Path, mime_type: str) -> int:
-        if mime_type == "application/pdf":
-            try:
-                reader = PdfReader(str(file_path))
-                page_count = len(reader.pages)
-                if page_count > 1000:
-                    raise AppException(413, "DOCUMENT_TOO_LARGE", "PDF exceeds the 1000-page limit.")
-                if page_count < 1:
-                    raise AppException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        error_code="INVALID_FILE",
-                        message="PDF contains no pages."
-                    )
-                return page_count
-            except Exception as e:
-                if isinstance(e, AppException):
-                    raise e
-                raise AppException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    error_code="INVALID_FILE",
-                    message="Failed to parse corrupted PDF."
-                )
-        elif mime_type in ["image/jpeg", "image/png"]:
-            try:
-                with Image.open(str(file_path)) as img:
-                    if img.width * img.height > 16000000:
-                        raise AppException(413, "IMAGE_TOO_LARGE", "Image exceeds the 16 megapixel limit.")
-                    img.verify()
-                return 1
-            except AppException:
-                raise
-            except Exception:
-                raise AppException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    error_code="INVALID_FILE",
-                    message="Failed to parse corrupted image file."
-                )
-        else:
-            raise AppException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                error_code="UNSUPPORTED_TYPE",
-                message=f"Unsupported file format: {mime_type}"
-            )
+        from app.utils.parser_sandbox import run_parser
+        try:
+            return run_parser({'operation': 'inspect', 'path': Path(file_path), 'mime': mime_type})['pages']
+        except (ValueError, TimeoutError):
+            from app.utils.security_events import emit
+            emit("parser_failed")
+            raise AppException(400, 'INVALID_FILE', 'Document is invalid, contains active content, or exceeds processing limits.')
 
     @classmethod
-    async def process_and_save_upload(
+    async def process_and_save_upload(cls, db, file, user_id=None, session_token=""):
+        from app.services.storage_budget import reserve, release
+        reservation = reserve(db, file.size, user_id, session_token)
+        reservation_id = reservation.id
+        try:
+            return await cls._save_reserved_upload(db, file, user_id, session_token, reservation)
+        except BaseException:
+            db.rollback()
+            from app.db.models.security_state import StorageReservation
+            reservation = db.get(StorageReservation, reservation_id)
+            if reservation and not db.get(Document, reservation.document_id):
+                for key in (reservation.temp_key, reservation.storage_key):
+                    if key:
+                        storage_service.delete_file(key)
+                release(db, reservation)
+                db.commit()
+            raise
+
+    @classmethod
+    async def _save_reserved_upload(
         cls,
         db: Session,
         file: UploadFile,
-        user_id: Optional[int] = None
+        user_id: Optional[int] = None,
+        session_token: str = "",
+        reservation=None
     ) -> Document:
         max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
         temp_dir = storage_service.get_temp_dir()
-        temp_file_path = temp_dir / f"upload_{uuid.uuid4().hex}.tmp"
+        import shutil
+        if shutil.disk_usage(temp_dir).free < max_bytes + 1024 * 1024 * 1024:
+            raise AppException(503, 'STORAGE_FULL', 'Document storage is temporarily unavailable.')
+        temp_file_path = storage_service.resolve_storage_key(reservation.temp_key)
 
         original_filename = file.filename or "unknown_document"
         total_size = 0
@@ -124,15 +113,10 @@ class DocumentService:
                 temp_file_path.unlink()
             raise e
 
-        # Validate file content, extension and magic bytes
-        validated_mime, extension = validate_file_content(
-            header_bytes=header_bytes,
-            filename=original_filename,
-            content_type=file.content_type
-        )
-
-        # Inspect pages and integrity
+        # Validation and parsing share cleanup so rejected files never remain on disk.
         try:
+            validated_mime, extension = validate_file_content(
+                header_bytes=header_bytes, filename=original_filename, content_type=file.content_type)
             pages = await run_in_threadpool(cls.inspect_and_count_pages, temp_file_path, validated_mime)
         except Exception as e:
             if temp_file_path.exists():
@@ -143,10 +127,13 @@ class DocumentService:
         sha256_hash = compute_file_sha256(str(temp_file_path))
 
         # Generate unique storage details
-        doc_id = f"doc_{uuid.uuid4().hex[:12]}"
+        doc_id = reservation.document_id
         stored_filename = generate_safe_filename(extension)
         sub_folder = str(user_id) if user_id is not None else "public"
         storage_key = f"documents/{sub_folder}/{stored_filename}"
+
+        reservation.storage_key = storage_key
+        db.commit()
 
         # Atomically move temp file to user storage
         try:
@@ -164,6 +151,7 @@ class DocumentService:
         document = Document(
             id=doc_id,
             user_id=user_id,
+            session_token=session_token,
             original_filename=original_filename,
             stored_filename=stored_filename,
             storage_key=storage_key,
@@ -174,7 +162,10 @@ class DocumentService:
             status=DocumentStatus.ACTIVE,
             created_at=datetime.now(timezone.utc)
         )
+        if total_size != reservation.amount:
+            raise AppException(400, "UPLOAD_SIZE_CHANGED", "Upload size changed during processing.")
         db.add(document)
+        reservation.state = "stored"
         db.commit()
         db.refresh(document)
 

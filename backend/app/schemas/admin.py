@@ -1,5 +1,5 @@
-from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field, ConfigDict
+from typing import List, Optional, Dict, Any, Literal
+from pydantic import BaseModel, Field, ConfigDict, field_validator, EmailStr
 
 class RecentPrintJob(BaseModel):
     id: str
@@ -75,7 +75,30 @@ class AdminPrinterItem(BaseModel):
     health_detail: Optional[str] = None
     mismatch_details: Optional[str] = None
 
-class AdminPrinterCreate(BaseModel):
+class PrinterInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_max_length=1024, str_strip_whitespace=True)
+
+    @field_validator('cups_printer_name', check_fields=False)
+    @classmethod
+    def queue_name(cls, value):
+        from app.utils.printer_security import validate_queue
+        return validate_queue(value) if value is not None else value
+
+    @field_validator('device_uri', check_fields=False)
+    @classmethod
+    def device(cls, value):
+        from app.utils.printer_security import validate_uri
+        if value:
+            validate_uri(value)
+        return value
+
+    @field_validator('ip_address', check_fields=False)
+    @classmethod
+    def address(cls, value):
+        from app.utils.printer_security import validate_address
+        return validate_address(value) if value else value
+
+class AdminPrinterCreate(PrinterInput):
     cups_printer_name: str
     display_name: str
     ip_address: Optional[str] = None
@@ -91,7 +114,7 @@ class AdminPrinterCreate(BaseModel):
     is_enabled: bool = True
     is_active: Optional[bool] = None
 
-class AdminPrinterUpdate(BaseModel):
+class AdminPrinterUpdate(PrinterInput):
     display_name: Optional[str] = None
     cups_printer_name: Optional[str] = None
     ip_address: Optional[str] = None
@@ -194,22 +217,24 @@ class AdminUserItem(BaseModel):
     created_at: str
 
 class AdminUserCreate(BaseModel):
-    email: str
+    model_config = ConfigDict(extra="forbid", str_max_length=255, str_strip_whitespace=True)
+    email: EmailStr
     full_name: str
     roll_number: Optional[str] = None
     department_id: Optional[int] = None
-    role: Optional[str] = "USER"
+    role: Optional[Literal["USER", "ADMIN", "SUPER_ADMIN"]] = "USER"
     is_active: bool = True
-    password: Optional[str] = None
+    password: Optional[str] = Field(default=None, min_length=8, max_length=128)
 
 class AdminUserUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_max_length=255, str_strip_whitespace=True)
     full_name: Optional[str] = None
-    email: Optional[str] = None
+    email: Optional[EmailStr] = None
     roll_number: Optional[str] = None
     department_id: Optional[int] = None
-    role: Optional[str] = None
+    role: Optional[Literal["USER", "ADMIN", "SUPER_ADMIN"]] = None
     is_active: Optional[bool] = None
-    password: Optional[str] = None
+    password: Optional[str] = Field(default=None, min_length=8, max_length=128)
 
 
 class PaginatedAdminUsersResponse(BaseModel):
@@ -234,13 +259,14 @@ class AdminSystemSettings(BaseModel):
     current_admin_email: str
 
 class AdminSystemSettingsUpdate(BaseModel):
-    per_page_rate: Optional[float] = None
-    base_fee: Optional[float] = None
-    max_upload_mb: Optional[int] = None
-    otp_ttl_minutes: Optional[int] = None
-    max_otp_attempts: Optional[int] = None
-    max_print_retries: Optional[int] = None
-    heartbeat_timeout_seconds: Optional[int] = None
+    model_config = ConfigDict(extra="forbid")
+    per_page_rate: Optional[float] = Field(default=None, ge=0.01, le=1000, allow_inf_nan=False)
+    base_fee: Optional[float] = Field(default=None, ge=0, le=1000, allow_inf_nan=False)
+    max_upload_mb: Optional[int] = Field(default=None, ge=1, le=100)
+    otp_ttl_minutes: Optional[int] = Field(default=None, ge=1, le=60)
+    max_otp_attempts: Optional[int] = Field(default=None, ge=1, le=10)
+    max_print_retries: Optional[int] = Field(default=None, ge=0, le=5)
+    heartbeat_timeout_seconds: Optional[int] = Field(default=None, ge=15, le=600)
 
 class AdminDatabaseStatusResponse(BaseModel):
     status: str

@@ -71,8 +71,8 @@ def test_printer_registration_validation(client: TestClient, admin_token: str, t
         "cups_printer_name": "Library", "display_name": "Library", "server_id": server.id,
         "device_uri": "ipp://192.0.2.5:9100",
     })
-    assert bad_transport.status_code == 400
-    assert "socket://" in bad_transport.json()["message"]
+    assert bad_transport.status_code == 422
+    assert "printer port" in bad_transport.json()["message"]
 
     # 1. Reject invalid print agent
     res_bad_agent = client.post(

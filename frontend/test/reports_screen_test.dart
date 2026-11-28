@@ -95,6 +95,8 @@ void main() {
                 'pages': 12,
                 'copies': 2,
                 'total_sheets': 24,
+                'retry_count': 0,
+                'mime_type': 'application/pdf',
                 'is_color': true,
                 'is_duplex': false,
                 'user_name': 'Jane Doe',

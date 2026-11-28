@@ -58,7 +58,7 @@ def test_admin_absolute_deadline_and_legacy_sessions(client, db_session, role):
     claims = decode_token(access)
     assert 14390 < claims['admin_session_exp'] - time.time() <= 14400
     assert claims['exp'] - time.time() <= 900
-    renewed, _ = AuthService.refresh_access_token(db_session, refresh)
+    renewed, refresh, _ = AuthService.refresh_access_token(db_session, refresh)
     assert decode_token(renewed)['admin_session_exp'] == claims['admin_session_exp']
     for deadline in (None, int(time.time()) - 1):
         data = {'sub': str(user.id), 'role': role.value}
@@ -80,6 +80,6 @@ def test_admin_absolute_deadline_and_legacy_sessions(client, db_session, role):
     row = db_session.query(RefreshToken).filter_by(token_hash=hash_token(refresh)).one()
     row.token_hash = hash_token(short_refresh)
     db_session.commit()
-    renewed, expires = AuthService.refresh_access_token(db_session, short_refresh)
+    renewed, _, expires = AuthService.refresh_access_token(db_session, short_refresh)
     assert 0 < expires <= 30
     assert decode_token(renewed)['exp'] <= data['admin_session_exp']

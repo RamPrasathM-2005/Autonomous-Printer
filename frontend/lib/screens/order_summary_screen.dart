@@ -1,3 +1,4 @@
+import '../config/order_limits.dart';
 import '../widgets/checkout_motion.dart';
 import '../widgets/app_scaffold.dart';
 import '../widgets/real_document_preview.dart';
@@ -52,6 +53,11 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   String _busyLabel = 'Preparing checkout';
   String? _message;
 
+  String? get _fileLimitError =>
+      _currentOrder == null && _configs.length > maxOrderFiles
+      ? orderFileLimitMessage
+      : null;
+
   @override
   void initState() {
     super.initState();
@@ -81,7 +87,8 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       _configs.fold(0, (sum, c) => sum + (c.calculatedPages * c.copies));
 
   double get _totalEstimatedTotal =>
-      _configs.fold(0.0, (sum, c) => sum + c.estimatedCost);
+      _configs.fold(0.0, (sum, c) => sum + c.estimatedCost) +
+      (_configs.first.pricing?.baseFee ?? 0);
 
   Future<PrintOrder> _ensureOrderCreated() async {
     if (_currentOrder != null) return _currentOrder!;
@@ -129,6 +136,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   }
 
   Future<void> _proceedToPayment() async {
+    if (_fileLimitError != null) return;
     final auth = CustomerAuthService();
     if (!auth.isLoggedIn) {
       final user = await AuthDialog.show(context);
@@ -308,9 +316,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Cancel Order?'),
-        content: const Text(
-          'Are you sure you want to cancel this order? Your uploaded document configuration will be discarded.',
-        ),
+        content: const Text('Cancel this order?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -622,6 +628,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                     : null,
                 icon: const Icon(Icons.delete_outline, size: 19),
                 color: AppTheme.danger,
+                disabledColor: AppTheme.textMuted,
               ),
             ],
           ),
@@ -648,7 +655,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text(
-                  'Bill Summary',
+                  'Order Summary',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -667,7 +674,10 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                 _summaryLine('Total Files', '${_configs.length}'),
                 _summaryLine('Total Pages', '$_totalCalculatedPages'),
                 _summaryLine('Total Cost', amount),
-                _summaryLine('Handling Charges', 'FREE'),
+                _summaryLine(
+                  'Service fee',
+                  '₹${(_currentOrder?.printSettings.baseFee ?? _configs.first.pricing?.baseFee ?? 0).toStringAsFixed(2)}',
+                ),
                 const SizedBox(height: 12),
                 const Divider(height: 1, color: AppTheme.border),
                 const SizedBox(height: 12),
@@ -699,7 +709,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                   ],
                 ),
 
-                if (_message != null) ...[
+                if (_fileLimitError != null || _message != null) ...[
                   const SizedBox(height: 14),
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -712,7 +722,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                       border: Border.all(color: AppTheme.dangerBorder),
                     ),
                     child: Text(
-                      _message!,
+                      _fileLimitError ?? _message!,
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppTheme.danger,
@@ -771,7 +781,10 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                     ),
                   )
                 else ...[
-                  SlideToPay(enabled: !_busy, onConfirm: _proceedToPayment),
+                  SlideToPay(
+                    enabled: !_busy && _fileLimitError == null,
+                    onConfirm: _proceedToPayment,
+                  ),
 
                   if (_currentOrder != null) ...[
                     const SizedBox(height: 8),
@@ -787,22 +800,23 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                     ),
                   ],
                   const SizedBox(height: 6),
-                  TextButton.icon(
-                    onPressed: _busy ? null : _handleCancelOrder,
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      size: 16,
-                      color: AppTheme.danger,
-                    ),
-                    label: const Text(
-                      'Cancel Order',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                  if (_currentOrder != null)
+                    TextButton.icon(
+                      onPressed: _busy ? null : _handleCancelOrder,
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 16,
                         color: AppTheme.danger,
                       ),
+                      label: const Text(
+                        'Cancel Order',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.danger,
+                        ),
+                      ),
                     ),
-                  ),
                 ],
               ],
             ),

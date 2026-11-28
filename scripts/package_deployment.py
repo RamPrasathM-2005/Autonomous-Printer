@@ -74,7 +74,7 @@ def main():
         copy_tree(ROOT / 'deploy/apache', stage / 'deploy/apache')
         (stage / 'scripts').mkdir(exist_ok=True)
         copy_tree(ROOT / 'scripts/systemd', stage / 'scripts/systemd')
-        for name in ('monthly_backup.py', 'backup_production.py', 'restore_production.py', 'production_config.py', 'verify_docker_release.py'):
+        for name in ('verify_parser_sandbox.py', 'security_monitor.py', 'backup_crypto.py', 'initialize_security_keys.py', 'monthly_backup.py', 'backup_production.py', 'restore_production.py', 'production_config.py', 'verify_docker_release.py'):
             if (ROOT / 'scripts' / name).exists():
                 shutil.copyfile(ROOT / 'scripts' / name, stage / 'scripts' / name)
         for folder in ('app', 'deploy', 'scripts'):
@@ -82,6 +82,7 @@ def main():
         shutil.copyfile(ROOT / 'print-agent/requirements.txt', stage / 'print-agent/requirements.txt')
         shutil.copyfile(ROOT / 'deploy/docker/agent.env.example', stage / 'print-agent/.env.example')
         copy_tree(web, stage / 'web')
+        (stage / 'web/downloads').mkdir(exist_ok=True)
         if args.apk:
             (stage / 'web/downloads').mkdir(exist_ok=True)
             shutil.copyfile(args.apk, stage / 'web/downloads/achuppori.apk')
@@ -95,6 +96,8 @@ def main():
             (ROOT / 'docs/DOCKER_APACHE_DEPLOYMENT.md').read_text(encoding='utf-8').replace('(UPGRADE_EXISTING_SERVER.md)', '(UPGRADE.md)'), encoding='utf-8')
         shutil.copyfile(ROOT / 'docs/UPGRADE_EXISTING_SERVER.md', stage / 'UPGRADE.md')
         shutil.copyfile(ROOT / 'docs/RELEASE_REVIEW_2026-11-17.md', stage / 'REVIEW.md')
+        shutil.copyfile(ROOT / 'docs/SECURITY_REMEDIATION_IMPLEMENTATION_REPORT.md', stage / 'SECURITY_FIXES.md')
+        shutil.copyfile(ROOT / 'docs/SECURITY_OPERATIONS.md', stage / 'SECURITY_OPERATIONS.md')
         (stage / 'release.env').write_text(f'ACHUPPORI_IMAGE=achuppori-backend:{args.release}\n', encoding='utf-8')
         commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
         dirty = bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip())

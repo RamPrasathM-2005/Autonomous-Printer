@@ -11,6 +11,19 @@ extension type _RelatedApp(JSObject object) implements JSObject {
 }
 
 class WebAppPromptService {
+  static bool get isAndroidBrowser =>
+      web.window.navigator.userAgent.toLowerCase().contains('android');
+
+  // Explicit user action supports sideloads without installed-app detection.
+  // https://developer.chrome.com/docs/android/intents
+  static bool openAndroidApp() {
+    if (!isAndroidBrowser) return false;
+    const fallback = 'https://nec.edu.in/achuppori/';
+    web.window.location.href =
+        'intent://nec.edu.in/achuppori/#Intent;scheme=https;package=com.autonomous.printer.frontend;S.browser_fallback_url=${Uri.encodeComponent(fallback)};end';
+    return true;
+  }
+
   static const String _kStorageKey = 'achuppori_app_prompt_seen';
 
   static bool hasSeenPromptThisSession() {
@@ -29,9 +42,14 @@ class WebAppPromptService {
 
   static Future<bool> hasInstalledApp() async {
     try {
-      final apps = await _installedApps().toDart.timeout(const Duration(seconds: 2));
-      return apps.toDart.any((app) => app.platform == 'play' &&
-          app.id == 'com.autonomous.printer.frontend');
+      final apps = await _installedApps().toDart.timeout(
+        const Duration(seconds: 2),
+      );
+      return apps.toDart.any(
+        (app) =>
+            app.platform == 'play' &&
+            app.id == 'com.autonomous.printer.frontend',
+      );
     } catch (_) {
       return false;
     }

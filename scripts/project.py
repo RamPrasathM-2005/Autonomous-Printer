@@ -12,6 +12,9 @@ import subprocess
 import sys
 import time
 from urllib.request import urlopen
+# Also support `python scripts/project.py setup` from the launcher wrappers.
+if __package__ in (None, ''):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.process_utils import stop_process
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,9 +49,7 @@ def fingerprint():
 
 def build(force=False):
     def publish_config():
-        from dotenv import dotenv_values
-        values = dotenv_values(FRONTEND / ".env")
-        (STAMP.parent / "env.json").write_text(json.dumps({"BACKEND_URL": values.get("BACKEND_URL") or ""}))
+        (STAMP.parent / "env.json").write_text(json.dumps({"BACKEND_URL": ""}))
         index_file = STAMP.parent / "index.html"
         if index_file.exists():
             content = index_file.read_text(encoding="utf-8")
@@ -84,7 +85,11 @@ def setup(with_agent=True):
             if example.exists():
                 text = example.read_text()
                 if folder == "backend":
-                    text = text.replace("CHANGE_ME_SUPER_SECRET_KEY_AT_LEAST_32_CHARS", secrets.token_urlsafe(48))
+                    local = {'ENVIRONMENT': 'development', 'ROOT_PATH': '',
+                             'DATABASE_URL': 'sqlite:///./print_platform.db',
+                             'STORAGE_ROOT': './storage', 'JWT_SECRET_KEY': secrets.token_urlsafe(48)}
+                    text = '\n'.join(key + '=' + local[key] if (key := line.split('=', 1)[0]) in local
+                                     else line for line in text.splitlines()) + '\n'
 
                 if folder == "print-agent":
                     text = text.replace("/var/lib/printplatform/storage", "./storage")
@@ -130,6 +135,24 @@ def find_available_port(start_port=3000, max_attempts=10):
     raise RuntimeError(f"No bindable port in {start_port}-{start_port + max_attempts - 1}.")
 
 
+def local_runtime_environment(values, frontend_port):
+    if values.get('ENVIRONMENT', '').lower() in {'production', 'prod'}:
+        raise RuntimeError('Local launcher requires ENVIRONMENT=development. Use the deployment scripts for production.')
+    key_file = values.get('OTP_KEYRING_FILE')
+    if not key_file:
+        from scripts.initialize_security_keys import initialize
+        identity = hashlib.sha256(str(ROOT).encode()).hexdigest()[:16]
+        private = Path.home() / '.achuppori' / identity
+        key = private / 'otp-keys.json'
+        if not key.exists():
+            initialize(private, ROOT / 'backend/.env')
+        key_file = str(key)
+    if not Path(key_file).is_file():
+        raise RuntimeError('Configured OTP keyring file is missing. Restore it before starting the application.')
+    return {'OTP_KEYRING_FILE': str(Path(key_file).resolve()), 'ROOT_PATH': '',
+            'ALLOWED_ORIGINS': json.dumps([f'http://127.0.0.1:{frontend_port}', f'http://localhost:{frontend_port}'])}
+
+
 def serve(hot=False, force=False, with_agent=True, server=False, port=None):
     if not PYTHON.exists():
         raise RuntimeError("Run python scripts/project.py setup first.")
@@ -147,8 +170,10 @@ def serve(hot=False, force=False, with_agent=True, server=False, port=None):
     if not frontend_port:
         frontend_port = find_available_port(3000)
     os.environ["FRONTEND_PORT"] = str(frontend_port)
+    local_env = local_runtime_environment(backend_values, frontend_port)
 
     backend_port = find_available_port(8000, 1000)
+    dev_port = find_available_port(39000) if hot else None
     if backend_port != 8000:
         print(f"Port 8000 unavailable; local backend uses {backend_port}.")
     ports_to_check = (backend_port, frontend_port) if not with_agent else (backend_port, agent_port, frontend_port)
@@ -182,8 +207,12 @@ def serve(hot=False, force=False, with_agent=True, server=False, port=None):
         output = (RUNTIME / f"{name}.out.log").open("w")
         logs.append(output)
         child_env = os.environ.copy()
+        if name in ('backend', 'reconciliation'):
+            child_env.update(local_env)
         if name == "frontend":
             child_env["BACKEND_PROXY_PORT"] = str(backend_port)
+            if dev_port:
+                child_env['FRONTEND_DEV_PORT'] = str(dev_port)
         if name == "agent":
             child_env["BACKEND_URL"] = f"http://127.0.0.1:{backend_port}/api"
         process = subprocess.Popen([str(PYTHON), "-u", *args], executable=str(PYTHON), cwd=cwd,
@@ -208,14 +237,18 @@ def serve(hot=False, force=False, with_agent=True, server=False, port=None):
         start("reconciliation", ROOT / "backend", ["-m", "app.worker"])
         if with_agent:
             start("agent", ROOT / "print-agent", ["-m", "app.main"], f"http://127.0.0.1:{agent_port}/health")
-        args = ["scripts/flutter_hot_watcher.py", "--serve", "--port", str(frontend_port)] if hot else ["scripts/serve_frontend.py", "--port", str(frontend_port)]
-        start("frontend", ROOT, args, f"http://127.0.0.1:{frontend_port}/", 180 if hot else 45)
+        if hot:
+            start('flutter-dev', ROOT, ['scripts/flutter_hot_watcher.py', '--serve', '--port', str(dev_port)],
+                  f'http://127.0.0.1:{dev_port}/', 180)
+        start("frontend", ROOT, ["scripts/serve_frontend.py", "--port", str(frontend_port)], f"http://127.0.0.1:{frontend_port}/")
         active_services = ["backend", "reconciliation", "frontend"]
         if with_agent:
             active_services.insert(2, "agent")
             print(f"App: http://127.0.0.1:{frontend_port}/ | Keypad: http://127.0.0.1:{agent_port}/kiosk", flush=True)
         else:
             print(f"App: http://127.0.0.1:{frontend_port}/ (Print Agent running on external Raspberry Pi)", flush=True)
+        if hot:
+            active_services.insert(-1, 'flutter-dev')
         print("Logs: .runtime/ | Ctrl+C to stop", flush=True)
         while True:
             for child, name in zip(children, active_services):

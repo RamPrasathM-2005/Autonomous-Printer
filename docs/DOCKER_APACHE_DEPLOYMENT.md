@@ -1,3 +1,5 @@
+> Security candidate prerequisite: read [SECURITY_OPERATIONS.md](SECURITY_OPERATIONS.md) before following deployment commands. Independent private keys, encrypted backups and Linux parser isolation are required. The current candidate has no verified Docker image or new signed APK; historical release artifacts below do not certify it.
+
 > Updating the existing college installation? Use [UPGRADE_EXISTING_SERVER.md](UPGRADE_EXISTING_SERVER.md) for release-20261117-r1. Do not repeat first-install database or secret preparation.
 
 # Docker deployment: Apache, existing MySQL, and a remote print agent
@@ -50,7 +52,7 @@ python scripts/package_deployment.py --release release-001 --url https://nec.edu
 
 This builds Flutter with `/achuppori/` base href and an explicit backend URL. Packaging uses an allowlist and excludes local secrets, virtual environments, documents, databases, logs and caches. It generates per-file checksums and an archive checksum in `release-artifacts/`. Choose a new release name for future packages; existing archives are not overwritten. Keep release names unique on the server as well.
 
-Pass `--apk PATH_TO_SIGNED_APK` to include the Android release at `/achuppori/downloads/achuppori.apk`. The November 17 update bundle includes it. The backend requirements currently use version ranges: retain the tested image rather than expecting a later rebuild to be identical.
+/Pass `--apk PATH_TO_SIGNED_APK` to include the Android release at `/achuppori/downloads/achuppori.apk`. The November 17 update bundle includes it. Backend and agent dependencies are pinned with hashes. Retain the tested immutable image and audit any regenerated locks.
 
 ## 2. Inspect and back up the college Ubuntu server
 

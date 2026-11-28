@@ -124,6 +124,7 @@ class _UserProfileModalState extends State<_UserProfileModal> {
   }
 
   Future<void> _handleSave() async {
+    if (_isBusy) return;
     setState(() {
       _isBusy = true;
       _error = null;
@@ -132,7 +133,6 @@ class _UserProfileModalState extends State<_UserProfileModal> {
     try {
       await _auth.updateProfile(
         fullName: _nameController.text.trim(),
-        email: _emailController.text.trim(),
         department: _department,
       );
       if (!mounted) return;
@@ -171,263 +171,302 @@ class _UserProfileModalState extends State<_UserProfileModal> {
             border: Border.all(color: AppTheme.border),
             boxShadow: AppTheme.cardShadow,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Header
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 16, 14),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Account Profile',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ],
-                ),
-              ),
-
-              const Divider(height: 1, color: AppTheme.border),
-
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (_error != null) ...[
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppTheme.dangerSurface,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: AppTheme.dangerBorder),
-                        ),
-                        child: Text(
-                          _error!,
-                          style: const TextStyle(fontSize: 12, color: AppTheme.danger),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Header
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 16, 14),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Account Profile',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPrimary,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                        visualDensity: VisualDensity.compact,
+                      ),
                     ],
+                  ),
+                ),
 
-                    if (!_isEditing) ...[
-                      // View Mode
-                      Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 26,
-                            backgroundColor: AppTheme.primary,
-                            child: Text(
-                              user.initials,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
+                const Divider(height: 1, color: AppTheme.border),
+
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_error != null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppTheme.dangerSurface,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: AppTheme.dangerBorder),
+                          ),
+                          child: Text(
+                            _error!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.danger,
                             ),
                           ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  user.displayName,
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.textPrimary,
-                                  ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+
+                      if (!_isEditing) ...[
+                        // View Mode
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 26,
+                              backgroundColor: AppTheme.primary,
+                              child: Text(
+                                user.initials,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
                                 ),
-                                if (user.rollNumber != null && user.rollNumber!.isNotEmpty)
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
                                   Text(
-                                    'Roll No: ${user.rollNumber}',
+                                    user.displayName,
                                     style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      color: AppTheme.textSecondary,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.textPrimary,
                                     ),
                                   ),
-                              ],
+                                  if (user.rollNumber != null &&
+                                      user.rollNumber!.isNotEmpty)
+                                    Text(
+                                      'Roll No: ${user.rollNumber}',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500,
+                                        color: AppTheme.textSecondary,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+
+                        _detailRow(
+                          Icons.email_outlined,
+                          'Email',
+                          user.email ?? 'Not provided',
+                        ),
+                        const SizedBox(height: 10),
+                        _detailRow(
+                          Icons.account_balance_outlined,
+                          'Department',
+                          user.department ?? 'Not selected',
+                        ),
+                        const SizedBox(height: 20),
+
+                        // Order history button
+                        OutlinedButton.icon(
+                          onPressed: _showOrderHistory,
+                          icon: const Icon(
+                            Icons.receipt_long_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('My Print Orders'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(double.infinity, 42),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
                             ),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-
-                      _detailRow(Icons.email_outlined, 'Email', user.email ?? 'Not provided'),
-                      const SizedBox(height: 10),
-                      _detailRow(
-                        Icons.account_balance_outlined,
-                        'Department',
-                        user.department ?? 'Not selected',
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Order history button
-                      OutlinedButton.icon(
-                        onPressed: _showOrderHistory,
-                        icon: const Icon(Icons.receipt_long_outlined, size: 18),
-                        label: const Text('My Print Orders'),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(double.infinity, 42),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
                         ),
-                      ),
-                      const SizedBox(height: 10),
+                        const SizedBox(height: 10),
 
-                      // Edit and Logout buttons
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => setState(() => _isEditing = true),
-                              icon: const Icon(Icons.edit_outlined, size: 16),
-                              label: const Text('Edit Details'),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 42),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
+                        // Edit and Logout buttons
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () =>
+                                    setState(() => _isEditing = true),
+                                icon: const Icon(Icons.edit_outlined, size: 16),
+                                label: const Text('Edit Details'),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 42),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: () async {
-                                final confirm = await showDialog<bool>(
-                                  context: context,
-                                  builder: (ctx) => AlertDialog(
-                                    title: const Text('Sign out'),
-                                    content: const Text(
-                                      'Are you sure you want to sign out from Achuppori?',
-                                    ),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () => Navigator.of(ctx).pop(false),
-                                        child: const Text('Cancel'),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: () async {
+                                  final confirm = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: const Text('Sign out'),
+                                      content: const Text(
+                                        'Sign out of Achuppori?',
                                       ),
-                                      FilledButton(
-                                        onPressed: () => Navigator.of(ctx).pop(true),
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: AppTheme.danger,
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.of(ctx).pop(false),
+                                          child: const Text('Cancel'),
                                         ),
-                                        child: const Text('Sign out'),
-                                      ),
-                                    ],
+                                        FilledButton(
+                                          onPressed: () =>
+                                              Navigator.of(ctx).pop(true),
+                                          style: FilledButton.styleFrom(
+                                            backgroundColor: AppTheme.danger,
+                                          ),
+                                          child: const Text('Sign out'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (confirm == true && context.mounted) {
+                                    final nav = Navigator.of(context);
+                                    await _auth.logout();
+                                    nav.pop();
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.logout_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('Sign out'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: const Color(0xFFF1F5F9),
+                                  foregroundColor: AppTheme.danger,
+                                  minimumSize: const Size(0, 42),
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
                                   ),
-                                );
-                                if (confirm == true && context.mounted) {
-                                  final nav = Navigator.of(context);
-                                  await _auth.logout();
-                                  nav.pop();
-                                }
-                              },
-                              icon: const Icon(Icons.logout_rounded, size: 16),
-                              label: const Text('Sign out'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: const Color(0xFFF1F5F9),
-                                foregroundColor: AppTheme.danger,
-                                minimumSize: const Size(0, 42),
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ] else ...[
-                      // Edit Mode
-                      TextField(
-                        controller: _nameController,
-                        decoration: const InputDecoration(
-                          labelText: 'Full Name',
-                          prefixIcon: Icon(Icons.person_outline_rounded, size: 18),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _emailController,
-                        keyboardType: TextInputType.emailAddress,
-                        decoration: const InputDecoration(
-                          labelText: 'Email address',
-                          prefixIcon: Icon(Icons.email_outlined, size: 18),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        value: _dbDepartments.any((d) => d['name'] == _department)
-                            ? _department
-                            : (_dbDepartments.isNotEmpty ? _dbDepartments.first['name'] as String? : null),
-                        decoration: const InputDecoration(
-                          labelText: 'Department',
-                          prefixIcon: Icon(Icons.account_balance_outlined, size: 18),
-                        ),
-                        items: _dbDepartments.map((dept) {
-                          final name = dept['name'] as String? ?? '';
-                          final code = dept['code'] as String? ?? '';
-                          final label = code.isNotEmpty ? '$name ($code)' : name;
-                          return DropdownMenuItem(
-                            value: name,
-                            child: Text(label, style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis),
-                          );
-                        }).toList(),
-                        onChanged: (val) {
-                          if (val != null) setState(() => _department = val);
-                        },
-                      ),
-                      const SizedBox(height: 20),
-
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: _isBusy ? null : () => setState(() => _isEditing = false),
-                              child: const Text('Cancel'),
+                      ] else ...[
+                        // Edit Mode
+                        TextField(
+                          controller: _nameController,
+                          decoration: const InputDecoration(
+                            labelText: 'Full Name',
+                            prefixIcon: Icon(
+                              Icons.person_outline_rounded,
+                              size: 18,
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: _isBusy ? null : _handleSave,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AppTheme.primary,
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _emailController,
+                          readOnly: true,
+                          keyboardType: TextInputType.emailAddress,
+                          decoration: const InputDecoration(
+                            labelText: 'Email address',
+                            prefixIcon: Icon(Icons.email_outlined, size: 18),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
+                          value:
+                              _dbDepartments.any(
+                                (d) => d['name'] == _department,
+                              )
+                              ? _department
+                              : (_dbDepartments.isNotEmpty
+                                    ? _dbDepartments.first['name'] as String?
+                                    : null),
+                          decoration: const InputDecoration(
+                            labelText: 'Department',
+                            prefixIcon: Icon(
+                              Icons.account_balance_outlined,
+                              size: 18,
+                            ),
+                          ),
+                          items: _dbDepartments.map((dept) {
+                            final name = dept['name'] as String? ?? '';
+                            final code = dept['code'] as String? ?? '';
+                            final label = code.isNotEmpty
+                                ? '$name ($code)'
+                                : name;
+                            return DropdownMenuItem(
+                              value: name,
+                              child: Text(
+                                label,
+                                style: const TextStyle(fontSize: 13),
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              child: _isBusy
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : const Text('Save'),
+                            );
+                          }).toList(),
+                          onChanged: (val) {
+                            if (val != null) setState(() => _department = val);
+                          },
+                        ),
+                        const SizedBox(height: 20),
+
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: _isBusy
+                                    ? null
+                                    : () => setState(() => _isEditing = false),
+                                child: const Text('Cancel'),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: _isBusy ? null : _handleSave,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: AppTheme.primary,
+                                ),
+                                child: _isBusy
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Text('Save'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -534,6 +573,11 @@ class _OrderHistoryDialogState extends State<_OrderHistoryDialog> {
                       ),
                     ),
                     IconButton(
+                      tooltip: 'Refresh',
+                      onPressed: _isLoading ? null : _loadOrders,
+                      icon: const Icon(Icons.refresh_rounded),
+                    ),
+                    IconButton(
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close_rounded, size: 20),
                       visualDensity: VisualDensity.compact,
@@ -548,171 +592,266 @@ class _OrderHistoryDialogState extends State<_OrderHistoryDialog> {
                 child: _isLoading
                     ? const Center(child: CircularProgressIndicator())
                     : _error != null
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Text(
-                                _error!,
-                                style: const TextStyle(color: AppTheme.danger, fontSize: 13),
-                                textAlign: TextAlign.center,
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            _error!,
+                            style: const TextStyle(
+                              color: AppTheme.danger,
+                              fontSize: 13,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      )
+                    : _orders.isEmpty
+                    ? const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(32),
+                          child: Text(
+                            'No past print orders found.',
+                            style: TextStyle(
+                              color: AppTheme.textMuted,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: _orders.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (ctx, idx) {
+                          final order = _orders[idx];
+                          final isWaitingOtp =
+                              order.isWaitingOtp ||
+                              order.status.toUpperCase() == 'PAID' ||
+                              order.status.toUpperCase() == 'JOB_QUEUED';
+                          final isUnpaid =
+                              order.status.toUpperCase() == 'CREATED';
+                          final isCompleted = order.isCompleted;
+
+                          return Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: isWaitingOtp
+                                  ? const Color(0xFFF8FAFC)
+                                  : AppTheme.surfaceSubtle,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isWaitingOtp
+                                    ? const Color(0xFFBFDBFE)
+                                    : AppTheme.border,
+                                width: isWaitingOtp ? 1.5 : 1.0,
                               ),
                             ),
-                          )
-                        : _orders.isEmpty
-                            ? const Center(
-                                child: Padding(
-                                  padding: EdgeInsets.all(32),
-                                  child: Text(
-                                    'No past print orders found.',
-                                    style: TextStyle(color: AppTheme.textMuted, fontSize: 13),
-                                  ),
-                                ),
-                              )
-                            : ListView.separated(
-                                padding: const EdgeInsets.all(16),
-                                itemCount: _orders.length,
-                                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                                itemBuilder: (ctx, idx) {
-                                  final order = _orders[idx];
-                                  final isWaitingOtp = order.isWaitingOtp || order.status.toUpperCase() == 'PAID' || order.status.toUpperCase() == 'JOB_QUEUED';
-                                  final isUnpaid = order.status.toUpperCase() == 'CREATED';
-                                  final isCompleted = order.isCompleted;
-
-                                  return Container(
-                                    padding: const EdgeInsets.all(14),
-                                    decoration: BoxDecoration(
-                                      color: isWaitingOtp ? const Color(0xFFF8FAFC) : AppTheme.surfaceSubtle,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: isWaitingOtp ? const Color(0xFFBFDBFE) : AppTheme.border,
-                                        width: isWaitingOtp ? 1.5 : 1.0,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        order.id,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppTheme.textPrimary,
+                                        ),
                                       ),
                                     ),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                order.id,
-                                                style: const TextStyle(
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: AppTheme.textPrimary,
-                                                ),
-                                              ),
-                                            ),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                              decoration: BoxDecoration(
-                                                color: _statusBg(order.status),
-                                                borderRadius: BorderRadius.circular(6),
-                                              ),
-                                              child: Text(
-                                                isWaitingOtp && !order.printSettings.printerSelectionLocked ? 'Select printer' : order.statusLabel,
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: _statusColor(order.status),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: _statusBg(order.status),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        isWaitingOtp &&
+                                                !order
+                                                    .printSettings
+                                                    .printerSelectionLocked
+                                            ? 'Select printer'
+                                            : order.statusLabel,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: _statusColor(order.status),
                                         ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          '${order.totalPages} pages · ${order.copies} copy · ${order.formattedAmount}',
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: AppTheme.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${order.totalPages} pages · ${order.copies} ${order.copies == 1 ? 'copy' : 'copies'} · ${order.formattedAmount}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    if (order.releaseCode != null &&
+                                        order.releaseCode!.isNotEmpty &&
+                                        isWaitingOtp &&
+                                        order
+                                            .printSettings
+                                            .printerSelectionLocked) ...[
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFEFF6FF),
+                                          borderRadius: BorderRadius.circular(
+                                            5,
+                                          ),
+                                          border: Border.all(
+                                            color: const Color(0xFFBFDBFE),
                                           ),
                                         ),
-                                        const SizedBox(height: 8),
-                                        Row(
-                                          children: [
-                                            if (order.releaseCode != null && order.releaseCode!.isNotEmpty && isWaitingOtp && order.printSettings.printerSelectionLocked) ...[
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(0xFFEFF6FF),
-                                                  borderRadius: BorderRadius.circular(5),
-                                                  border: Border.all(color: const Color(0xFFBFDBFE)),
-                                                ),
-                                                child: Text(
-                                                  'Code: ${order.releaseCode}',
-                                                  style: const TextStyle(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: AppTheme.primary,
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                            ],
-                                            const Spacer(),
-                                            if (isWaitingOtp) ...[
-                                              FilledButton.icon(
-                                                onPressed: () {
-                                                  Navigator.of(context).pop();
-                                                  Navigator.push(
-                                                    context,
-                                                    MaterialPageRoute(
-                                                      builder: (_) => OtpReleaseScreen(orderId: order.id, order: order),
-                                                    ),
-                                                  );
-                                                },
-                                                icon: const Icon(Icons.qr_code_rounded, size: 13),
-                                                label: Text(order.printSettings.printerSelectionLocked ? 'Release Code' : 'Select printer'),
-                                                style: FilledButton.styleFrom(
-                                                  backgroundColor: AppTheme.primary,
-                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                                  minimumSize: Size.zero,
-                                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                                  textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                                                ),
-                                              ),
-                                            ] else if (isUnpaid) ...[
-                                              FilledButton.icon(
-                                                onPressed: () {
-                                                  Navigator.of(context).pop();
-                                                  Navigator.push(
-                                                    context,
-                                                    MaterialPageRoute(
-                                                      builder: (_) => PaymentScreen(order: order),
-                                                    ),
-                                                  );
-                                                },
-                                                icon: const Icon(Icons.payment_rounded, size: 13),
-                                                label: const Text('Pay'),
-                                                style: FilledButton.styleFrom(
-                                                  backgroundColor: AppTheme.primary,
-                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                                  minimumSize: Size.zero,
-                                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                                  textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                                                ),
-                                              ),
-                                            ] else if (isCompleted) ...[
-                                              OutlinedButton.icon(
-                                                onPressed: () => InvoicePreviewDialog.show(context, order: order),
-                                                icon: const Icon(Icons.receipt_long_rounded, size: 13),
-                                                label: const Text('Invoice'),
-                                                style: OutlinedButton.styleFrom(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                                                  minimumSize: Size.zero,
-                                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                                  textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                                                ),
-                                              ),
-                                            ],
-                                          ],
+                                        child: Text(
+                                          'Code: ${order.releaseCode}',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.primary,
+                                          ),
                                         ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                    ],
+                                    const Spacer(),
+                                    if (order.status == 'PRINTING' ||
+                                        order.status == 'RELEASED') ...[
+                                      FilledButton(
+                                        onPressed: () {
+                                          Navigator.of(context).pop();
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => OtpReleaseScreen(
+                                                orderId: order.id,
+                                                order: order,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                        child: const Text('View progress'),
+                                      ),
+                                    ] else if (isWaitingOtp) ...[
+                                      FilledButton.icon(
+                                        onPressed: () {
+                                          Navigator.of(context).pop();
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => OtpReleaseScreen(
+                                                orderId: order.id,
+                                                order: order,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                        icon: const Icon(
+                                          Icons.qr_code_rounded,
+                                          size: 13,
+                                        ),
+                                        label: Text(
+                                          order
+                                                  .printSettings
+                                                  .printerSelectionLocked
+                                              ? 'Release Code'
+                                              : 'Select printer',
+                                        ),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: AppTheme.primary,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          minimumSize: Size.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          textStyle: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ] else if (isUnpaid) ...[
+                                      FilledButton.icon(
+                                        onPressed: () {
+                                          Navigator.of(context).pop();
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) =>
+                                                  PaymentScreen(order: order),
+                                            ),
+                                          );
+                                        },
+                                        icon: const Icon(
+                                          Icons.payment_rounded,
+                                          size: 13,
+                                        ),
+                                        label: const Text('Pay'),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: AppTheme.primary,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          minimumSize: Size.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          textStyle: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ] else if (isCompleted) ...[
+                                      OutlinedButton.icon(
+                                        onPressed: () =>
+                                            InvoicePreviewDialog.show(
+                                              context,
+                                              order: order,
+                                            ),
+                                        icon: const Icon(
+                                          Icons.receipt_long_rounded,
+                                          size: 13,
+                                        ),
+                                        label: const Text('Invoice'),
+                                        style: OutlinedButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 5,
+                                          ),
+                                          minimumSize: Size.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          textStyle: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
               ),
             ],
           ),

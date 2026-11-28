@@ -639,6 +639,8 @@ KIOSK_HTML = """<!DOCTYPE html>
       to { transform: rotate(360deg); }
     }
 
+    #statusDismiss { min-height: 48px; padding: 12px 24px; margin-top: 20px; border: 0; border-radius: 10px; background: #0b3c95; color: white; font: inherit; cursor: pointer; }
+
     .modal-content h3 {
       font-size: 1.45rem;
       font-weight: 800;
@@ -813,7 +815,7 @@ KIOSK_HTML = """<!DOCTYPE html>
       </div>
       <div class="brand-text">
         <h1><img src="/static/achuppori-wordmark.png" alt="Achuppori" style="display:block;width:156px;max-width:38vw;height:auto"></h1>
-        {% if simulation %}<div style="color:#b45309;font-weight:700">SIMULATION — no physical pages will print</div>{% endif %}
+        {% if simulation %}<div style="color:#b45309;font-weight:700">SIMULATION: no physical pages will print</div>{% endif %}
 
       </div>
     </div>
@@ -916,6 +918,7 @@ KIOSK_HTML = """<!DOCTYPE html>
       <div class="modal-content">
         <h3 id="modalTitle">OTP Verified</h3>
         <p id="modalMessage">Connecting to physical printer...</p>
+        <button id="statusDismiss" type="button" style="display:none" onclick="window.location.reload()">Back to station</button>
 
         <!-- Active Running Printer Badge -->
         <div class="kiosk-printer-badge" id="modalPrinterBadge" style="display:none;">
@@ -1146,12 +1149,15 @@ KIOSK_HTML = """<!DOCTYPE html>
                     return;
                   } else if (jobData.status === 'FAILED') {
                     clearInterval(progressInterval);
+                    document.getElementById('statusDismiss').style.display = 'block';
                     modalTitle.textContent = 'Printing Failed';
                     modalMessage.textContent = jobData.message || 'Ask the attendant for help.';
                     modalSpinner.style.display = 'none';
                     if (modalErrorIcon) modalErrorIcon.style.display = 'block';
                     return;
                   } else if (jobData.status === 'PAUSED' || jobData.error_code) {
+                    clearInterval(progressInterval);
+                    document.getElementById('statusDismiss').style.display = 'block';
                     modalTitle.textContent = 'Printing paused';
                     modalMessage.textContent = jobData.message || 'Printer needs attention.';
                     modalProgressStep.textContent = jobData.message || 'Printer needs attention.';
@@ -1173,6 +1179,7 @@ KIOSK_HTML = """<!DOCTYPE html>
 
             if (pollAttempts >= maxPollAttempts) {
               clearInterval(progressInterval);
+              document.getElementById('statusDismiss').style.display = 'block';
               modalTitle.textContent = 'Still awaiting printer confirmation';
               modalMessage.textContent = 'Check your order on your phone or ask the attendant. Completion has not been confirmed.';
             }
@@ -1215,7 +1222,7 @@ KIOSK_HTML = """<!DOCTYPE html>
             errMsg = 'OTP has expired. Please check your order status on your phone.';
           } else if (errCode === 'ORDER_ALREADY_COMPLETED' || errCode === 'ALREADY_PRINTED') {
             errTitle = 'Already Printed';
-            errMsg = 'This order has already been printed.';
+            errMsg = 'This order has already been released. Check its status with the attendant.';
           } else if (errCode === 'ORDER_PRINTING') {
             errTitle = 'Printing in Progress';
             errMsg = 'This order is currently printing. Please collect your document.';
@@ -1230,7 +1237,7 @@ KIOSK_HTML = """<!DOCTYPE html>
             errMsg = 'The verification request timed out. Please try again.';
           } else if (errCode === 'TOO_MANY_ATTEMPTS') {
             errTitle = 'Attempts Exceeded';
-            errMsg = 'Maximum OTP attempts exceeded. Please generate a new OTP.';
+            errMsg = 'Too many attempts. Wait before trying again.';
           } else if (!data.message) {
             errMsg = 'Invalid OTP code. Please verify the code on your phone and try again.';
           }

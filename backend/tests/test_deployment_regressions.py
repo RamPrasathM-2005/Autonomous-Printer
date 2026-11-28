@@ -71,7 +71,7 @@ def test_upload_works_with_proxy_root_path(client):
     from tests.conftest import create_sample_pdf
     with TestClient(app, root_path='/achuppori') as mounted:
         response = mounted.post('/api/documents/upload',
-            headers={'X-Customer-Session': 'sess_subpath_upload_regression_123456'},
+            headers={'X-Customer-Session': mounted.post('/api/sessions').json()['token']},
             files={'file': ('test.pdf', create_sample_pdf(1), 'application/pdf')})
     assert response.status_code == 201, response.text
 
@@ -90,7 +90,7 @@ def test_role_specific_token_lifetimes(db_session, monkeypatch, role):
     db_session.commit()
     _, access, refresh, expires = auth_service._issue_tokens(db_session, user)
     assert expires == (180 if role == 'USER' else 420)
-    refreshed, refreshed_expires = auth_service.refresh_access_token(db_session, refresh)
+    refreshed, _, refreshed_expires = auth_service.refresh_access_token(db_session, refresh)
     assert refreshed_expires == expires
     assert decode_token(refreshed)['role'] == role
     from datetime import datetime, timezone

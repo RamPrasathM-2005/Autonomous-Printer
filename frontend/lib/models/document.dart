@@ -1,3 +1,5 @@
+import 'pricing.dart';
+
 class UploadedDocument {
   final String documentId;
   final String originalFilename;
@@ -47,6 +49,8 @@ class DocumentPrintConfig {
   String customRange;
   String orientation; // 'portrait', 'landscape'
   bool hasCustomSettings;
+  bool hasCustomCopies;
+  PrintPricing? pricing;
 
   DocumentPrintConfig({
     required this.document,
@@ -59,6 +63,8 @@ class DocumentPrintConfig {
     this.customRange = '',
     this.orientation = 'portrait',
     this.hasCustomSettings = false,
+    this.hasCustomCopies = false,
+    this.pricing,
   });
 
   bool get isCustomRange => rangeOption == 'custom';
@@ -78,7 +84,8 @@ class DocumentPrintConfig {
     final all = List<int>.generate(total, (index) => index + 1);
     if (rangeOption == 'odd') return all.where((page) => page.isOdd).toList();
     if (rangeOption == 'even') return all.where((page) => page.isEven).toList();
-    if (!isCustomRange || customRange.trim().isEmpty) return all;
+    if (!isCustomRange) return all;
+    if (customRange.trim().isEmpty) return [];
     final selected = <int>{};
     for (final part in customRange.split(',')) {
       final bounds = part.trim().split('-');
@@ -90,7 +97,7 @@ class DocumentPrintConfig {
           first < 1 ||
           last > total ||
           first > last) {
-        continue;
+        return [];
       }
       for (var page = first; page <= last; page++) {
         selected.add(page);
@@ -102,9 +109,9 @@ class DocumentPrintConfig {
   int get calculatedPages => previewPages.length;
 
   double get estimatedCost {
-    final perPageBase = isColor ? 10.0 : 2.0;
+    final perPageBase = pricing?.rate(isColor) ?? 0;
     final totalPg = calculatedPages;
-    return totalPg * copies * perPageBase;
+    return double.parse((totalPg * copies * perPageBase).toStringAsFixed(2));
   }
 
   DocumentPrintConfig copyWith({
@@ -118,6 +125,8 @@ class DocumentPrintConfig {
     String? customRange,
     String? orientation,
     bool? hasCustomSettings,
+    bool? hasCustomCopies,
+    PrintPricing? pricing,
   }) {
     return DocumentPrintConfig(
       document: document ?? this.document,
@@ -130,6 +139,8 @@ class DocumentPrintConfig {
       customRange: customRange ?? this.customRange,
       orientation: orientation ?? this.orientation,
       hasCustomSettings: hasCustomSettings ?? this.hasCustomSettings,
+      hasCustomCopies: hasCustomCopies ?? this.hasCustomCopies,
+      pricing: pricing ?? this.pricing,
     );
   }
 }

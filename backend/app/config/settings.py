@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     # Auth & Tokens
     JWT_SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
+    OTP_KEYRING_FILE: str = ""
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 30         # student refresh token: 30 days
 
@@ -27,6 +28,13 @@ class Settings(BaseSettings):
 
     STORAGE_ROOT: str = "./storage"
     MAX_UPLOAD_MB: int = 50
+    STORAGE_GLOBAL_MB: int = Field(default=20480, ge=512)
+    STORAGE_ACCOUNT_MB: int = Field(default=512, ge=50)
+    STORAGE_GUEST_MB: int = Field(default=256, ge=50)
+    STORAGE_OWNER_DOCUMENTS: int = Field(default=100, ge=10)
+    STORAGE_RESERVE_MB: int = Field(default=1024, ge=128)
+    CAMPUS_UPLOAD_REQUESTS: int = Field(default=3000, ge=120)
+    CAMPUS_UPLOAD_HOURLY_MB: int = Field(default=10240, ge=1024)
 
     # OTP Configuration & Rate Limiting
     OTP_TTL_MINUTES: int = 30
@@ -120,6 +128,11 @@ class Settings(BaseSettings):
         }
 
         if is_prod:
+            from sqlalchemy.engine import make_url
+            if make_url(self.DATABASE_URL).username == 'root':
+                raise RuntimeError('Production requires a dedicated database user.')
+            if '*' in self.ALLOWED_ORIGINS:
+                raise RuntimeError('Production requires explicit allowed origins.')
             missing_secrets = []
             if len(self.JWT_SECRET_KEY) < 32 or self.JWT_SECRET_KEY in insecure_keys:
                 missing_secrets.append("JWT_SECRET_KEY (must be strong, non-default secret in production)")

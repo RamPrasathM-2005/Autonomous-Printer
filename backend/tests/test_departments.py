@@ -97,7 +97,7 @@ def test_departments_list_and_search(db_session):
     finally:
         app.dependency_overrides.clear()
 
-def test_public_departments_and_student_resolution(db_session):
+def test_public_departments_and_student_resolution(db_session, isolate_email_delivery):
     dept_cse = Department(code="CSE_PUB", name="Computer Science and Engineering Pub", description="CSE Desc")
     db_session.add(dept_cse)
     db_session.commit()
@@ -121,7 +121,7 @@ def test_public_departments_and_student_resolution(db_session):
         # 3. Student signup resolves department_id automatically from DB
         client.post('/api/auth/send-otp', json={'email': 'student_cs@example.com', 'purpose': 'signup'})
         from app.services.auth_service import auth_service
-        otp = auth_service._email_otps['student_cs@example.com']['otp']
+        otp = isolate_email_delivery['student_cs@example.com']
 
         signup_res = client.post(
             '/api/auth/student/signup',

@@ -119,8 +119,16 @@ def _ensure_default_station():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup: ensure tables and storage dirs exist
+    from app.utils.crypto import keyring
+    keyring()
     Base.metadata.create_all(bind=engine)
     _sync_missing_columns()
+    from app.services.security_migration import migrate_security_state
+    from app.config.database import SessionLocal
+    with SessionLocal() as db:
+        migrate_security_state(db)
+        from app.services.storage_budget import migrate_storage_budget
+        migrate_storage_budget(db)
     _ensure_admin_user()
     _ensure_default_station()
     storage_service._ensure_directories()
@@ -140,6 +148,9 @@ app = FastAPI(
     openapi_url=None if is_production else "/openapi.json",
 )
 
+from app.api.body_limit import RequestBodyLimit
+app.add_middleware(RequestBodyLimit)
+
 # CORS configuration: production accepts only configured origins.
 cors_origins = settings.ALLOWED_ORIGINS if isinstance(settings.ALLOWED_ORIGINS, list) else [settings.ALLOWED_ORIGINS]
 
@@ -149,16 +160,23 @@ app.add_middleware(
     allow_origins=cors_origins,
     allow_origin_regex=None,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Customer-Session", "Idempotency-Key", "X-Station-ID", "X-Print-Simulation", "X-Razorpay-Signature"],
 )
 
 
 import time
+import logging
+request_logger = logging.getLogger("achuppori.requests")
 
 @app.middleware("http")
 async def log_requests_middleware(request: Request, call_next):
     from fastapi.responses import JSONResponse
+    from app.api.browser_session import resolve_headers
+    try:
+        resolve_headers(request)
+    except AppException as exc:
+        return app_exception_handler(request, exc)
     maximum = (settings.MAX_UPLOAD_MB + 1) * 1024 * 1024
     length = request.headers.get('content-length')
     if length:
@@ -167,27 +185,38 @@ async def log_requests_middleware(request: Request, call_next):
                 return JSONResponse(status_code=413, content={'error': 'REQUEST_TOO_LARGE', 'message': 'Request exceeds upload limit.'})
         except ValueError:
             return JSONResponse(status_code=400, content={'error': 'INVALID_CONTENT_LENGTH'})
+    import uuid
+    request_id = uuid.uuid4().hex
     start = time.time()
     method = request.method
     path = request.url.path
-    print(f"[BACKEND_LOG] >>> {method} {path}")
+
     try:
         response = await call_next(request)
+        response.headers['X-Request-ID'] = request_id
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['X-Frame-Options'] = 'DENY'
         response.headers['Referrer-Policy'] = 'no-referrer'
+        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.razorpay.com; font-src 'self' data:; connect-src 'self' https://*.razorpay.com; frame-src https://*.razorpay.com https://*.razorpay.in; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://*.razorpay.com"
+        response.headers['Permissions-Policy'] = 'camera=(self), microphone=(), geolocation=()'
+        if is_production:
+            response.headers['Strict-Transport-Security'] = 'max-age=31536000'
         if path.startswith('/api/'):
             response.headers['Cache-Control'] = 'no-store'
         duration_ms = (time.time() - start) * 1000
-        print(f"[BACKEND_LOG] <<< {method} {path} - Status: {response.status_code} ({duration_ms:.1f}ms)")
+        request_logger.info("request id=%s method=%s path=%s status=%s duration_ms=%.1f", request_id, method, path, response.status_code, duration_ms)
         if path == "/" or path.endswith(".html") or path.endswith(".js") or "flutter" in path:
             response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
             response.headers["Pragma"] = "no-cache"
             response.headers["Expires"] = "0"
         return response
     except Exception as e:
+        from sqlalchemy.exc import OperationalError
+        if isinstance(e, OperationalError):
+            from app.utils.security_events import emit
+            emit("database_contention")
         duration_ms = (time.time() - start) * 1000
-        print(f"[BACKEND_LOG] !!! {method} {path} - Error: {e} ({duration_ms:.1f}ms)")
+        request_logger.error("request_failed method=%s path=%s error_type=%s", method, path, type(e).__name__)
         raise
 
 # Exception handlers
@@ -234,6 +263,11 @@ from fastapi.responses import FileResponse
 
 # APK download routes
 downloads_dir = Path(__file__).resolve().parent.parent.parent / "downloads"
+
+@app.get("/api/downloads/availability", tags=["Downloads"])
+def apk_availability():
+    return {"available": (downloads_dir / "achuppori.apk").is_file()}
+
 
 @app.get("/api/downloads/apk", tags=["Downloads"], operation_id="download_apk_api")
 def download_achuppori_apk():

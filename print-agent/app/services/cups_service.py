@@ -1,3 +1,4 @@
+from app.services.printer_security import validate_queue, validate_uri, validate_address, resolve_target
 import os
 import re
 import socket
@@ -159,101 +160,20 @@ class CupsService:
         - Rotates pages if landscape or portrait orientation is requested.
         - If image, converts to PDF with proper orientation.
         """
-        from pypdf import PdfReader, PdfWriter
-        from PIL import Image
-
-        raw_range = settings.get("pageRange") or settings.get("page_range")
-        orientation = str(settings.get("orientation", "portrait")).strip().lower()
-        suffix = file_path.suffix.lower()
-
-        needs_processing = False
-        is_odd = False
-        is_even = False
-        custom_pages = None
-
-        if raw_range:
-            r_str = str(raw_range).strip().lower()
-            if r_str in ("odd", "odds"):
-                is_odd = True
-                needs_processing = True
-            elif r_str in ("even", "evens"):
-                is_even = True
-                needs_processing = True
-            elif r_str not in ("all", "all pages", "none", "", "*") and re.match(r'^[0-9\s,\-]+$', r_str):
-                needs_processing = True
-                custom_pages = set()
-                for part in r_str.split(','):
-                    part = part.strip()
-                    if '-' in part:
-                        s_str, e_str = part.split('-', 1)
-                        if s_str.isdigit() and e_str.isdigit():
-                            for n in range(int(s_str), int(e_str) + 1):
-                                custom_pages.add(n)
-                    elif part.isdigit():
-                        custom_pages.add(int(part))
-
-        if orientation in ("landscape", "portrait"):
-            needs_processing = True
-
-        if suffix in [".png", ".jpg", ".jpeg", ".webp"]:
-            needs_processing = True
-
-        if not needs_processing:
-            return file_path
-
-        out_dir = file_service.processed_dir
-        out_dir.mkdir(parents=True, exist_ok=True)
-        out_path = out_dir / f"proc_{uuid.uuid4().hex[:8]}_{file_path.stem}.pdf"
-
+        from app.services.parser_sandbox import run_parser
+        out_path = file_service.processed_dir / f"proc_{uuid.uuid4().hex}.pdf"
+        out_path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            if suffix in [".png", ".jpg", ".jpeg", ".webp"]:
-                with Image.open(file_path) as img:
-                    if orientation == "landscape" and img.width < img.height:
-                        img = img.rotate(90, expand=True)
-                    elif orientation == "portrait" and img.width > img.height:
-                        img = img.rotate(90, expand=True)
-                    rgb_img = img.convert("RGB")
-                    rgb_img.save(out_path, "PDF")
-                return out_path
-
-            if suffix == ".pdf":
-                reader = PdfReader(str(file_path))
-                total_pages = len(reader.pages)
-                writer = PdfWriter()
-
-                for idx, page in enumerate(reader.pages):
-                    page_num = idx + 1
-                    if is_odd and page_num % 2 == 0:
-                        continue
-                    if is_even and page_num % 2 != 0:
-                        continue
-                    if custom_pages is not None and page_num not in custom_pages:
-                        continue
-
-                    w = float(page.mediabox.width)
-                    h = float(page.mediabox.height)
-                    if orientation == "landscape" and w < h:
-                        page.rotate(90)
-                    elif orientation == "portrait" and w > h:
-                        page.rotate(90)
-
-                    writer.add_page(page)
-
-                if not writer.pages:
-                    raise CupsException("The selected page range contains no pages.", error_code="INVALID_PAGE_RANGE")
-                with open(out_path, "wb") as f_out:
-                    writer.write(f_out)
-                return out_path
-        except Exception as e:
+            run_parser({'operation': 'prepare', 'path': Path(file_path), 'settings': settings}, out_path)
+            return out_path
+        except Exception as exc:
             out_path.unlink(missing_ok=True)
-            agent_logger.exception("Cannot prepare print document %s", file_path.name)
-            raise CupsException("Document preparation failed. Check the file and page selection.", error_code="DOCUMENT_PREPARATION_FAILED") from e
-
-        return file_path
+            raise CupsException('Document preparation failed. Check the file and page selection.', error_code='DOCUMENT_PREPARATION_FAILED') from exc
 
     def is_printer_out_of_paper(self, printer_name=None) -> bool:
         """Checks if the printer currently has a media-empty or paper-out condition."""
         printer_name = printer_name or self.printer_name
+        validate_queue(printer_name)
         if self.has_pycups:
             try:
                 conn = self.cups.Connection(host=config.CUPS_SERVER)
@@ -281,6 +201,7 @@ class CupsService:
         if self.mock_mode or not printer_name:
             return True
 
+        validate_queue(printer_name)
         resumed = False
         if self.has_pycups:
             try:
@@ -317,6 +238,7 @@ class CupsService:
 
         # Dynamic printer selection
         target_printer = settings.get("cups_printer_name") or settings.get("printer_name") or self.printer_name
+        validate_queue(target_printer)
         if not target_printer:
             raise CupsException("No CUPS printer is assigned to this job.")
         if self.has_pycups and not self.mock_mode:
@@ -371,13 +293,13 @@ class CupsService:
         cmd = ["lp", "-d", target_printer]
         for opt_k, opt_v in options.items():
             cmd.extend(["-o", f"{opt_k}={opt_v}"])
-        cmd.append(str(printable_file))
+        cmd.extend(["--", str(printable_file.resolve())])
 
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True)
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
             if result.returncode != 0:
                 err_msg = result.stderr.strip() or f"lp exited with code {result.returncode}"
-                agent_logger.error(f"CUPS lp command failed ({err_msg}): {' '.join(cmd)}")
+                agent_logger.error("CUPS command failed; diagnostic details withheld.")
                 raise CupsException(f"Failed to print to physical printer '{target_printer}': {err_msg}")
 
             output = result.stdout.strip()
@@ -387,7 +309,7 @@ class CupsService:
         except CupsException:
             raise
         except Exception as e:
-            agent_logger.error(f"CUPS submission failed on physical printer '{target_printer}': {e}")
+            agent_logger.error("CUPS submission failed; diagnostic details withheld.")
             raise CupsException(f"Failed to print to physical printer '{target_printer}': {e}")
 
     def monitor_job(self, cups_job_id: str, on_status_callback=None, target_printer: str = None) -> str:
@@ -399,6 +321,7 @@ class CupsService:
         import time
 
         printer_name = target_printer or self.printer_name
+        validate_queue(printer_name)
 
         if self.mock_mode:
             time.sleep(2)
@@ -509,7 +432,7 @@ class CupsService:
 
         # CLI fallback via lpstat -v and lpstat -p
         try:
-            res_v = subprocess.run(["lpstat", "-v"], capture_output=True, text=True)
+            res_v = subprocess.run(["lpstat", "-v"], capture_output=True, text=True, timeout=15)
             if res_v.returncode == 0 and res_v.stdout.strip():
                 for line in res_v.stdout.strip().splitlines():
                     # Format: "device for <printer_name>: <uri>"
@@ -566,10 +489,16 @@ class CupsService:
         available = False
         messages = []
 
-        cups_name = (cups_printer_name or "").strip()
+        cups_name = validate_queue((cups_printer_name or "").strip())
         target_ip = (ip_address or "").strip()
         uri = (device_uri or "").strip()
         proto = (protocol or "Socket").strip().lower()
+
+        target = validate_uri(uri)
+        if target_ip:
+            validate_address(target_ip)
+        if target:
+            target_ip, validated_port = target
 
         # Extract target IP from URI if not directly given
         if not target_ip and uri:
@@ -597,7 +526,7 @@ class CupsService:
                 messages.append(f"CUPS service error: {e}")
         else:
             try:
-                res = subprocess.run(["lpstat", "-p", cups_name], capture_output=True, text=True)
+                res = subprocess.run(["lpstat", "-p", cups_name], capture_output=True, text=True, timeout=15)
                 if res.returncode == 0:
                     cups_exists = True
                     out_lower = res.stdout.lower()
@@ -631,13 +560,15 @@ class CupsService:
                 except ValueError:
                     pass
 
+        if target:
+            port = validated_port
         if target_ip:
             # Probe TCP socket on the configured IP:Port with a strict 2-second timeout
             try:
-                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-                sock.settimeout(2.0)
-                sock.connect((target_ip, port))
-                sock.close()
+                family, kind, protocol_number, _, address = resolve_target(target_ip, port)
+                with socket.socket(family, kind, protocol_number) as sock:
+                    sock.settimeout(2.0)
+                    sock.connect(address)
                 reachable = True
             except socket.timeout:
                 reachable = False

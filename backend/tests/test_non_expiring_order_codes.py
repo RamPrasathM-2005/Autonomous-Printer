@@ -116,6 +116,12 @@ def test_older_secondary_code_remains_discoverable_after_fifty_new_orders(client
     confirm_printer(client, first_id, "HP_LaserJet_400_M401dn_E9A0F4")
     code = client.get(f"/api/orders/{first_id}/otp").json()["printerOtps"]["HP_LaserJet_400_M401dn_E9A0F4"]["otp"]
     for index in range(51):
+        # Simulate the live station's periodic heartbeats during this longer workload.
+        from app.db.models.printer import Printer
+        test_print_server.last_heartbeat = datetime.now(timezone.utc)
+        db_session.query(Printer).filter_by(server_id=test_print_server.id).update(
+            {'last_seen': datetime.now(timezone.utc)})
+        db_session.commit()
         paid_order(client, test_print_server, gateway, f"new-{index}.pdf")
     monkeypatch.setattr("requests.post", Mock(return_value=Mock(status_code=200)))
     assert client.post("/api/agent/release-kiosk", headers={"Authorization": "Bearer test-agent-device-token-secret"}, json={"otp": code}).status_code == 200

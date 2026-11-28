@@ -41,7 +41,8 @@ def test_station_ownership_and_atomic_claim(client, test_print_server, gateway, 
     code = client.get(f"/api/orders/{order_id}/otp").json()["otp"]
     assert client.post("/api/agent/release-kiosk", json={"otp": code}).status_code == 401
     wrong = client.post("/api/agent/release", headers={"Authorization": "Bearer other-token"}, json={"otp": code})
-    assert wrong.json()["error"] == "WRONG_STATION"
+    # Station-scoped hashes deliberately reveal no matching order at another station.
+    assert wrong.json()["error"] == "INVALID_OTP"
     assert db_session.get(Order, order_id).status == OrderStatus.WAITING_FOR_OTP
     release = client.post("/api/agent/release", headers=AGENT, json={"otp": code})
     assert release.status_code == 200
@@ -60,7 +61,7 @@ def test_station_ownership_and_atomic_claim(client, test_print_server, gateway, 
 
 def test_customer_isolation_includes_documents_payments_and_recovery(client, test_print_server, gateway):
     order_id, doc_id = checkout(client, test_print_server, gateway)
-    stranger = {"X-Customer-Session": "sess_unrelated_customer"}
+    stranger = {"X-Customer-Session": client.post("/api/sessions").json()["token"]}
     for path in (f"/api/orders/{order_id}", f"/api/orders/{order_id}/otp", f"/api/orders/active?order_id={order_id}", f"/api/documents/{doc_id}"):
         assert client.get(path, headers=stranger).status_code == 404
     assert client.post("/api/payments/reconcile", headers=stranger, json={"orderId": order_id}).status_code == 404

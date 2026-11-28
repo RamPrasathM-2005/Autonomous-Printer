@@ -8,6 +8,7 @@ import '../models/order.dart';
 import '../models/user_profile.dart';
 import 'api_error.dart';
 import 'session_store.dart';
+import 'refresh_lock.dart';
 
 class CustomerAuthService {
   static final CustomerAuthService _instance = CustomerAuthService._internal();
@@ -18,6 +19,14 @@ class CustomerAuthService {
   CustomerAuthService.withClient(http.Client client) : _client = client;
 
   http.Client _client = http.Client();
+
+  dynamic _decodeResponse(http.Response response) {
+    try {
+      return jsonDecode(response.body);
+    } on FormatException {
+      throw ApiError.fromResponse(null, statusCode: response.statusCode);
+    }
+  }
 
   static const String _kAccessTokenKey = 'student_auth_access_token';
   static const String _kRefreshTokenKey = 'student_auth_refresh_token';
@@ -37,8 +46,8 @@ class CustomerAuthService {
   String? get accessToken => _accessToken;
   String? get validCachedAccessToken =>
       (_accessToken != null && !_isTokenExpired(_accessToken))
-          ? _accessToken
-          : null;
+      ? _accessToken
+      : null;
 
   String get _baseUrl => ApiConfig.backendUrl;
 
@@ -123,7 +132,7 @@ class CustomerAuthService {
           .timeout(const Duration(seconds: 6));
       if (_accessToken != token) return;
       if (res.statusCode == 200) {
-        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final data = _decodeResponse(res) as Map<String, dynamic>;
         _currentUser = UserProfile.fromJson(data);
         await writeSessionValue(
           _kUserProfileKey,
@@ -161,7 +170,18 @@ class CustomerAuthService {
     } catch (_) {}
   }
 
+  Future<bool>? _refreshing;
+
   Future<bool> _tryRefreshToken() async {
+    _refreshing ??= withRefreshLock('student', _performRefresh);
+    try {
+      return await _refreshing!;
+    } finally {
+      _refreshing = null;
+    }
+  }
+
+  Future<bool> _performRefresh() async {
     final refreshToken = _refreshToken;
     if (refreshToken == null) return false;
     try {
@@ -175,7 +195,7 @@ class CustomerAuthService {
       if (_refreshToken != refreshToken) return false;
 
       if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
+        final data = _decodeResponse(res);
         _accessToken = data['access_token'];
         if (data['refresh_token'] != null) {
           _refreshToken = data['refresh_token'];
@@ -211,9 +231,13 @@ class CustomerAuthService {
         )
         .timeout(const Duration(seconds: 15));
 
-    final data = jsonDecode(res.body);
+    final data = _decodeResponse(res);
     if (res.statusCode >= 400) {
-      throw ApiError(data['message'] ?? 'Failed to send verification code.');
+      throw ApiError.fromResponse(
+        data,
+        statusCode: res.statusCode,
+        authentication: true,
+      );
     }
   }
 
@@ -227,9 +251,13 @@ class CustomerAuthService {
         )
         .timeout(const Duration(seconds: 15));
 
-    final data = jsonDecode(res.body);
+    final data = _decodeResponse(res);
     if (res.statusCode >= 400) {
-      throw ApiError(data['message'] ?? 'Invalid verification code.');
+      throw ApiError.fromResponse(
+        data,
+        statusCode: res.statusCode,
+        authentication: true,
+      );
     }
   }
 
@@ -249,20 +277,18 @@ class CustomerAuthService {
 
     Map<String, dynamic> data = {};
     try {
-      final decoded = jsonDecode(res.body);
+      final decoded = _decodeResponse(res);
       if (decoded is Map<String, dynamic>) {
         data = decoded;
       }
     } catch (_) {}
 
     if (res.statusCode >= 400) {
-      final errorMsg =
-          data['message'] ??
-          data['detail'] ??
-          (res.statusCode >= 500
-              ? 'Server error (${res.statusCode}). Please try again.'
-              : 'Login failed. Please check your verification code.');
-      throw ApiError(errorMsg.toString());
+      throw ApiError.fromResponse(
+        data,
+        statusCode: res.statusCode,
+        authentication: true,
+      );
     }
 
     if (requestGeneration != _generation) {
@@ -297,9 +323,9 @@ class CustomerAuthService {
         .get(Uri.parse('$_baseUrl/api/departments/public'))
         .timeout(const Duration(seconds: 10));
     if (res.statusCode >= 400) {
-      throw const ApiError('Failed to load departments from database.');
+      throw const ApiError('Unable to load departments. Try again.');
     }
-    final List<dynamic> decoded = jsonDecode(res.body);
+    final List<dynamic> decoded = _decodeResponse(res);
     return decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
   }
 
@@ -328,20 +354,18 @@ class CustomerAuthService {
 
     Map<String, dynamic> data = {};
     try {
-      final decoded = jsonDecode(res.body);
+      final decoded = _decodeResponse(res);
       if (decoded is Map<String, dynamic>) {
         data = decoded;
       }
     } catch (_) {}
 
     if (res.statusCode >= 400) {
-      final errorMsg =
-          data['message'] ??
-          data['detail'] ??
-          (res.statusCode >= 500
-              ? 'Server error (${res.statusCode}). Please try again.'
-              : 'Registration failed. Please check your details.');
-      throw ApiError(errorMsg.toString());
+      throw ApiError.fromResponse(
+        data,
+        statusCode: res.statusCode,
+        authentication: true,
+      );
     }
 
     if (requestGeneration != _generation) {
@@ -399,9 +423,13 @@ class CustomerAuthService {
         )
         .timeout(const Duration(seconds: 10));
 
-    final data = jsonDecode(res.body);
+    final data = _decodeResponse(res);
     if (res.statusCode >= 400) {
-      throw ApiError(data['message'] ?? 'Failed to update profile.');
+      throw ApiError.fromResponse(
+        data,
+        statusCode: res.statusCode,
+        authentication: true,
+      );
     }
 
     _currentUser = UserProfile.fromJson(data);
@@ -455,9 +483,13 @@ class CustomerAuthService {
         )
         .timeout(const Duration(seconds: 12));
 
-    final data = jsonDecode(res.body);
+    final data = _decodeResponse(res);
     if (res.statusCode >= 400) {
-      throw ApiError(data['message'] ?? 'Failed to fetch order history.');
+      throw ApiError.fromResponse(
+        data,
+        statusCode: res.statusCode,
+        authentication: true,
+      );
     }
 
     final list = data as List;

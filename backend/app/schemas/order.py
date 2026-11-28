@@ -106,6 +106,7 @@ def sanitize_print_settings(settings: Any) -> Dict[str, Any]:
             if isinstance(p_val, dict):
                 p_val.pop("otp", None)
                 p_val.pop("otp_hash", None)
+                p_val.pop("encrypted_value", None)
     return clean
 
 class OrderResponse(BaseModel):

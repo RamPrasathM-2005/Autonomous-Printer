@@ -6,7 +6,7 @@ class PrintActionBar extends StatelessWidget {
   final String details;
   final String amount;
   final String action;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   const PrintActionBar({
     super.key,
     required this.details,

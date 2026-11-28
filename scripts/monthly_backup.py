@@ -13,6 +13,11 @@ from production_config import load_configuration
 
 
 def snapshot(url, root, day):
+    try:
+        from .backup_crypto import load_key, encrypt
+    except ImportError:
+        from backup_crypto import load_key, encrypt
+    load_key()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     month = day.strftime("%Y-%m")
     existing = sorted(root.glob(f"{month}-*/manifest.json"))
@@ -20,7 +25,7 @@ def snapshot(url, root, day):
         manifest_path = existing[0]
         manifest = json.loads(manifest_path.read_text())
         filename = manifest.get("file")
-        if filename not in ("database.sql.gz", "database.sqlite.gz"):
+        if filename not in ("database.sql.gz.aes", "database.sqlite.gz.aes"):
             raise RuntimeError("Existing monthly backup has an invalid manifest")
         archive = manifest_path.parent / filename
         if not archive.is_file() or compute_sha256(archive) != manifest.get("sha256"):
@@ -42,6 +47,9 @@ def snapshot(url, root, day):
             dump_sqlite(database, stage / filename)
         else:
             raise ValueError("Unsupported database")
+        encrypt(stage / filename, stage / (filename + '.aes'))
+        (stage / filename).unlink()
+        filename += '.aes'
         manifest = {"date": day.isoformat(), "file": filename, "sha256": compute_sha256(stage / filename)}
         (stage / "manifest.json").write_text(json.dumps(manifest, indent=2))
         stage.rename(destination)

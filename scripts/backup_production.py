@@ -89,7 +89,7 @@ def dump_mysql_cli(parsed_url, output_gz: Path) -> bool:
             shutil.copyfileobj(proc.stdout, f_out)
         _, stderr = proc.communicate()
         if proc.returncode != 0:
-            sys.stderr.write(f"mysqldump error: {stderr.decode('utf-8', errors='replace')}\n")
+            sys.stderr.write('mysqldump failed; inspect private server logs.\n')
             if output_gz.exists():
                 output_gz.unlink(missing_ok=True)
             return False
@@ -134,7 +134,7 @@ def rotate_backups(backup_root: Path, retention_days: int) -> int:
     return pruned
 
 
-def perform_backup(
+def _perform_plain_backup(
     database_url: str,
     storage_root: Path,
     backup_root: Path,
@@ -221,6 +221,39 @@ def perform_backup(
         "manifest": manifest,
         "pruned_old_backups": pruned_count,
     }
+
+
+def perform_backup(database_url, storage_root, backup_root, retention_days=7, dry_run=False):
+    try:
+        from .backup_crypto import load_key, encrypt
+    except ImportError:
+        from backup_crypto import load_key, encrypt
+    import tempfile
+    if not storage_root.is_dir():
+        raise FileNotFoundError('Storage directory does not exist.')
+    load_key()  # Fail before creating a sensitive plaintext snapshot.
+    if dry_run:
+        return _perform_plain_backup(database_url, storage_root, backup_root, retention_days, True)
+    backup_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name != 'nt':
+        os.chmod(backup_root, 0o700)
+    with tempfile.TemporaryDirectory(prefix='.private-backup-', dir=backup_root) as folder:
+        stage = Path(folder)
+        plain = _perform_plain_backup(database_url, storage_root, stage / 'plain', retention_days)
+        snapshot = Path(plain['backup_path'])
+        archive = stage / 'snapshot.tar'
+        with tarfile.open(archive, 'w') as bundle:
+            for item in snapshot.iterdir():
+                bundle.add(item, arcname=item.name, recursive=False)
+        sealed = stage / 'published'
+        sealed.mkdir(mode=0o700)
+        encrypt(archive, sealed / 'backup.aes')
+        (sealed / 'sealed.json').write_text(json.dumps({'version': 1, 'cipher': 'AES-256-GCM',
+            'file': 'backup.aes', 'sha256': compute_sha256(sealed / 'backup.aes')}))
+        target = backup_root / snapshot.name
+        sealed.rename(target)
+    return {'status': 'success', 'backup_path': str(target), 'encrypted': True,
+            'pruned_old_backups': rotate_backups(backup_root, retention_days)}
 
 
 def main():

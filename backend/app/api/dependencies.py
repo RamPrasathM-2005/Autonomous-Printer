@@ -31,6 +31,8 @@ def get_current_user(
             message="Invalid, expired, or malformed access token."
         )
 
+    from app.config.security import require_live_session
+    require_live_session(db, payload)
     user_id = payload.get("sub")
     if not user_id:
         raise AppException(

@@ -1,3 +1,4 @@
+from app.services.printer_security import validate_uri, resolve_target
 """Physical device observations, bounded separately from CUPS queue state."""
 import re
 import socket
@@ -15,8 +16,7 @@ def reachable(uri, force=False):
     if parts.scheme not in ('ipp', 'ipps', 'socket', 'lpd'):
         return None
     try:
-        host = parts.hostname
-        port = parts.port or {'ipp': 631, 'ipps': 631, 'socket': 9100, 'lpd': 515}[parts.scheme]
+        host, port = validate_uri(uri)
         if not host:
             return False
     except ValueError:
@@ -27,9 +27,12 @@ def reachable(uri, force=False):
         if not force and previous and now - previous[0] < 5:
             return previous[1]
     try:
-        with socket.create_connection((host, port), timeout=1.5):
+        family, kind, protocol, _, address = resolve_target(host, port)
+        with socket.socket(family, kind, protocol) as connection:
+            connection.settimeout(1.5)
+            connection.connect(address)
             result = True
-    except OSError:
+    except (OSError, ValueError):
         result = False
     with _lock:
         if len(_cache) >= 128:
@@ -52,6 +55,13 @@ def device_media_status(uri):
             return cached[1]
     result = None
     try:
+        host, port = validate_uri(uri)
+        # ipptool must use the validated address so a DNS change cannot redirect it.
+        address = resolve_target(host, port)[4][0]
+        parts = urlsplit(uri)
+        from urllib.parse import urlunsplit
+        host_literal = '[' + address + ']' if ':' in address else address
+        uri = urlunsplit((parts.scheme, f'{host_literal}:{port}', parts.path, '', ''))
         probe = subprocess.run(
             ['ipptool', '-V', '1.0', '-T', '2', '-tv', uri,
              '/usr/share/cups/ipptool/get-printer-attributes.test'],
@@ -65,7 +75,7 @@ def device_media_status(uri):
                 and attrs.get('printer-state') in ('idle', 'processing')
                 and attrs.get('printer-is-accepting-jobs') == 'true'):
             result = 'ready'
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, ValueError, subprocess.TimeoutExpired):
         pass
     with _lock:
         if len(_media_observations) >= 128:

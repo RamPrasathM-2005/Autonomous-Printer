@@ -94,7 +94,8 @@ class _PrintersScreenState extends State<PrintersScreen>
   }
 
   static bool _printerAvailable(dynamic p) =>
-      p['is_enabled'] != false && p['is_active'] == true &&
+      p['is_enabled'] != false &&
+      p['is_active'] == true &&
       const {'READY', 'BUSY'}.contains(p['printer_state']);
 
   List<dynamic> get _filteredPrinters {
@@ -157,6 +158,7 @@ class _PrintersScreenState extends State<PrintersScreen>
   Future<void> _showRegisterPrinterDialog({
     Map<String, dynamic>? prefill,
   }) async {
+    bool isSubmitting = false;
     final nameCtrl = TextEditingController(
       text: prefill?['display_name'] ?? '',
     );
@@ -308,56 +310,68 @@ class _PrintersScreenState extends State<PrintersScreen>
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
+              onPressed: isSubmitting
+                  ? null
+                  : () => Navigator.of(ctx).pop(false),
               child: const Text('Cancel'),
             ),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: AppTheme.primary),
-              onPressed: () async {
-                final cupsName = cupsCtrl.text.trim();
-                final dispName = nameCtrl.text.trim();
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      if (isSubmitting) return;
+                      final cupsName = cupsCtrl.text.trim();
+                      final dispName = nameCtrl.text.trim();
 
-                if (cupsName.isEmpty ||
-                    dispName.isEmpty ||
-                    selectedServerId == null) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    AdminToast(
-                      width: MediaQuery.sizeOf(ctx).width >= 480 ? 420 : null,
-                      content: Text(
-                        'Please complete CUPS Name, Display Name, and Print Agent.',
-                      ),
-                    ),
-                  );
-                  return;
-                }
+                      if (cupsName.isEmpty ||
+                          dispName.isEmpty ||
+                          selectedServerId == null) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          AdminToast(
+                            width: MediaQuery.sizeOf(ctx).width >= 480
+                                ? 420
+                                : null,
+                            content: Text(
+                              'Please complete CUPS Name, Display Name, and Print Agent.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
 
-                try {
-                  await AdminApiService.createPrinter({
-                    'cups_printer_name': cupsName,
-                    'display_name': dispName,
-                    'server_id': selectedServerId,
-                    'department_id': selectedDeptId,
-                    'location': locationCtrl.text.trim().isNotEmpty
-                        ? locationCtrl.text.trim()
-                        : null,
-                    'is_enabled': isEnabled,
-                    'is_active': false,
-                    'device_uri': prefill?['device_uri'],
-                    'ip_address': prefill?['ip_address'],
-                  });
-                  if (ctx.mounted) Navigator.of(ctx).pop(true);
-                } catch (e) {
-                  if (ctx.mounted) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      AdminToast(
-                        width: MediaQuery.sizeOf(ctx).width >= 480 ? 420 : null,
-                        content: Text('Error: $e'),
-                        backgroundColor: AppTheme.danger,
-                      ),
-                    );
-                  }
-                }
-              },
+                      setDialogState(() => isSubmitting = true);
+                      try {
+                        await AdminApiService.createPrinter({
+                          'cups_printer_name': cupsName,
+                          'display_name': dispName,
+                          'server_id': selectedServerId,
+                          'department_id': selectedDeptId,
+                          'location': locationCtrl.text.trim().isNotEmpty
+                              ? locationCtrl.text.trim()
+                              : null,
+                          'is_enabled': isEnabled,
+                          'is_active': false,
+                          'device_uri': prefill?['device_uri'],
+                          'ip_address': prefill?['ip_address'],
+                        });
+                        if (ctx.mounted) Navigator.of(ctx).pop(true);
+                      } catch (e) {
+                        if (!ctx.mounted) return;
+                        setDialogState(() => isSubmitting = false);
+                        if (ctx.mounted) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            AdminToast(
+                              width: MediaQuery.sizeOf(ctx).width >= 480
+                                  ? 420
+                                  : null,
+                              content: Text('Error: $e'),
+                              backgroundColor: AppTheme.danger,
+                            ),
+                          );
+                        }
+                      }
+                    },
               child: const Text('Save'),
             ),
           ],
@@ -380,6 +394,7 @@ class _PrintersScreenState extends State<PrintersScreen>
   }
 
   Future<void> _showEditPrinterDialog(Map<String, dynamic> printer) async {
+    bool isSubmitting = false;
     final nameCtrl = TextEditingController(text: printer['display_name'] ?? '');
     final locationCtrl = TextEditingController(text: printer['location'] ?? '');
     int? selectedDeptId = printer['department_id'] as int?;
@@ -472,7 +487,9 @@ class _PrintersScreenState extends State<PrintersScreen>
                   const SizedBox(height: 12),
                   AdminInput(
                     controller: uriCtrl,
-                    decoration: const InputDecoration(labelText: 'CUPS device URI'),
+                    decoration: const InputDecoration(
+                      labelText: 'CUPS device URI',
+                    ),
                   ),
                   const SizedBox(height: 12),
                   AdminToggle(
@@ -495,40 +512,51 @@ class _PrintersScreenState extends State<PrintersScreen>
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
+              onPressed: isSubmitting
+                  ? null
+                  : () => Navigator.of(ctx).pop(false),
               child: const Text('Cancel'),
             ),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: AppTheme.primary),
-              onPressed: () async {
-                try {
-                  await AdminApiService.updatePrinter(
-                    printer['id'].toString(),
-                    {
-                      'display_name': nameCtrl.text.trim(),
-                      'location': locationCtrl.text.trim().isNotEmpty
-                          ? locationCtrl.text.trim()
-                          : null,
-                      'server_id': selectedServerId,
-                      'department_id': selectedDeptId ?? 0,
-                      'is_enabled': isEnabled,
-                      if (uriCtrl.text.trim() != (printer['device_uri'] ?? ''))
-                        'device_uri': uriCtrl.text.trim(),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      if (isSubmitting) return;
+                      setDialogState(() => isSubmitting = true);
+                      try {
+                        await AdminApiService.updatePrinter(
+                          printer['id'].toString(),
+                          {
+                            'display_name': nameCtrl.text.trim(),
+                            'location': locationCtrl.text.trim().isNotEmpty
+                                ? locationCtrl.text.trim()
+                                : null,
+                            'server_id': selectedServerId,
+                            'department_id': selectedDeptId ?? 0,
+                            'is_enabled': isEnabled,
+                            if (uriCtrl.text.trim() !=
+                                (printer['device_uri'] ?? ''))
+                              'device_uri': uriCtrl.text.trim(),
+                          },
+                        );
+                        if (ctx.mounted) Navigator.of(ctx).pop(true);
+                      } catch (e) {
+                        if (!ctx.mounted) return;
+                        setDialogState(() => isSubmitting = false);
+                        if (ctx.mounted) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            AdminToast(
+                              width: MediaQuery.sizeOf(ctx).width >= 480
+                                  ? 420
+                                  : null,
+                              content: Text('Failed: $e'),
+                              backgroundColor: AppTheme.danger,
+                            ),
+                          );
+                        }
+                      }
                     },
-                  );
-                  if (ctx.mounted) Navigator.of(ctx).pop(true);
-                } catch (e) {
-                  if (ctx.mounted) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      AdminToast(
-                        width: MediaQuery.sizeOf(ctx).width >= 480 ? 420 : null,
-                        content: Text('Failed: $e'),
-                        backgroundColor: AppTheme.danger,
-                      ),
-                    );
-                  }
-                }
-              },
               child: const Text('Save Changes'),
             ),
           ],
@@ -544,9 +572,7 @@ class _PrintersScreenState extends State<PrintersScreen>
       context: context,
       builder: (ctx) => AdminDialog(
         title: const Text('Delete Printer Mapping'),
-        content: Text(
-          'Are you sure you want to remove "${printer['display_name']}" from Print Agent?',
-        ),
+        content: Text('Remove "${printer['display_name']}" from Print Agent?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -650,7 +676,9 @@ class _PrintersScreenState extends State<PrintersScreen>
                   return FilledButton.icon(
                     icon: const Icon(Icons.add, size: 18),
                     label: Text(addAgent ? 'Add Agent' : 'Register Printer'),
-                    onPressed: addAgent ? _showAddAgentDialog : () => _showRegisterPrinterDialog(),
+                    onPressed: addAgent
+                        ? _showAddAgentDialog
+                        : () => _showRegisterPrinterDialog(),
                   );
                 },
               );
@@ -806,7 +834,9 @@ class _PrintersScreenState extends State<PrintersScreen>
         padding: const EdgeInsets.symmetric(vertical: 40),
         alignment: Alignment.center,
         child: Text(
-          _printers.isEmpty ? 'No registered printers.' : 'No printers match these filters.',
+          _printers.isEmpty
+              ? 'No registered printers.'
+              : 'No printers match these filters.',
           style: const TextStyle(color: AppTheme.textMuted),
         ),
       );
@@ -927,16 +957,24 @@ class _PrintersScreenState extends State<PrintersScreen>
               ),
               DataCell(
                 Tooltip(
-                  message: [p['mismatch_details'], p['health_detail'], p['last_heartbeat']]
-                      .whereType<String>().where((v) => v.isNotEmpty).join('\n'),
+                  message: [
+                    p['mismatch_details'],
+                    p['health_detail'],
+                    p['last_heartbeat'],
+                  ].whereType<String>().where((v) => v.isNotEmpty).join('\n'),
                   child: AdminBadge(
-                  isActive
-                      ? 'Active'
-                      : (!isEnabled ? 'Disabled' : p['test_status'] == 'PENDING' ? 'Validation pending' : p['printer_state'] ?? 'Unknown'),
-                  tone: isActive
-                      ? AdminTone.success
-                      : (isEnabled ? AdminTone.warning : AdminTone.neutral),
-                )),
+                    isActive
+                        ? 'Active'
+                        : (!isEnabled
+                              ? 'Disabled'
+                              : p['test_status'] == 'PENDING'
+                              ? 'Validation pending'
+                              : p['printer_state'] ?? 'Unknown'),
+                    tone: isActive
+                        ? AdminTone.success
+                        : (isEnabled ? AdminTone.warning : AdminTone.neutral),
+                  ),
+                ),
               ),
               DataCell(
                 AdminRowActions(
@@ -1082,7 +1120,11 @@ class _PrintersScreenState extends State<PrintersScreen>
                       ),
                       DataCell(
                         AdminBadge(
-                          a['is_enabled'] == false ? 'Disabled' : isOnline ? 'Online' : 'Offline',
+                          a['is_enabled'] == false
+                              ? 'Disabled'
+                              : isOnline
+                              ? 'Online'
+                              : 'Offline',
                           tone: isOnline
                               ? AdminTone.success
                               : AdminTone.neutral,
@@ -1109,19 +1151,35 @@ class _PrintersScreenState extends State<PrintersScreen>
                               Icons.edit_outlined,
                               () => _showEditAgentDialog(a),
                             ),
-                            AdminTableAction('Rotate token', Icons.key, () => _rotateAgent(a)),
                             AdminTableAction(
-                              a['is_enabled'] == false ? 'Enable agent' : 'Disable agent',
+                              'Rotate token',
+                              Icons.key,
+                              () => _rotateAgent(a),
+                            ),
+                            AdminTableAction(
+                              a['is_enabled'] == false
+                                  ? 'Enable agent'
+                                  : 'Disable agent',
                               Icons.power_settings_new,
                               () async {
                                 final enable = a['is_enabled'] == false;
                                 try {
-                                  await AdminApiService.updatePrintAgent(a['id'].toString(), {
-                                    'is_enabled': enable, 'status': enable ? 'OFFLINE' : 'DISABLED',
-                                  });
+                                  await AdminApiService.updatePrintAgent(
+                                    a['id'].toString(),
+                                    {
+                                      'is_enabled': enable,
+                                      'status': enable ? 'OFFLINE' : 'DISABLED',
+                                    },
+                                  );
                                   await _loadData();
                                 } catch (e) {
-                                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Update failed: $e')));
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('Update failed: $e'),
+                                      ),
+                                    );
+                                  }
                                 }
                               },
                             ),
@@ -1146,6 +1204,7 @@ class _PrintersScreenState extends State<PrintersScreen>
   }
 
   Future<void> _showAddAgentDialog() async {
+    bool isSubmitting = false;
     final nameCtrl = TextEditingController();
     final ipCtrl = TextEditingController();
     final descCtrl = TextEditingController();
@@ -1233,47 +1292,55 @@ class _PrintersScreenState extends State<PrintersScreen>
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx, null),
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx, null),
               child: const Text('Cancel'),
             ),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: AppTheme.primary),
-              onPressed: () async {
-                final name = nameCtrl.text.trim();
-                final ip = ipCtrl.text.trim();
-                if (name.isEmpty) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    AdminToast(
-                      width: MediaQuery.sizeOf(ctx).width >= 480 ? 420 : null,
-                      content: Text(
-                        'Enter the print agent name.',
-                      ),
-                    ),
-                  );
-                  return;
-                }
-                try {
-                  final result = await AdminApiService.createPrintAgent({
-                    'name': name,
-                    'department_id': selectedDeptId,
-                    'ip_address': ip.isEmpty ? null : ip,
-                    'location': descCtrl.text.trim().isNotEmpty
-                        ? descCtrl.text.trim()
-                        : null,
-                  });
-                  if (ctx.mounted) Navigator.pop(ctx, result);
-                } catch (e) {
-                  if (ctx.mounted) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      AdminToast(
-                        width: MediaQuery.sizeOf(ctx).width >= 480 ? 420 : null,
-                        content: Text('Error: $e'),
-                        backgroundColor: AppTheme.danger,
-                      ),
-                    );
-                  }
-                }
-              },
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      if (isSubmitting) return;
+                      final name = nameCtrl.text.trim();
+                      final ip = ipCtrl.text.trim();
+                      if (name.isEmpty) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          AdminToast(
+                            width: MediaQuery.sizeOf(ctx).width >= 480
+                                ? 420
+                                : null,
+                            content: Text('Enter the print agent name.'),
+                          ),
+                        );
+                        return;
+                      }
+                      setDialogState(() => isSubmitting = true);
+                      try {
+                        final result = await AdminApiService.createPrintAgent({
+                          'name': name,
+                          'department_id': selectedDeptId,
+                          'ip_address': ip.isEmpty ? null : ip,
+                          'location': descCtrl.text.trim().isNotEmpty
+                              ? descCtrl.text.trim()
+                              : null,
+                        });
+                        if (ctx.mounted) Navigator.pop(ctx, result);
+                      } catch (e) {
+                        if (!ctx.mounted) return;
+                        setDialogState(() => isSubmitting = false);
+                        if (ctx.mounted) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            AdminToast(
+                              width: MediaQuery.sizeOf(ctx).width >= 480
+                                  ? 420
+                                  : null,
+                              content: Text('Error: $e'),
+                              backgroundColor: AppTheme.danger,
+                            ),
+                          );
+                        }
+                      }
+                    },
               child: const Text('Add Agent'),
             ),
           ],
@@ -1297,7 +1364,12 @@ class _PrintersScreenState extends State<PrintersScreen>
         'Save these settings in the Pi .env file and restart print-agent. This token is shown once.\n\n'
         'AGENT_ID=${agent['id']}\nBACKEND_URL=${ApiConfig.backendUrl}/api\nAGENT_TOKEN=${agent['token']}',
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done'))],
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Done'),
+        ),
+      ],
     ),
   );
 
@@ -1308,17 +1380,28 @@ class _PrintersScreenState extends State<PrintersScreen>
         title: Text('Rotate token for ${agent['name']}?'),
         content: const Text('The current Pi token will stop working.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Rotate token')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Rotate token'),
+          ),
         ],
       ),
     );
     if (confirmed != true) return;
     try {
-      final credentials = await AdminApiService.rotateAgentToken(agent['id'].toString());
+      final credentials = await AdminApiService.rotateAgentToken(
+        agent['id'].toString(),
+      );
       if (mounted) await _showPairing(credentials);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Token rotation failed: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Token rotation failed: $e')));
+      }
     }
   }
 
@@ -1391,19 +1474,20 @@ class _PrintersScreenState extends State<PrintersScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '$agentName — Available Printers',
+                        '$agentName / Available Printers',
                         style: const TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      if (agentAddress != null) Text(
-                        agentAddress.toString(),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.textMuted,
+                      if (agentAddress != null)
+                        Text(
+                          agentAddress.toString(),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.textMuted,
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
@@ -1485,7 +1569,9 @@ class _PrintersScreenState extends State<PrintersScreen>
                                         agent['last_heartbeat'] == null
                                             ? 'Waiting for the first station heartbeat.'
                                             : 'No printers reported.',
-                                        style: const TextStyle(fontWeight: FontWeight.w600),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                       const SizedBox(height: 16),
                                       FilledButton.tonalIcon(
@@ -1705,6 +1791,7 @@ class _PrintersScreenState extends State<PrintersScreen>
   }
 
   Future<void> _showEditAgentDialog(Map<String, dynamic> agent) async {
+    bool isSubmitting = false;
     final nameCtrl = TextEditingController(text: agent['name'] ?? '');
     final ipCtrl = TextEditingController(text: agent['ip_address'] ?? '');
     final locCtrl = TextEditingController(text: agent['location'] ?? '');
@@ -1786,39 +1873,47 @@ class _PrintersScreenState extends State<PrintersScreen>
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx, false),
               child: const Text('Cancel'),
             ),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: AppTheme.primary),
-              onPressed: () async {
-                try {
-                  await AdminApiService.updatePrintAgent(
-                    agent['id'].toString(),
-                    {
-                      'name': nameCtrl.text.trim(),
-                      'ip_address': ipCtrl.text.trim().isNotEmpty
-                          ? ipCtrl.text.trim()
-                          : null,
-                      'department_id': selectedDeptId ?? 0,
-                      'location': locCtrl.text.trim().isNotEmpty
-                          ? locCtrl.text.trim()
-                          : null,
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      if (isSubmitting) return;
+                      setDialogState(() => isSubmitting = true);
+                      try {
+                        await AdminApiService.updatePrintAgent(
+                          agent['id'].toString(),
+                          {
+                            'name': nameCtrl.text.trim(),
+                            'ip_address': ipCtrl.text.trim().isNotEmpty
+                                ? ipCtrl.text.trim()
+                                : null,
+                            'department_id': selectedDeptId ?? 0,
+                            'location': locCtrl.text.trim().isNotEmpty
+                                ? locCtrl.text.trim()
+                                : null,
+                          },
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx, true);
+                      } catch (e) {
+                        if (!ctx.mounted) return;
+                        setDialogState(() => isSubmitting = false);
+                        if (ctx.mounted) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            AdminToast(
+                              width: MediaQuery.sizeOf(ctx).width >= 480
+                                  ? 420
+                                  : null,
+                              content: Text('Failed: $e'),
+                              backgroundColor: AppTheme.danger,
+                            ),
+                          );
+                        }
+                      }
                     },
-                  );
-                  if (ctx.mounted) Navigator.pop(ctx, true);
-                } catch (e) {
-                  if (ctx.mounted) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      AdminToast(
-                        width: MediaQuery.sizeOf(ctx).width >= 480 ? 420 : null,
-                        content: Text('Failed: $e'),
-                        backgroundColor: AppTheme.danger,
-                      ),
-                    );
-                  }
-                }
-              },
               child: const Text('Save Changes'),
             ),
           ],
@@ -1834,9 +1929,7 @@ class _PrintersScreenState extends State<PrintersScreen>
       context: context,
       builder: (ctx) => AdminDialog(
         title: const Text('Delete Print Agent'),
-        content: Text(
-          'Are you sure you want to delete "${agent['name']}"?\nAll associated printers will also be removed.',
-        ),
+        content: Text('Delete "${agent['name']}"?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),

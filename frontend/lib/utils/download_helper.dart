@@ -1,3 +1,5 @@
+export 'download_cancelled.dart';
+
 import 'dart:typed_data';
 
 import 'download_helper_stub.dart'
@@ -9,6 +11,4 @@ Future<void> downloadFile(Uint8List bytes, String filename) =>
 void triggerUrlDownload(String url, {String? filename}) =>
     triggerUrlDownloadUniversal(url, filename: filename);
 
-void openPdfInNewTab(Uint8List bytes) =>
-    openPdfInNewTabUniversal(bytes);
-
+void openPdfInNewTab(Uint8List bytes) => openPdfInNewTabUniversal(bytes);

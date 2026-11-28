@@ -1,3 +1,4 @@
+import '../config/order_limits.dart';
 import '../widgets/app_scaffold.dart';
 import '../widgets/help_action.dart';
 import '../widgets/user_action.dart';
@@ -128,11 +129,13 @@ class UploadScreen extends StatefulWidget {
   const UploadScreen({
     super.key,
     this.loadStations,
+    this.loadDepartments,
     this.pickFiles,
     this.uploadDocument,
   });
 
   final Future<List<PrintServer>> Function()? loadStations;
+  final Future<List<Map<String, dynamic>>> Function()? loadDepartments;
   final Future<List<PlatformFile>> Function()? pickFiles;
   final Future<UploadedDocument> Function(Uint8List bytes, String filename)?
   uploadDocument;
@@ -193,7 +196,9 @@ class _UploadScreenState extends State<UploadScreen>
   Future<void> _loadDepartmentsAndStations() async {
     setState(() => _isLoadingStations = true);
     try {
-      final depts = await _apiService.fetchDepartments();
+      final depts =
+          await (widget.loadDepartments?.call() ??
+              _apiService.fetchDepartments());
       final deptId = _selectedDepartment != null
           ? _selectedDepartment!['id'] as int?
           : null;
@@ -207,9 +212,9 @@ class _UploadScreenState extends State<UploadScreen>
         _selectedStation = null;
         if (stations.isNotEmpty) {
           _selectedStation = stations.firstWhere(
-            (s) => s.id == ApiConfig.selectedStationId,
+            (s) => s.id == ApiConfig.selectedStationId && s.canAcceptJobs,
             orElse: () => stations.firstWhere(
-              (s) => s.isOnline,
+              (s) => s.canAcceptJobs,
               orElse: () => stations.first,
             ),
           );
@@ -221,8 +226,12 @@ class _UploadScreenState extends State<UploadScreen>
       final recovered = await _apiService.checkHealth();
       if (recovered) {
         try {
-          final depts = await _apiService.fetchDepartments();
-          final stations = await _apiService.fetchPrintServers();
+          final depts =
+              await (widget.loadDepartments?.call() ??
+                  _apiService.fetchDepartments());
+          final stations =
+              await (widget.loadStations?.call() ??
+                  _apiService.fetchPrintServers());
           if (!mounted) return;
           setState(() {
             _departments = depts;
@@ -230,9 +239,9 @@ class _UploadScreenState extends State<UploadScreen>
             _selectedStation = null;
             if (stations.isNotEmpty) {
               _selectedStation = stations.firstWhere(
-                (s) => s.id == ApiConfig.selectedStationId,
+                (s) => s.id == ApiConfig.selectedStationId && s.canAcceptJobs,
                 orElse: () => stations.firstWhere(
-                  (s) => s.isOnline,
+                  (s) => s.canAcceptJobs,
                   orElse: () => stations.first,
                 ),
               );
@@ -268,9 +277,9 @@ class _UploadScreenState extends State<UploadScreen>
         _selectedStation = null;
         if (stations.isNotEmpty) {
           _selectedStation = stations.firstWhere(
-            (s) => s.id == ApiConfig.selectedStationId,
+            (s) => s.id == ApiConfig.selectedStationId && s.canAcceptJobs,
             orElse: () => stations.firstWhere(
-              (s) => s.isOnline,
+              (s) => s.canAcceptJobs,
               orElse: () => stations.first,
             ),
           );
@@ -284,6 +293,7 @@ class _UploadScreenState extends State<UploadScreen>
   }
 
   Future<void> _openMobileApp() async {
+    if (WebAppPromptService.openAndroidApp()) return;
     final uri = Uri.parse('https://nec.edu.in/achuppori');
     try {
       final launched = await launchUrl(
@@ -386,17 +396,24 @@ class _UploadScreenState extends State<UploadScreen>
   }
 
   Future<void> _downloadApk() async {
-    final apkUrl = '${ApiConfig.baseUrl}/downloads/achuppori.apk';
     try {
-      final uri = Uri.parse(apkUrl);
+      if (!await _apiService.isApkAvailable()) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Android download is currently unavailable.'),
+            ),
+          );
+        }
+        return;
+      }
       final launched = await launchUrl(
-        uri,
+        Uri.parse('${ApiConfig.baseUrl}/downloads/achuppori.apk'),
         mode: LaunchMode.externalApplication,
       );
-      if (!launched) {
-        await launchUrl(
-          Uri.parse('${ApiConfig.baseUrl}/downloads/achuppori.apk'),
-          mode: LaunchMode.externalApplication,
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to open the download.')),
         );
       }
     } catch (_) {
@@ -404,8 +421,6 @@ class _UploadScreenState extends State<UploadScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Unable to download the app. Please try again.'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: AppTheme.primary,
           ),
         );
       }
@@ -426,6 +441,10 @@ class _UploadScreenState extends State<UploadScreen>
     int? pageCount,
     bool scanned = false,
   }) {
+    if (_selectedFiles.length >= maxOrderFiles) {
+      setState(() => _uploadError = orderFileLimitMessage);
+      return;
+    }
     if (rawBytes.isEmpty) {
       setState(() => _uploadError = 'Cannot read "$name": please try again.');
       return;
@@ -457,6 +476,10 @@ class _UploadScreenState extends State<UploadScreen>
 
   Future<void> _chooseDocument() async {
     if (_isChoosingDocument || _isUploading) return;
+    if (_selectedFiles.length >= maxOrderFiles) {
+      setState(() => _uploadError = orderFileLimitMessage);
+      return;
+    }
     if (!kIsWeb) {
       await _pickFiles();
       return;
@@ -527,7 +550,16 @@ class _UploadScreenState extends State<UploadScreen>
       // User cancelled the picker: nothing to do.
       if (!mounted || files.isEmpty) return;
 
-      for (final file in files) {
+      final additions = files;
+      if (_selectedFiles.length + additions.length > maxOrderFiles) {
+        final remaining = maxOrderFiles - _selectedFiles.length;
+        setState(
+          () => _uploadError =
+              'Select up to $remaining more files. Each order is limited to $maxOrderFiles files.',
+        );
+        return;
+      }
+      for (final file in additions) {
         final Uint8List rawBytes = await file.readAsBytes();
         if (!mounted) return;
         _processRawFile(name: file.name, rawBytes: rawBytes);
@@ -544,6 +576,7 @@ class _UploadScreenState extends State<UploadScreen>
   void _removeFile(int index) {
     setState(() {
       _selectedFiles.removeAt(index);
+      _uploadError = null;
     });
   }
 
@@ -557,6 +590,18 @@ class _UploadScreenState extends State<UploadScreen>
 
   Future<void> _handleNext() async {
     if (_isUploading || _isChoosingDocument) return;
+    if (_selectedFiles.length > maxOrderFiles) {
+      setState(() => _uploadError = orderFileLimitMessage);
+      return;
+    }
+    final station = _selectedStation;
+    if (_isLoadingStations || station == null || !station.canAcceptJobs) {
+      setState(
+        () => _uploadError =
+            'No printers available. Choose another department or refresh.',
+      );
+      return;
+    }
     if (_selectedFiles.isEmpty) {
       setState(() {
         _uploadError = 'Select a document.';
@@ -617,7 +662,7 @@ class _UploadScreenState extends State<UploadScreen>
         MaterialPageRoute(
           builder: (ctx) => PrintOptionsScreen(
             documents: uploadedDocs,
-            selectedStationId: _selectedStation?.id ?? 'PRINT-SERVER-001',
+            selectedStationId: station.id,
           ),
         ),
       );
@@ -745,6 +790,12 @@ class _UploadScreenState extends State<UploadScreen>
         ),
       ),
       actions: [
+        if (kIsWeb && WebAppPromptService.isAndroidBrowser)
+          IconButton(
+            tooltip: 'Open in app',
+            onPressed: _openMobileApp,
+            icon: const Icon(Icons.open_in_new_rounded),
+          ),
         if (kIsWeb)
           IconButton(
             onPressed: _downloadApk,
@@ -761,6 +812,12 @@ class _UploadScreenState extends State<UploadScreen>
       ],
     );
   }
+
+  int get _readyPrinterCount => _stations
+      .where((s) => s.canAcceptJobs)
+      .expand((s) => s.printers)
+      .where((p) => p.isAvailable)
+      .length;
 
   Widget _buildStatusBar() {
     final selectedDeptName = _selectedDepartment != null
@@ -793,7 +850,7 @@ class _UploadScreenState extends State<UploadScreen>
                 ..._departments.map((d) {
                   final deptId = d['id'];
                   final readyCount = _stations
-                      .where((s) => s.isOnline && s.departmentId == deptId)
+                      .where((s) => s.canAcceptJobs && s.departmentId == deptId)
                       .expand((s) => s.printers)
                       .where((p) => p.isAvailable)
                       .length;
@@ -856,7 +913,7 @@ class _UploadScreenState extends State<UploadScreen>
                             ? 'Loading departments...'
                             : (_stations.isEmpty
                                   ? selectedDeptName
-                                  : '$selectedDeptName (${_stations.where((s) => s.isOnline).expand((s) => s.printers).where((p) => p.isAvailable).length} printers ready)'),
+                                  : '$selectedDeptName ($_readyPrinterCount ${_readyPrinterCount == 1 ? 'printer' : 'printers'} ready)'),
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -1011,6 +1068,14 @@ class _UploadScreenState extends State<UploadScreen>
                         color: AppTheme.textSecondary,
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Up to 10 files per order',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
                     if (!kIsWeb) ...[
                       const SizedBox(height: 12),
                       const Text(
@@ -1154,7 +1219,7 @@ class _UploadScreenState extends State<UploadScreen>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${file.pageCount == null ? _formatFileSize(file.size) : '${file.pageCount} ${file.pageCount == 1 ? 'page' : 'pages'} ? ${_formatFileSize(file.size)}'} / $status',
+                      '${file.pageCount == null ? _formatFileSize(file.size) : '${file.pageCount} ${file.pageCount == 1 ? 'page' : 'pages'} / ${_formatFileSize(file.size)}'} / $status',
                       style: TextStyle(
                         fontSize: 12,
                         color: file.error != null
@@ -1243,7 +1308,13 @@ class _UploadScreenState extends State<UploadScreen>
                   const SizedBox(width: 8),
                   // Continue / Upload button
                   FilledButton(
-                    onPressed: !hasFiles || _isUploading ? null : _handleNext,
+                    onPressed:
+                        !hasFiles ||
+                            _isUploading ||
+                            _isLoadingStations ||
+                            _selectedStation?.canAcceptJobs != true
+                        ? null
+                        : _handleNext,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 44),
                       padding: const EdgeInsets.symmetric(horizontal: 18),

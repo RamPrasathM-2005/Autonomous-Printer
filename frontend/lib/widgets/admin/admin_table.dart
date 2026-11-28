@@ -20,26 +20,7 @@ class _AdminTableState extends State<AdminTable> {
     super.dispose();
   }
 
-  Widget _cell(Widget child) {
-    if (child is! Text && child is! Column) return child;
-    String label(Widget value) => switch (value) {
-      Text() => value.data ?? value.textSpan?.toPlainText() ?? '',
-      Column() =>
-        value.children.map(label).where((s) => s.isNotEmpty).join('\n'),
-      _ => '',
-    };
-    return Tooltip(
-      message: label(child),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 180),
-        child: DefaultTextStyle.merge(
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          child: child,
-        ),
-      ),
-    );
-  }
+  Widget _cell(Widget child) => child;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(

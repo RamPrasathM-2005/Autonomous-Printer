@@ -5,27 +5,17 @@ import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
 import 'admin_auth_service.dart';
+import 'api_error.dart';
 
 class AdminApiService {
   static Exception _responseError(http.Response response, String fallback) {
+    dynamic data;
     try {
-      final decoded = jsonDecode(response.body);
-      if (decoded is Map<String, dynamic>) {
-        final rawCode = decoded['error'];
-        final code =
-            rawCode is String && RegExp(r'^[A-Z0-9_]{1,80}$').hasMatch(rawCode)
-            ? rawCode
-            : null;
-        final rawMessage = decoded['message'];
-        final message = rawMessage is String && rawMessage.trim().isNotEmpty
-            ? rawMessage.trim()
-            : fallback;
-        return Exception(
-          '${code == null ? "" : "[$code] "}$message (HTTP ${response.statusCode})',
-        );
-      }
-    } catch (_) {}
-    return Exception(fallback);
+      data = jsonDecode(response.body);
+    } on FormatException {
+      /* Proxy response. */
+    }
+    return ApiError.fromResponse(data, statusCode: response.statusCode);
   }
 
   static Future<Map<String, dynamic>> getDashboardMetrics() async {
@@ -33,7 +23,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final response = await http
@@ -65,7 +55,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final query = (search != null && search.trim().isNotEmpty)
@@ -99,7 +89,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final response = await http
@@ -133,7 +123,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final response = await http
@@ -168,7 +158,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final body = <String, dynamic>{};
@@ -199,7 +189,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final response = await http
@@ -230,7 +220,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final params = <String, String>{};
@@ -275,7 +265,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final params = <String, String>{};
@@ -320,7 +310,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final params = <String, String>{};
@@ -370,7 +360,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final params = <String, String>{
@@ -417,7 +407,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final response = await http
@@ -459,7 +449,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final response = await http
@@ -491,7 +481,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final response = await http
@@ -533,9 +523,7 @@ class AdminApiService {
         final err = jsonDecode(response.body);
         throw Exception(err['message'] ?? 'Failed to register printer.');
       } on FormatException {
-        throw Exception(
-          'Failed to register printer (HTTP ${response.statusCode}).',
-        );
+        throw _responseError(response, 'Failed to register printer.');
       }
     }
 
@@ -599,9 +587,7 @@ class AdminApiService {
         final err = jsonDecode(response.body);
         throw Exception(err['message'] ?? 'Failed to update printer.');
       } on FormatException {
-        throw Exception(
-          'Failed to update printer (HTTP ${response.statusCode}).',
-        );
+        throw _responseError(response, 'Failed to update printer.');
       }
     }
 
@@ -814,7 +800,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final response = await http
@@ -873,7 +859,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final response = await http
@@ -971,7 +957,7 @@ class AdminApiService {
     final token = await AdminAuthService.getValidAccessToken();
 
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final params = <String, String>{};
@@ -1015,7 +1001,7 @@ class AdminApiService {
     final origin = ApiConfig.backendUrl;
     final token = await AdminAuthService.getValidAccessToken();
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final uri = Uri.parse(
@@ -1026,9 +1012,7 @@ class AdminApiService {
         .timeout(const Duration(seconds: 35));
 
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to trigger scheduled reports (HTTP ${response.statusCode}).',
-      );
+      throw _responseError(response, 'Failed to trigger scheduled reports.');
     }
 
     return jsonDecode(response.body) as Map<String, dynamic>;
@@ -1047,7 +1031,7 @@ class AdminApiService {
     final origin = ApiConfig.backendUrl;
     final token = await AdminAuthService.getValidAccessToken();
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final params = <String, String>{};
@@ -1067,9 +1051,7 @@ class AdminApiService {
         .timeout(const Duration(seconds: 45));
 
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to export Excel report (HTTP ${response.statusCode}).',
-      );
+      throw _responseError(response, 'Failed to export Excel report.');
     }
 
     return response.bodyBytes;
@@ -1088,7 +1070,7 @@ class AdminApiService {
     final origin = ApiConfig.backendUrl;
     final token = await AdminAuthService.getValidAccessToken();
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final params = <String, String>{};
@@ -1108,9 +1090,7 @@ class AdminApiService {
         .timeout(const Duration(seconds: 45));
 
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to export PDF report (HTTP ${response.statusCode}).',
-      );
+      throw _responseError(response, 'Failed to export PDF report.');
     }
 
     return response.bodyBytes;
@@ -1130,7 +1110,7 @@ class AdminApiService {
     final origin = ApiConfig.backendUrl;
     final token = await AdminAuthService.getValidAccessToken();
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
 
     final params = <String, String>{};
@@ -1151,9 +1131,7 @@ class AdminApiService {
         .timeout(const Duration(seconds: 45));
 
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to export CSV report (HTTP ${response.statusCode}).',
-      );
+      throw _responseError(response, 'Failed to export CSV report.');
     }
 
     return response.bodyBytes;
@@ -1163,7 +1141,7 @@ class AdminApiService {
     final origin = ApiConfig.backendUrl;
     final token = await AdminAuthService.getValidAccessToken();
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
     final response = await http
         .get(
@@ -1172,9 +1150,7 @@ class AdminApiService {
         )
         .timeout(const Duration(seconds: 15));
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to fetch database status (HTTP ${response.statusCode}).',
-      );
+      throw _responseError(response, 'Failed to fetch database status.');
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
@@ -1183,7 +1159,7 @@ class AdminApiService {
     final origin = ApiConfig.backendUrl;
     final token = await AdminAuthService.getValidAccessToken();
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
     final response = await http
         .get(
@@ -1192,9 +1168,7 @@ class AdminApiService {
         )
         .timeout(const Duration(seconds: 30));
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to download roster template (HTTP ${response.statusCode}).',
-      );
+      throw _responseError(response, 'Failed to download roster template.');
     }
     return response.bodyBytes;
   }
@@ -1206,7 +1180,7 @@ class AdminApiService {
     final origin = ApiConfig.backendUrl;
     final token = await AdminAuthService.getValidAccessToken();
     if (token == null) {
-      throw Exception('Admin authentication token missing. Please sign in.');
+      throw Exception('Sign in as an administrator to continue.');
     }
     final request = http.MultipartRequest(
       'POST',

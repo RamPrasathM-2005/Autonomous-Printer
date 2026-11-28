@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/document.dart';
@@ -71,6 +72,7 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
   bool _isDownloading = false;
 
   Future<void> _handleDownload() async {
+    if (_isDownloading) return;
     setState(() => _isDownloading = true);
     try {
       await InvoiceService.generateAndDownloadInvoice(
@@ -88,13 +90,15 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Invoice downloaded.'),
+            content: Text('Invoice saved.'),
             backgroundColor: Color(0xFF16A34A),
             duration: Duration(seconds: 3),
             behavior: SnackBarBehavior.floating,
           ),
         );
       }
+    } on DownloadCancelled {
+      // The system save dialog was cancelled.
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -157,11 +161,11 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
         : (authUser?.email ?? '');
     final finalDept = (widget.userDept != null && widget.userDept!.isNotEmpty)
         ? widget.userDept!
-        : (widget.order.department ?? authUser?.department ?? 'CSE');
+        : (widget.order.department ?? authUser?.department ?? 'Not recorded');
     final finalLocation =
         (widget.location != null && widget.location!.isNotEmpty)
         ? widget.location!
-        : (widget.order.department ?? 'CSE');
+        : (widget.order.department ?? 'Not recorded');
     final finalOtp = widget.otp ?? '';
 
     const primaryColor = Color(0xFF0B3C95);
@@ -170,83 +174,7 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
     const darkText = Color(0xFF0F172A);
     const slateColor = Color(0xFF64748B);
 
-    // Build line items
-    final List<List<String>> tableData = [];
-    if (widget.configs != null && widget.configs!.isNotEmpty) {
-      for (int i = 0; i < widget.configs!.length; i++) {
-        final c = widget.configs![i];
-        final rate = c.isColor ? 10.0 : 2.0;
-        final subtotal = c.estimatedCost;
-        tableData.add([
-          '${i + 1}',
-          c.document.filename,
-          c.pageRangeDescription.toLowerCase() == 'all'
-              ? 'all'
-              : c.pageRangeDescription,
-          c.colorDescription,
-          c.sidesDescription,
-          '${c.copies}',
-          '${c.calculatedPages * c.copies}',
-          'Rs ${rate.toStringAsFixed(2)}',
-          'Rs ${subtotal.toStringAsFixed(2)}',
-        ]);
-      }
-    } else if (widget.order.printSettings.items.isNotEmpty) {
-      for (int i = 0; i < widget.order.printSettings.items.length; i++) {
-        final item = widget.order.printSettings.items[i];
-        tableData.add([
-          '${i + 1}',
-          item.filename,
-          widget.order.printSettings.pageRange.toLowerCase() == 'all'
-              ? 'all'
-              : widget.order.printSettings.pageRange,
-          item.colour ? 'Full Color' : 'Black & White',
-          widget.order.printSettings.sides == 'one-sided'
-              ? 'Single-Sided'
-              : 'Double-Sided',
-          '${item.copies}',
-          '${item.pages * item.copies}',
-          item.colour ? 'Rs 10.00' : 'Rs 2.00',
-          item.amount.isNotEmpty
-              ? 'Rs ${item.amount}'
-              : 'Rs ${(item.pages * item.copies * (item.colour ? 10.0 : 2.0)).toStringAsFixed(2)}',
-        ]);
-      }
-    } else if (widget.documents != null && widget.documents!.isNotEmpty) {
-      for (int i = 0; i < widget.documents!.length; i++) {
-        final d = widget.documents![i];
-        final rate = widget.order.isColor ? 10.0 : 2.0;
-        final subtotal = d.pages * widget.order.copies * rate;
-        tableData.add([
-          '${i + 1}',
-          d.filename,
-          widget.order.pageRange.toLowerCase() == 'all'
-              ? 'all'
-              : widget.order.pageRange,
-          widget.order.isColor ? 'Full Color' : 'Black & White',
-          widget.order.duplex ? 'Double-Sided' : 'Single-Sided',
-          '${widget.order.copies}',
-          '${d.pages * widget.order.copies}',
-          'Rs ${rate.toStringAsFixed(2)}',
-          'Rs ${subtotal.toStringAsFixed(2)}',
-        ]);
-      }
-    } else {
-      final rate = widget.order.isColor ? 10.0 : 2.0;
-      tableData.add([
-        '1',
-        widget.order.printSettings.documentFilename ?? 'Document',
-        widget.order.pageRange.toLowerCase() == 'all'
-            ? 'all'
-            : widget.order.pageRange,
-        widget.order.isColor ? 'Full Color' : 'Black & White',
-        widget.order.duplex ? 'Double-Sided' : 'Single-Sided',
-        '${widget.order.copies}',
-        '${widget.order.totalPages}',
-        'Rs ${rate.toStringAsFixed(2)}',
-        'Rs ${widget.order.amount.toStringAsFixed(2)}',
-      ]);
-    }
+    final tableData = widget.order.invoiceRows;
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -303,24 +231,25 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
                         color: darkText,
                       ),
                     ),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
+                    if (kIsWeb)
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          side: const BorderSide(color: borderColor),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                         ),
-                        side: const BorderSide(color: borderColor),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                        onPressed: _handleOpenPdf,
+                        icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                        label: const Text(
+                          'Open PDF',
+                          style: TextStyle(fontSize: 12),
                         ),
                       ),
-                      onPressed: _handleOpenPdf,
-                      icon: const Icon(Icons.open_in_new_rounded, size: 14),
-                      label: const Text(
-                        'Open PDF',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ),
                     const SizedBox(width: 8),
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
@@ -345,7 +274,7 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
                             )
                           : const Icon(Icons.download_rounded, size: 15),
                       label: Text(
-                        _isDownloading ? 'Downloading...' : 'Download PDF',
+                        _isDownloading ? 'Saving...' : 'Save PDF',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -401,9 +330,9 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
+                                  Wrap(
                                     crossAxisAlignment:
-                                        CrossAxisAlignment.center,
+                                        WrapCrossAlignment.center,
                                     children: [
                                       Image.asset(
                                         'assets/images/achuppori-logo.png',
@@ -546,8 +475,9 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
                                 width: 0.8,
                               ),
                             ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            child: Wrap(
+                              spacing: 20,
+                              runSpacing: 12,
                               children: [
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -624,9 +554,10 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
                           ),
                           const SizedBox(height: 8),
                           // Document Print Specifications & Summary
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            spacing: 12,
+                            runSpacing: 12,
                             children: [
                               const Padding(
                                 padding: EdgeInsets.only(bottom: 4),
@@ -809,7 +740,9 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
                                 const SizedBox(height: 7),
                                 _detailLine(
                                   'Your Email:',
-                                  finalEmail.isNotEmpty ? finalEmail : '—',
+                                  finalEmail.isNotEmpty
+                                      ? finalEmail
+                                      : 'Not recorded',
                                 ),
                                 const SizedBox(height: 7),
                                 _detailLine('Your Dept:', finalDept),
@@ -926,9 +859,11 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
             ),
           ),
         ),
-        Text(
-          value.isNotEmpty ? ' $value' : '',
-          style: const TextStyle(fontSize: 9.5, color: Color(0xFF0F172A)),
+        Expanded(
+          child: Text(
+            value.isNotEmpty ? ' $value' : '',
+            style: const TextStyle(fontSize: 9.5, color: Color(0xFF0F172A)),
+          ),
         ),
       ],
     );

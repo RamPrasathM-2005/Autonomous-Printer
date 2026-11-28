@@ -18,12 +18,18 @@ def test_printer_reasons_override_busy(monkeypatch, reason, state):
 
 def test_tcp_probe_is_bounded_and_offline_is_cached(monkeypatch):
     _cache.clear()
-    connect = Mock(side_effect=TimeoutError())
-    monkeypatch.setattr('socket.create_connection', connect)
-    assert reachable('ipp://192.0.2.1/ipp/print') is False
-    assert reachable('ipp://192.0.2.1/ipp/print') is False
-    assert connect.call_count == 1
-    assert connect.call_args.kwargs['timeout'] == 1.5
+    import socket
+    from unittest.mock import MagicMock
+    connection = MagicMock()
+    connection.__enter__.return_value = connection
+    connection.connect.side_effect = TimeoutError()
+    monkeypatch.setattr('app.services.printer_health.resolve_target',
+                        lambda host, port: (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('192.168.1.10', port)))
+    monkeypatch.setattr('socket.socket', lambda *args: connection)
+    assert reachable('ipp://192.168.1.10/ipp/print') is False
+    assert reachable('ipp://192.168.1.10/ipp/print') is False
+    assert connection.connect.call_count == 1
+    connection.settimeout.assert_called_once_with(1.5)
 
 
 def test_uninstalled_advertised_printer_is_discovered_and_mapping_provisions(monkeypatch):

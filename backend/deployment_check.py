@@ -24,6 +24,8 @@ def main():
             raise ConfigurationError('This deployment requires production mode and MySQL.')
         if any(not origin.startswith('https://') for origin in settings.ALLOWED_ORIGINS):
             raise ConfigurationError('Production origins must use HTTPS.')
+        from app.utils.crypto import keyring
+        keyring()
         with engine.connect() as conn:
             conn.execute(text('SELECT 1'))
         import tempfile

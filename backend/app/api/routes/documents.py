@@ -25,11 +25,21 @@ async def upload_document(
 
     session, user = identity(request, db)
     owner_key = f"user:{user.id}" if user else f"sess:{session}"
-    auth_limiter.check(("doc-upload", owner_key), 60, 300)
+    auth_limiter.check(("doc-upload", owner_key), 60, 300, db=db)
+    from app.config.settings import settings
+    auth_limiter.check(("doc-upload-ip", request.client.host if request.client else "unknown"), settings.CAMPUS_UPLOAD_REQUESTS, 300, db=db)
+    # Multipart parsing provides a measured size; failed inspections also consume budget.
+    from app.config.settings import settings
+    auth_limiter.check(("upload-bytes", owner_key), 512 * 1024 * 1024, 3600,
+                       db=db, amount=file.size if file.size is not None else settings.MAX_UPLOAD_MB * 1024 * 1024)
+    auth_limiter.check(("upload-bytes-ip", request.client.host if request.client else "unknown"),
+                       settings.CAMPUS_UPLOAD_HOURLY_MB * 1024 * 1024, 3600, db=db,
+                       amount=file.size if file.size is not None else settings.MAX_UPLOAD_MB * 1024 * 1024)
     doc = await document_service.process_and_save_upload(
         db=db,
         file=file,
-        user_id=user.id if user else None
+        user_id=user.id if user else None,
+        session_token=session
     )
     doc.session_token = session
     db.commit()
@@ -93,26 +103,16 @@ def get_document_preview(
 
     mime = (doc.mime_type or "").lower()
     if mime == "application/pdf" or file_path.suffix.lower() == ".pdf":
+        import tempfile
+        from pathlib import Path
+        from app.utils.parser_sandbox import run_parser
         try:
-            pdf = fitz.open(str(file_path))
-            total = len(pdf)
-            page_idx = max(0, min(page - 1, total - 1)) if total > 0 else 0
-            pdf_page = pdf.load_page(page_idx)
-            if pdf_page.rect.width * pdf_page.rect.height * (dpi / 72) ** 2 > 16000000:
-                pdf.close()
-                raise AppException(413, "PREVIEW_TOO_LARGE", "Page dimensions exceed the preview limit.")
-            pix = pdf_page.get_pixmap(dpi=dpi)
-            png_bytes = pix.tobytes("png")
-            pdf.close()
-            return Response(content=png_bytes, media_type="image/png")
-        except AppException:
-            raise
-        except Exception:
-            raise AppException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                error_code="PREVIEW_RENDER_ERROR",
-                message="Failed to render PDF preview."
-            )
+            with tempfile.TemporaryDirectory(dir=storage_service.get_temp_dir()) as folder:
+                output = Path(folder) / 'preview.png'
+                run_parser({'operation': 'preview', 'path': file_path, 'page': page, 'dpi': dpi}, output)
+                return Response(content=output.read_bytes(), media_type='image/png')
+        except (ValueError, TimeoutError):
+            raise AppException(413, 'PREVIEW_TOO_LARGE', 'Document cannot be rendered within processing limits.')
     else:
         return FileResponse(str(file_path), media_type=mime or "image/png")
 

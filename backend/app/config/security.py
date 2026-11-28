@@ -4,17 +4,24 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, Any, Dict
 import jwt
 from jwt import InvalidTokenError
-from passlib.context import CryptContext
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError, InvalidHashError
+import bcrypt
 from app.config.settings import settings
 
 # Password hashing using argon2/bcrypt fallback
-pwd_context = CryptContext(schemes=["argon2", "bcrypt"], deprecated="auto")
+pwd_context = PasswordHasher()
 
 def hash_password(password: str) -> str:
     return pwd_context.hash(password)
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        if hashed_password.startswith(('$2a$', '$2b$', '$2y$')):
+            return bcrypt.checkpw(plain_password.encode(), hashed_password.encode())
+        return pwd_context.verify(hashed_password, plain_password)
+    except (VerificationError, InvalidHashError, ValueError):
+        return False
 
 def hash_token(token: str) -> str:
     """Computes SHA-256 hash of device tokens, refresh tokens, or OTPs."""
@@ -57,3 +64,18 @@ def verify_razorpay_signature(body: bytes, signature: str, secret: str) -> bool:
         hashlib.sha256
     ).hexdigest()
     return hmac.compare_digest(expected_signature, signature)
+
+
+def require_live_session(db, payload):
+    from app.db.models.revoked_session import RevokedSession
+    from app.utils.errors import AppException
+    from app.db.models.user import User
+    try:
+        user = db.get(User, int(payload['sub']))
+    except (ValueError, TypeError, KeyError):
+        user = None
+    if user and payload.get('ver', 0) != (user.auth_version or 0):
+        raise AppException(401, 'SESSION_REVOKED', 'Please sign in again.')
+    sid = payload.get("sid") or payload.get("jti")
+    if sid and db.get(RevokedSession, hash_token("auth:" + sid)):
+        raise AppException(401, "SESSION_REVOKED", "Please sign in again.")

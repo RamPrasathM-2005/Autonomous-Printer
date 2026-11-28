@@ -3,6 +3,23 @@ import os
 os.environ['DATABASE_URL'] = 'sqlite:///:memory:'
 os.environ['ENVIRONMENT'] = 'testing'
 os.environ['ROOT_PATH'] = ''
+os.environ['JWT_SECRET_KEY'] = 'isolated-test-signing-key-not-for-production'
+import tempfile
+import json
+import base64
+import hashlib
+from pathlib import Path
+from cryptography.fernet import Fernet
+_test_key_dir = tempfile.TemporaryDirectory(prefix='achuppori-test-keys-')
+_test_storage = tempfile.TemporaryDirectory(prefix='achuppori-test-storage-')
+os.environ['STORAGE_ROOT'] = _test_storage.name
+_test_key_file = Path(_test_key_dir.name) / 'otp.json'
+_test_key_file.write_text(json.dumps({'active': 'test1', 'keys': {'test1': {
+    'encryption': Fernet.generate_key().decode(), 'hmac': Fernet.generate_key().decode()}},
+    'legacy_encryption': base64.urlsafe_b64encode(hashlib.sha256(os.environ['JWT_SECRET_KEY'].encode()).digest()).decode()}))
+_test_key_file.chmod(0o600)
+os.environ['OTP_KEYRING_FILE'] = str(_test_key_file)
+
 os.environ['ADMIN_EMAIL'] = ''
 os.environ['ADMIN_PASSWORD'] = ''
 os.environ['ALLOWED_ORIGINS'] = '["https://nec.edu.in"]'
@@ -76,9 +93,13 @@ def gateway(monkeypatch):
 @pytest.fixture(autouse=True)
 def isolate_email_delivery(monkeypatch):
     from app.services.email_service import email_service
-    monkeypatch.setattr(email_service, "send_otp", lambda *args, **kwargs: True)
+    sent = {}
+    def capture(email, otp, *args, **kwargs):
+        sent[email] = otp
+        return True
+    monkeypatch.setattr(email_service, "send_otp", capture)
     monkeypatch.setattr(email_service, "send_order_status_notification", lambda *args, **kwargs: True)
-    yield
+    yield sent
 
 
 
@@ -105,7 +126,8 @@ def setup_test_db():
 def db_session():
     connection = engine.connect()
     transaction = connection.begin()
-    session = TestingSessionLocal(bind=connection)
+    connection.exec_driver_sql("BEGIN")
+    session = TestingSessionLocal(bind=connection, join_transaction_mode="create_savepoint")
 
     yield session
 
@@ -124,7 +146,8 @@ def client(db_session):
             pass
 
     app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app, headers={"X-Customer-Session": f"sess_{uuid.uuid4().hex}"}) as test_client:
+    with TestClient(app) as test_client:
+        test_client.headers["X-Customer-Session"] = test_client.post("/api/sessions").json()["token"]
         yield test_client
     app.dependency_overrides.clear()
 

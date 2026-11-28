@@ -274,12 +274,11 @@ class AdminService:
 
     @staticmethod
     def validate_printer_uri(uri: str) -> None:
+        from app.utils.printer_security import validate_uri
         try:
-            device = urlsplit(uri)
-            if device.scheme in ("ipp", "ipps") and device.port == 9100:
-                raise AppException("Use socket:// for raw printing on port 9100, or enter the printer's IPP endpoint.", status_code=400)
-        except ValueError:
-            raise AppException("Invalid printer device URI.", status_code=400)
+            validate_uri(uri)
+        except ValueError as exc:
+            raise AppException(422, 'INVALID_PRINTER_URI', str(exc))
 
     @staticmethod
     def create_printer(data: AdminPrinterCreate, db: Session) -> AdminPrinterItem:
@@ -1246,12 +1245,32 @@ class AdminService:
     @staticmethod
     def import_roster(file_bytes: bytes, filename: str, db: Session) -> UserImportSummary:
         records = []
-        is_xlsx = filename.lower().endswith(".xlsx") or filename.lower().endswith(".xls")
+        import zipfile
+        from itertools import islice
+        if len(file_bytes) > 5 * 1024 * 1024 or not filename.lower().endswith(('.csv', '.xlsx')):
+            raise AppException(422, 'INVALID_ROSTER', 'Use a CSV or XLSX file up to 5 MB.')
+        is_xlsx = filename.lower().endswith('.xlsx')
+        if is_xlsx:
+            try:
+                with zipfile.ZipFile(io.BytesIO(file_bytes)) as archive:
+                    entries = archive.infolist()
+                    if (len(entries) > 200 or sum(e.file_size for e in entries) > 25 * 1024 * 1024 or
+                            any(e.file_size > 10 * 1024 * 1024 or e.file_size > max(1, e.compress_size) * 100
+                                for e in entries)):
+                        raise ValueError('Archive limit')
+            except (ValueError, zipfile.BadZipFile):
+                raise AppException(422, 'INVALID_ROSTER', 'Spreadsheet exceeds import limits.')
 
         if is_xlsx:
-            wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True)
+            wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True, read_only=True, keep_links=False)
             ws = wb.active
-            rows = list(ws.iter_rows(values_only=True))
+            if (ws.max_column or 0) > 30:
+                wb.close()
+                raise AppException(422, 'INVALID_ROSTER', 'Spreadsheet exceeds the 30-column limit.')
+            rows = list(islice(ws.iter_rows(values_only=True), 5002))
+            wb.close()
+            if len(rows) > 5001:
+                raise AppException(422, 'INVALID_ROSTER', 'Import is limited to 5000 users.')
             if not rows or len(rows) < 2:
                 return UserImportSummary(total_rows=0, created=0, updated=0, failed=0, errors=["The uploaded spreadsheet is empty."])
             header = [str(h or "").strip().lower() for h in rows[0]]
@@ -1266,7 +1285,9 @@ class AdminService:
         else:
             text_content = file_bytes.decode("utf-8-sig", errors="replace")
             reader = csv.DictReader(io.StringIO(text_content))
-            for r in reader:
+            for row_index, r in enumerate(reader):
+                if row_index >= 5000 or len(r) > 30:
+                    raise AppException(422, 'INVALID_ROSTER', 'Import exceeds row or column limits.')
                 records.append({k.strip().lower(): str(v or "").strip() for k, v in r.items() if k})
 
         if not records:
@@ -1282,6 +1303,10 @@ class AdminService:
         depts_by_name = {d.name.lower(): d for d in db.query(Department).all()}
 
         for row_idx, r in enumerate(records, start=2):
+            if any(len(str(value)) > 255 for value in r.values()):
+                failed_cnt += 1
+                errors.append(f"Row {row_idx}: Field exceeds 255 characters")
+                continue
             email = r.get("email", "")
             full_name = r.get("full name", r.get("name", ""))
             roll_number = r.get("roll number", r.get("roll", r.get("roll_number", "")))
@@ -1290,7 +1315,12 @@ class AdminService:
             dept_name = r.get("department name", r.get("department", ""))
             role_str = r.get("role", "USER").upper()
 
-            if not email or "@" not in email:
+            from email_validator import validate_email, EmailNotValidError
+            try:
+                email = validate_email(email, check_deliverability=False).normalized
+            except EmailNotValidError:
+                email = ''
+            if not email:
                 failed_cnt += 1
                 errors.append(f"Row {row_idx}: Missing or invalid email '{email}'")
                 continue

@@ -1,0 +1,49 @@
+name: achuppori
+
+x-runtime: &runtime
+  image: ${ACHUPPORI_IMAGE:-achuppori-backend:release-001}
+  network_mode: host
+  env_file:
+    - ${ACHUPPORI_ENV_FILE:-/etc/achuppori/backend.env}
+  environment:
+    JWT_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES: "15"
+    JWT_ADMIN_SESSION_HOURS: "4"
+    OTP_KEYRING_FILE: /run/achuppori/otp-keys.json
+  user: "10001:10001"
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=512m
+  volumes:
+    - ${ACHUPPORI_STORAGE:-/var/lib/achuppori/storage}:/data/storage
+    - ../../web/downloads:/downloads:ro
+    - /etc/achuppori/keys/otp-keys.json:/run/achuppori/otp-keys.json:ro
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 256
+  mem_limit: 1536m
+  cpus: 2.0
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  api:
+    <<: *runtime
+    build:
+      context: ../../backend
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+  worker:
+    <<: *runtime
+    command: [python, -m, app.worker]
+    depends_on:
+      api:
+        condition: service_healthy

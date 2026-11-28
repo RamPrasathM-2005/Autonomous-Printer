@@ -10,9 +10,11 @@ from app.config.settings import settings
 from app.db.models.order import Order, OrderStatus
 from app.db.models.print_job import PrintJob, PrintJobStatus
 from app.db.models.otp import OTP
+from app.db.models.security_state import PrinterReleaseCode
+from copy import deepcopy
 from app.db.models.document import Document
 from app.db.models.payment import Payment, PaymentStatus
-from app.utils.crypto import generate_secure_otp, hash_sha256, encrypt_value, decrypt_value
+from app.utils.crypto import generate_secure_otp, hash_release_code, encrypt_value, decrypt_value
 from app.utils.errors import AppException
 from app.utils.state_machine import validate_order_transition, validate_job_transition
 
@@ -82,6 +84,9 @@ class OTPService:
         Generates distinct 6-digit cryptographic OTPs for connected station printers,
         hashes them, stores the primary in the OTP table and both in order.print_settings.
         """
+        order = db.query(Order).filter(Order.id == order_id).with_for_update().one()
+        station_id = order.print_server_id
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.OTP_TTL_MINUTES)
         # Deactivate any previous OTPs for this order
         existing = db.query(OTP).filter(OTP.order_id == order_id, OTP.active == True).all()
         for old in existing:
@@ -89,25 +94,25 @@ class OTPService:
 
         # Reserve every active code, including secondary printer codes. Codes
         # must not collide with another order or the code being renewed.
-        reserved_hashes = set()
-        for active_otp, active_order in db.query(OTP, Order).join(
-            Order, Order.id == OTP.order_id
-        ).filter(OTP.active == True).all():
-            reserved_hashes.add(active_otp.otp_hash)
-            for printer in (active_order.print_settings or {}).get("printer_otps", {}).values():
-                if isinstance(printer, dict) and printer.get("active", True):
-                    if printer.get("otp_hash"):
-                        reserved_hashes.add(printer["otp_hash"])
-                    elif printer.get("otp"):
-                        reserved_hashes.add(hash_sha256(str(printer["otp"])))
+        from sqlalchemy.exc import IntegrityError
+        from app.utils.crypto import release_code_hashes
+        previous = {r[0] for r in db.query(PrinterReleaseCode.code_hash).filter(PrinterReleaseCode.order_id == order_id).all()}
+        db.query(PrinterReleaseCode).filter(PrinterReleaseCode.order_id == order_id).delete()
 
         def unused_code():
             for _ in range(128):
                 code = generate_secure_otp(6)
-                code_hash = hash_sha256(code)
-                if code_hash not in reserved_hashes:
-                    reserved_hashes.add(code_hash)
+                hashes = release_code_hashes(code, station_id)
+                if previous.intersection(hashes) or db.query(PrinterReleaseCode).filter(PrinterReleaseCode.code_hash.in_(hashes)).first():
+                    continue
+                try:
+                    with db.begin_nested():
+                        db.add(PrinterReleaseCode(code_hash=hashes[0], order_id=order_id,
+                            cups_name='', expires_at=expires_at))
+                        db.flush()
                     return code
+                except IntegrityError:
+                    continue
             raise AppException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 error_code="CODE_GENERATION_UNAVAILABLE",
@@ -117,9 +122,9 @@ class OTPService:
         otp_p1 = unused_code()
         otp_p2 = unused_code()
 
-        hashed_p1 = hash_sha256(otp_p1)
+        hashed_p1 = hash_release_code(otp_p1, station_id)
         encrypted_p1 = encrypt_value(otp_p1)
-        hashed_p2 = hash_sha256(otp_p2)
+        hashed_p2 = hash_release_code(otp_p2, station_id)
         expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.OTP_TTL_MINUTES)
 
         otp_record = db.query(OTP).filter(OTP.order_id == order_id).with_for_update().first()
@@ -172,10 +177,11 @@ class OTPService:
                     "description": p.description or p.model or "Station printer",
                     "type": "Color" if p.supports_color else "B&W",
                     "badge": p.location or "Station",
-                    "otp": p_otp,
-                    "otp_hash": hash_sha256(p_otp),
+                    "encrypted_value": encrypt_value(p_otp),
+                    "otp_hash": hash_release_code(p_otp, station_id),
                     "active": True,
                 }
+                db.get(PrinterReleaseCode, info["otp_hash"]).cups_name = p.cups_printer_name
                 printer_otps_map[p.cups_printer_name] = info
                 if first_cups is None:
                     first_cups = p.cups_printer_name
@@ -204,7 +210,13 @@ class OTPService:
 
         order = db.query(Order).filter(Order.id == order_id).first()
         settings = dict(order.print_settings or {}) if order else {}
-        printer_otps = settings.get("printer_otps", {})
+        printer_otps = deepcopy(settings.get("printer_otps", {}))
+        for item in printer_otps.values():
+            if isinstance(item, dict):
+                encrypted = item.pop("encrypted_value", None)
+                if encrypted:
+                    item["otp"] = decrypt_value(encrypted)
+                item.pop("otp_hash", None)
 
         if not otp_record or not otp_record.encrypted_value:
             if printer_otps:
@@ -255,6 +267,11 @@ class OTPService:
         rate_key = f"server:{server_id}:ip:{client_ip or 'unknown'}"
         attempt_limit = min(settings.MAX_OTP_ATTEMPTS, settings.OTP_RATE_LIMIT_ATTEMPTS)
 
+        from app.utils.rate_limit import auth_limiter
+        auth_limiter.check(('release-station', server_id),
+                           settings.OTP_RATE_LIMIT_ATTEMPTS * 6, settings.OTP_RATE_LIMIT_WINDOW_SECONDS, db=db)
+        auth_limiter.check(('release-attempt', server_id, client_ip),
+                           settings.OTP_RATE_LIMIT_ATTEMPTS, settings.OTP_RATE_LIMIT_WINDOW_SECONDS, db=db)
         # 0. Cooldown and rate limit check
         allowed, retry_after = _otp_rate_limiter.check_rate_limit(
             rate_key,
@@ -270,7 +287,11 @@ class OTPService:
                 message=f"Too many failed OTP attempts. Please wait {retry_after} seconds before trying again."
             )
 
-        hashed_input = hash_sha256(raw_otp)
+        from app.utils.crypto import release_code_hashes
+        if not server_id:
+            raise AppException(401, 'STATION_REQUIRED', 'Station authentication is required.')
+        hashes = release_code_hashes(raw_otp, server_id)
+        hashed_input = hashes[0]
 
         # 1. Search candidate by standard OTP table hash
         matching_entry = None
@@ -281,10 +302,10 @@ class OTPService:
             .join(Order, Order.id == OTP.order_id)
             .join(PrintJob, PrintJob.order_id == Order.id)
             .join(Document, Document.id == Order.document_id)
-            .filter(OTP.otp_hash == hashed_input)
+            .filter(OTP.otp_hash.in_(hashes), Order.print_server_id == server_id)
             .order_by(OTP.active.desc(), OTP.id.desc())
             .with_for_update()
-            .all()
+            .limit(1).all()
         )
 
         if candidates:
@@ -293,7 +314,7 @@ class OTPService:
             ord_cfg = dict(ord_obj.print_settings or {})
             potps = ord_cfg.get("printer_otps", {})
             for p_cups, p_info in potps.items():
-                if isinstance(p_info, dict) and ((p_info.get("otp") == raw_otp) or (p_info.get("otp_hash") == hashed_input)):
+                if isinstance(p_info, dict) and ((p_info.get("otp") == raw_otp) or (p_info.get("otp_hash") in hashes)):
                     matched_printer_name = p_info.get("cups_printer_name") or p_cups
                     break
             if not matched_printer_name:
@@ -304,45 +325,21 @@ class OTPService:
                     or "Default_Printer"
                 )
 
-        # 2. If not matched in primary OTP row, check active orders' printer_otps dictionary
+        # Secondary codes use an indexed lookup and lock only the matching order.
         if not matching_entry:
-            recent_orders = (
-                db.query(Order, PrintJob, Document)
-                .join(PrintJob, PrintJob.order_id == Order.id)
-                .join(Document, Document.id == Order.document_id)
-                .filter(Order.status.in_([
-                    OrderStatus.WAITING_FOR_OTP,
-                    OrderStatus.RELEASED,
-                    OrderStatus.PRINTING,
-                    OrderStatus.COMPLETED
-                ]))
-                .order_by(Order.created_at.desc())
-                .with_for_update()
-                .all()
-            )
-
-            for ord_row, jb_row, dc_row in recent_orders:
-                cfg = dict(ord_row.print_settings or {})
-                potps = cfg.get("printer_otps", {})
-                for p_cups, p_info in potps.items():
-                    if (p_info.get("otp") == raw_otp) or (p_info.get("otp_hash") == hashed_input):
-                        # Found order matching this printer's OTP
-                        matched_printer_name = p_info.get("cups_printer_name") or p_cups
-                        otp_rec = (
-                            db.query(OTP)
-                            .filter(OTP.order_id == ord_row.id)
-                            .order_by(OTP.id.desc())
-                            .first()
-                        )
-                        if not otp_rec:
-                            continue
-                        matching_entry = (otp_rec, ord_row, jb_row, dc_row)
-                        break
-                if matching_entry:
-                    break
+            release = db.query(PrinterReleaseCode).filter(PrinterReleaseCode.code_hash.in_(hashes)).first()
+            if release:
+                matching_entry = (db.query(OTP, Order, PrintJob, Document)
+                    .join(Order, Order.id == OTP.order_id)
+                    .join(PrintJob, PrintJob.order_id == Order.id)
+                    .join(Document, Document.id == Order.document_id)
+                    .filter(Order.id == release.order_id).with_for_update().first())
+                matched_printer_name = release.cups_name
 
         # 3. Handle failed verification (attempt counter, lockout, and rate limiting)
         if not matching_entry:
+            from app.utils.security_events import emit
+            emit("otp_invalid")
             failed_count = _otp_rate_limiter.record_failed_attempt(
                 rate_key,
                 max_attempts=attempt_limit,
@@ -352,7 +349,7 @@ class OTPService:
 
             # An unknown code identifies no order. Throttle the requesting station;
             # do not invalidate other customers' paid release codes.
-            logger.warning("Invalid release code at %s; failures=%s", rate_key, failed_count)
+            logger.warning("Invalid release code; failures=%s", failed_count)
 
             if failed_count >= attempt_limit:
                 raise AppException(
@@ -469,6 +466,11 @@ class OTPService:
 
         now = datetime.now(timezone.utc)
 
+        from sqlalchemy import update
+        consumed = db.execute(update(OTP).where(OTP.id == otp_rec.id,
+            OTP.active == True, OTP.used_at.is_(None)).values(active=False, used_at=now)).rowcount
+        if consumed != 1:
+            raise AppException(409, 'OTP_ALREADY_USED', 'This release code has already been used.')
         # Invalidate the primary OTP record
         otp_rec.used_at = now
         otp_rec.active = False

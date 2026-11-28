@@ -347,7 +347,7 @@ async def import_user_roster(
     """
     Imports real user and department rosters from an uploaded .xlsx or .csv file.
     """
-    contents = await file.read()
+    contents = await file.read(5 * 1024 * 1024 + 1)
     return admin_service.import_roster(contents, file.filename or "roster.xlsx", db)
 
 

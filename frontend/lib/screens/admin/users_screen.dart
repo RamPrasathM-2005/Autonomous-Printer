@@ -98,6 +98,7 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   Future<void> _showEditUserDialog(Map<String, dynamic> user) async {
+    bool isSubmitting = false;
     final nameCtrl = TextEditingController(text: user['full_name'] ?? '');
     final emailCtrl = TextEditingController(text: user['email'] ?? '');
     final rollCtrl = TextEditingController(text: user['roll_number'] ?? '');
@@ -249,7 +250,9 @@ class _UsersScreenState extends State<UsersScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
+              onPressed: isSubmitting
+                  ? null
+                  : () => Navigator.of(ctx).pop(false),
               child: const Text('Cancel'),
             ),
             FilledButton(
@@ -259,46 +262,58 @@ class _UsersScreenState extends State<UsersScreen> {
                   borderRadius: BorderRadius.circular(6),
                 ),
               ),
-              onPressed: () async {
-                final cleanEmail = emailCtrl.text.trim();
-                final cleanName = nameCtrl.text.trim();
-                if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
-                  setDialogState(
-                    () => dialogError = 'Valid email address is required.',
-                  );
-                  return;
-                }
-                if (cleanName.isEmpty) {
-                  setDialogState(() => dialogError = 'Full name is required.');
-                  return;
-                }
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      if (isSubmitting) return;
+                      final cleanEmail = emailCtrl.text.trim();
+                      final cleanName = nameCtrl.text.trim();
+                      if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
+                        setDialogState(
+                          () =>
+                              dialogError = 'Valid email address is required.',
+                        );
+                        return;
+                      }
+                      if (cleanName.isEmpty) {
+                        setDialogState(
+                          () => dialogError = 'Full name is required.',
+                        );
+                        return;
+                      }
 
-                try {
-                  final updatePayload = <String, dynamic>{
-                    'full_name': cleanName,
-                    'email': cleanEmail,
-                    'roll_number': rollCtrl.text.trim().isEmpty
-                        ? null
-                        : rollCtrl.text.trim(),
-                    'department_id': selectedDept ?? 0,
-                    'role': selectedRole,
-                    'is_active': isActive,
-                  };
-                  if (passwordCtrl.text.trim().isNotEmpty) {
-                    updatePayload['password'] = passwordCtrl.text.trim();
-                  }
+                      setDialogState(() => isSubmitting = true);
+                      try {
+                        final updatePayload = <String, dynamic>{
+                          'full_name': cleanName,
+                          'email': cleanEmail,
+                          'roll_number': rollCtrl.text.trim().isEmpty
+                              ? null
+                              : rollCtrl.text.trim(),
+                          'department_id': selectedDept ?? 0,
+                          'role': selectedRole,
+                          'is_active': isActive,
+                        };
+                        if (passwordCtrl.text.trim().isNotEmpty) {
+                          updatePayload['password'] = passwordCtrl.text.trim();
+                        }
 
-                  await AdminApiService.updateUser(
-                    user['id'] as int,
-                    updatePayload,
-                  );
-                  if (ctx.mounted) Navigator.of(ctx).pop(true);
-                } catch (e) {
-                  setDialogState(() {
-                    dialogError = e.toString().replaceAll('Exception: ', '');
-                  });
-                }
-              },
+                        await AdminApiService.updateUser(
+                          user['id'] as int,
+                          updatePayload,
+                        );
+                        if (ctx.mounted) Navigator.of(ctx).pop(true);
+                      } catch (e) {
+                        if (!ctx.mounted) return;
+                        setDialogState(() => isSubmitting = false);
+                        setDialogState(() {
+                          dialogError = e.toString().replaceAll(
+                            'Exception: ',
+                            '',
+                          );
+                        });
+                      }
+                    },
               child: const Text('Save Changes'),
             ),
           ],

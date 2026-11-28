@@ -1,7 +1,9 @@
+import '../models/pricing.dart';
 import '../widgets/print_action_bar.dart';
 import '../widgets/app_scaffold.dart';
 import '../widgets/help_action.dart';
 import '../widgets/user_action.dart';
+
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -47,6 +49,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
   final ApiService _apiService = ApiService();
 
   late List<DocumentPrintConfig> _configs;
+  PrintPricing? _pricing;
 
   // Global Print Settings (applied by default to all non-customized documents)
   String _globalPaperSize = 'A4';
@@ -60,8 +63,33 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
   String? _errorMessage;
 
   static const List<String> _blockedExtensions = [
-    'exe', 'bat', 'sh', 'js', 'vbs', 'ps1', 'jar', 'html', 'htm', 'php', 'py', 'rb', 'pl', 'cmd',
-    'com', 'msi', 'scr', 'hta', 'cpl', 'msc', 'gadget', 'inf', 'reg', 'scf', 'vbe', 'wsf', 'wsh',
+    'exe',
+    'bat',
+    'sh',
+    'js',
+    'vbs',
+    'ps1',
+    'jar',
+    'html',
+    'htm',
+    'php',
+    'py',
+    'rb',
+    'pl',
+    'cmd',
+    'com',
+    'msi',
+    'scr',
+    'hta',
+    'cpl',
+    'msc',
+    'gadget',
+    'inf',
+    'reg',
+    'scf',
+    'vbe',
+    'wsf',
+    'wsh',
   ];
 
   @override
@@ -84,6 +112,8 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
         )
         .toList();
 
+    _loadPricing();
+
     WebDragDropService.register(
       onDragStateChange: (dragging) {
         if (mounted && _isDragging != dragging) {
@@ -98,6 +128,23 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
     );
   }
 
+  Future<void> _loadPricing() async {
+    try {
+      final pricing = await _apiService.fetchPricing();
+      if (!mounted) return;
+      setState(() {
+        _pricing = pricing;
+        _configs = _configs.map((c) => c.copyWith(pricing: pricing)).toList();
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _errorMessage = 'Unable to load prices. Return and try again.',
+        );
+      }
+    }
+  }
+
   @override
   void dispose() {
     WebDragDropService.unregister();
@@ -108,7 +155,9 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
     for (int i = 0; i < _configs.length; i++) {
       if (!_configs[i].hasCustomSettings) {
         _configs[i] = _configs[i].copyWith(
-          copies: _globalCopies,
+          copies: _configs[i].hasCustomCopies
+              ? _configs[i].copies
+              : _globalCopies,
           isColor: _globalIsColor,
           paperSize: _globalPaperSize,
           orientation: _globalOrientation,
@@ -125,26 +174,25 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
     });
   }
 
-
   void _updateDocumentCopies(int index, int delta) {
     setState(() {
       final current = _configs[index];
       final newCopies = (current.copies + delta).clamp(1, 100);
       _configs[index] = current.copyWith(
         copies: newCopies,
-        hasCustomSettings: true,
+        hasCustomCopies: true,
       );
     });
   }
 
   double get _totalEstimatedTotal {
-    return _configs.fold(0.0, (sum, c) => sum + c.estimatedCost);
+    return _configs.fold(0.0, (sum, c) => sum + c.estimatedCost) +
+        (_pricing?.baseFee ?? 0);
   }
 
   int get _totalCalculatedPages {
     return _configs.fold(0, (sum, c) => sum + (c.calculatedPages * c.copies));
   }
-
 
   Future<void> _openDocumentEditor(int index) async {
     final result = await Navigator.push<DocumentPrintConfig>(
@@ -152,6 +200,17 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
       MaterialPageRoute(
         builder: (_) => DocumentEditorScreen(
           initialConfig: _configs[index],
+          defaultConfig: _configs[index].copyWith(
+            copies: _globalCopies,
+            isColor: _globalIsColor,
+            paperSize: _globalPaperSize,
+            orientation: _globalOrientation,
+            sides: _globalSides,
+            rangeOption: 'all',
+            customRange: '',
+            hasCustomSettings: false,
+            hasCustomCopies: false,
+          ),
         ),
       ),
     );
@@ -183,13 +242,19 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
     if (bytes.length < 4) return false;
     final ext = filename.split('.').last.toLowerCase();
     if (ext == 'pdf') {
-      return bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46;
+      return bytes[0] == 0x25 &&
+          bytes[1] == 0x50 &&
+          bytes[2] == 0x44 &&
+          bytes[3] == 0x46;
     }
     if (ext == 'jpg' || ext == 'jpeg') {
       return bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
     }
     if (ext == 'png') {
-      return bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
+      return bytes[0] == 0x89 &&
+          bytes[1] == 0x50 &&
+          bytes[2] == 0x4E &&
+          bytes[3] == 0x47;
     }
     return true;
   }
@@ -225,7 +290,9 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
         }
 
         if (!_isMagicBytesValid(rawBytes, filename)) {
-          throw Exception('File content for "$filename" does not match its format header.');
+          throw Exception(
+            'File content for "$filename" does not match its format header.',
+          );
         }
 
         final uploadedDoc = await _apiService.uploadDocumentBytes(
@@ -237,6 +304,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
         _configs.add(
           DocumentPrintConfig(
             document: uploadedDoc,
+            pricing: _pricing,
             copies: _globalCopies,
             isColor: _globalIsColor,
             paperSize: _globalPaperSize,
@@ -283,7 +351,9 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
       }
 
       if (!_isMagicBytesValid(rawBytes, filename)) {
-        throw Exception('File content for "$filename" does not match its format header.');
+        throw Exception(
+          'File content for "$filename" does not match its format header.',
+        );
       }
 
       final uploadedDoc = await _apiService.uploadDocumentBytes(
@@ -295,6 +365,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
       _configs.add(
         DocumentPrintConfig(
           document: uploadedDoc,
+          pricing: _pricing,
           copies: _globalCopies,
           isColor: _globalIsColor,
           paperSize: _globalPaperSize,
@@ -317,6 +388,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
   }
 
   void _continueToSummary() {
+    if (_pricing == null || _configs.any((c) => c.calculatedPages == 0)) return;
     if (_configs.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please upload at least one document.')),
@@ -355,118 +427,132 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
         message: 'Adding file to print job...',
         child: LayoutBuilder(
           builder: (context, constraints) {
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Drag indicator banner
-                    if (_isDragging) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primarySurface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppTheme.primary, width: 2),
-                        ),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.file_download_rounded, color: AppTheme.primary, size: 20),
-                            SizedBox(width: 8),
-                            Text(
-                              'Drop files to add',
-                              style: TextStyle(
-                                color: AppTheme.primary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Drag indicator banner
+                      if (_isDragging) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primarySurface,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppTheme.primary,
+                              width: 2,
                             ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-
-                    // Error Banner
-                    if (_errorMessage != null) ...[
-                      _buildErrorBanner(),
-                      const SizedBox(height: 12),
-                    ],
-
-                    // Global Settings
-                    _buildGlobalSettingsCard(),
-                    const SizedBox(height: 16),
-
-                    // Documents header + add button
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Text(
-                          '${_configs.length} Document${_configs.length == 1 ? '' : 's'}',
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.textPrimary,
+                          ),
+                          child: const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.file_download_rounded,
+                                color: AppTheme.primary,
+                                size: 20,
+                              ),
+                              SizedBox(width: 8),
+                              Text(
+                                'Drop files to add',
+                                style: TextStyle(
+                                  color: AppTheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        GestureDetector(
-                          onTap: _isUploadingMore ? null : _pickMoreFiles,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
+                        const SizedBox(height: 12),
+                      ],
+
+                      // Error Banner
+                      if (_errorMessage != null) ...[
+                        _buildErrorBanner(),
+                        const SizedBox(height: 12),
+                      ],
+
+                      // Global Settings
+                      _buildGlobalSettingsCard(),
+                      const SizedBox(height: 16),
+
+                      // Documents header + add button
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Text(
+                            '${_configs.length} Document${_configs.length == 1 ? '' : 's'}',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textPrimary,
                             ),
-                            decoration: BoxDecoration(
-                              border: Border.all(color: AppTheme.border),
-                              borderRadius: BorderRadius.circular(8),
-                              color: AppTheme.surfaceWhite,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (_isUploadingMore)
-                                  const SizedBox(
-                                    width: 12,
-                                    height: 12,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 1.5,
+                          ),
+                          OutlinedButton(
+                            onPressed: _isUploadingMore ? null : _pickMoreFiles,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                border: Border.all(color: AppTheme.border),
+                                borderRadius: BorderRadius.circular(8),
+                                color: AppTheme.surfaceWhite,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (_isUploadingMore)
+                                    const SizedBox(
+                                      width: 12,
+                                      height: 12,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 1.5,
+                                        color: AppTheme.primary,
+                                      ),
+                                    )
+                                  else
+                                    const Icon(
+                                      Icons.add_rounded,
+                                      size: 14,
                                       color: AppTheme.primary,
                                     ),
-                                  )
-                                else
-                                  const Icon(Icons.add_rounded,
-                                      size: 14, color: AppTheme.primary),
-                                          Text(
-                                  _isUploadingMore ? 'Adding...' : 'Add file',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppTheme.primary,
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    _isUploadingMore ? 'Adding...' : 'Add file',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.primary,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
 
-                    // Document list
-                    _buildDocumentList(constraints.maxWidth),
-                  ],
+                      // Document list
+                      _buildDocumentList(constraints.maxWidth),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
-    ),
       // Bottom bar
       bottomNavigationBar: _buildBottomBar(),
     );
@@ -482,8 +568,11 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.error_outline_rounded,
-              size: 15, color: AppTheme.danger),
+          const Icon(
+            Icons.error_outline_rounded,
+            size: 15,
+            color: AppTheme.danger,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -493,8 +582,11 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
           ),
           GestureDetector(
             onTap: () => setState(() => _errorMessage = null),
-            child: const Icon(Icons.close_rounded,
-                size: 15, color: AppTheme.danger),
+            child: const Icon(
+              Icons.close_rounded,
+              size: 15,
+              color: AppTheme.danger,
+            ),
           ),
         ],
       ),
@@ -647,7 +739,8 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
             child: _togglePill(
               label: 'Portrait',
               selected: _globalOrientation == 'portrait',
-              onTap: () => _updateGlobalSetting(() => _globalOrientation = 'portrait'),
+              onTap: () =>
+                  _updateGlobalSetting(() => _globalOrientation = 'portrait'),
             ),
           ),
           const SizedBox(width: 6),
@@ -655,7 +748,8 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
             child: _togglePill(
               label: 'Landscape',
               selected: _globalOrientation == 'landscape',
-              onTap: () => _updateGlobalSetting(() => _globalOrientation = 'landscape'),
+              onTap: () =>
+                  _updateGlobalSetting(() => _globalOrientation = 'landscape'),
             ),
           ),
         ],
@@ -672,7 +766,8 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
             child: _togglePill(
               label: '1-Sided',
               selected: _globalSides == 'one-sided',
-              onTap: () => _updateGlobalSetting(() => _globalSides = 'one-sided'),
+              onTap: () =>
+                  _updateGlobalSetting(() => _globalSides = 'one-sided'),
             ),
           ),
           const SizedBox(width: 6),
@@ -680,7 +775,9 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
             child: _togglePill(
               label: '2-Sided',
               selected: _globalSides != 'one-sided',
-              onTap: () => _updateGlobalSetting(() => _globalSides = 'two-sided-long-edge'),
+              onTap: () => _updateGlobalSetting(
+                () => _globalSides = 'two-sided-long-edge',
+              ),
             ),
           ),
         ],
@@ -758,7 +855,9 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
               child: Icon(
                 Icons.remove_rounded,
                 size: 14,
-                color: onDecrement != null ? AppTheme.textSecondary : AppTheme.textMuted,
+                color: onDecrement != null
+                    ? AppTheme.textSecondary
+                    : AppTheme.textMuted,
               ),
             ),
           ),
@@ -780,7 +879,9 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
               child: Icon(
                 Icons.add_rounded,
                 size: 14,
-                color: onIncrement != null ? AppTheme.textSecondary : AppTheme.textMuted,
+                color: onIncrement != null
+                    ? AppTheme.textSecondary
+                    : AppTheme.textMuted,
               ),
             ),
           ),
@@ -813,10 +914,10 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
             fontWeight: FontWeight.w500,
           ),
           items: items
-              .map((item) => DropdownMenuItem<T>(
-                    value: item,
-                    child: Text('$item'),
-                  ))
+              .map(
+                (item) =>
+                    DropdownMenuItem<T>(value: item, child: Text('$item')),
+              )
               .toList(),
           onChanged: onChanged,
         ),
@@ -864,10 +965,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
                 border: Border.all(color: AppTheme.border),
               ),
               clipBehavior: Clip.antiAlias,
-              child: RealDocumentPreview(
-                document: doc,
-                isThumbnail: true,
-              ),
+              child: RealDocumentPreview(document: doc, isThumbnail: true),
             ),
             const SizedBox(width: 12),
 
@@ -888,13 +986,14 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
                   ),
                   const SizedBox(height: 3),
                   Wrap(
-                    spacing: 5, runSpacing: 5,
+                    spacing: 5,
+                    runSpacing: 5,
                     children: [
                       _specPill(c.isColor ? 'Color' : 'B&W'),
                       _specPill('${c.copies}x'),
                       _specPill(c.paperSize),
                       if (hasCustom) ...[
-                          _specPill('Custom', highlighted: true),
+                        _specPill('Custom', highlighted: true),
                       ],
                     ],
                   ),
@@ -909,7 +1008,9 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
               children: [
                 // Price
                 Text(
-                  '₹${c.estimatedCost.toStringAsFixed(0)}',
+                  _pricing == null
+                      ? 'Price unavailable'
+                      : '₹${c.estimatedCost.toStringAsFixed(2)}',
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -922,11 +1023,15 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
                   children: [
                     // quick copies stepper
                     GestureDetector(
-                      onTap: c.copies > 1 ? () => _updateDocumentCopies(index, -1) : null,
+                      onTap: c.copies > 1
+                          ? () => _updateDocumentCopies(index, -1)
+                          : null,
                       child: Icon(
                         Icons.remove_circle_outline_rounded,
                         size: 16,
-                        color: c.copies > 1 ? AppTheme.textSecondary : AppTheme.textMuted,
+                        color: c.copies > 1
+                            ? AppTheme.textSecondary
+                            : AppTheme.textMuted,
                       ),
                     ),
                     Padding(
@@ -959,7 +1064,11 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
               onTap: () => _removeDocument(index),
               child: const Padding(
                 padding: EdgeInsets.all(4),
-                child: Icon(Icons.close_rounded, size: 15, color: AppTheme.textMuted),
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 15,
+                  color: AppTheme.textMuted,
+                ),
               ),
             ),
           ],
@@ -991,8 +1100,10 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
 
   Widget _buildBottomBar() => PrintActionBar(
     details: '${_configs.length} files \u00b7 $_totalCalculatedPages pages',
-    amount: '\u20b9${_totalEstimatedTotal.toStringAsFixed(2)}',
+    amount: _pricing == null
+        ? 'Loading prices'
+        : '\u20b9${_totalEstimatedTotal.toStringAsFixed(2)}',
     action: 'Continue',
-    onPressed: _continueToSummary,
+    onPressed: _pricing == null || _isUploadingMore ? null : _continueToSummary,
   );
 }

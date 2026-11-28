@@ -42,7 +42,7 @@ def serialized_email_operation(function):
 class AuthService:
     @staticmethod
     def register(db: Session, req: RegisterRequest) -> User:
-        AuthService.verify_email_otp(req.email, req.otp, purpose="signup")
+        AuthService.verify_email_otp(req.email, req.otp, purpose="signup", db=db)
         existing = db.query(User).filter(User.email == req.email.lower()).first()
         if existing:
             raise AppException(
@@ -73,12 +73,6 @@ class AuthService:
         if clean_purpose not in {"login", "signup"}:
             raise AppException(422, "VALIDATION_ERROR", "Invalid verification purpose.")
         now = datetime.now(timezone.utc)
-        for key, value in list(cls._email_otps.items()):
-            if now - value.get("window_start", now) > timedelta(minutes=5):
-                cls._email_otps.pop(key, None)
-        if len(cls._email_otps) >= 10000 and clean_email not in cls._email_otps:
-            raise AppException(429, "RATE_LIMIT_EXCEEDED", "Please try again later.")
-
         # Check existing user registration status
         existing_user = db.query(User).filter(User.email == clean_email).first()
 
@@ -106,36 +100,26 @@ class AuthService:
                 )
 
         now = datetime.now(timezone.utc)
-        record = cls._email_otps.get(clean_email)
-
-        # Rate limit: max 3 requests within 5 minutes per email
-        if record:
-            window_start = record.get("window_start", now)
-            if now - window_start < timedelta(minutes=5):
-                if record.get("request_count", 0) >= 3:
-                    raise AppException(
-                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                        error_code="RATE_LIMIT_EXCEEDED",
-                        message="Too many verification requests. Please wait a few minutes before trying again."
-                    )
-                record["request_count"] = record.get("request_count", 0) + 1
-            else:
-                record["window_start"] = now
-                record["request_count"] = 1
-        else:
-            record = {"window_start": now, "request_count": 1}
-
-        # Cryptographically secure 6-digit OTP
+        from app.db.models.security_state import EmailChallenge
+        from app.utils.rate_limit import auth_limiter
+        from app.utils.crypto import hash_release_code
+        auth_limiter.check(('email-send', clean_email), 3, 300, db=db)
         otp = f"{secrets.randbelow(900000) + 100000}"
-        record["otp"] = otp
-        record["purpose"] = clean_purpose
-        record["expires_at"] = now + timedelta(minutes=5)
-        record["attempts"] = 0
-        cls._email_otps[clean_email] = record
+        record = db.get(EmailChallenge, clean_email)
+        if record is None:
+            record = EmailChallenge(email=clean_email)
+            db.add(record)
+        record.code_hash = hash_release_code('email:' + clean_email + ':' + otp)
+        record.purpose = clean_purpose
+        record.expires_at = now + timedelta(minutes=5)
+        record.attempts = 0
+        record.consumed = False
+        db.commit()
 
         # Dispatch via Gmail SMTP
         if not email_service.send_otp(clean_email, otp, clean_purpose):
-            record.pop("otp", None)
+            record.consumed = True
+            db.commit()
             raise AppException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 error_code="EMAIL_DELIVERY_FAILED",
@@ -144,49 +128,34 @@ class AuthService:
         return otp
 
     @classmethod
-    @serialized_email_operation
-    def verify_email_otp(cls, email: str, otp: str, consume: bool = True, purpose: str = None) -> bool:
+    def verify_email_otp(cls, email: str, otp: str, consume: bool = True, purpose: str = None, db: Session = None) -> bool:
+        from app.db.models.security_state import EmailChallenge
+        from app.utils.crypto import hash_release_code
+        from sqlalchemy import update
+        if db is None:
+            raise AppException(400, 'OTP_NOT_FOUND', 'No verification code was requested for this email.')
         clean_email = email.strip().lower()
-        clean_otp = str(otp).strip()
-
-        record = cls._email_otps.get(clean_email)
-        if not record:
-            raise AppException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                error_code="OTP_NOT_FOUND",
-                message="No verification code was requested for this email."
-            )
-
-        now = datetime.now(timezone.utc)
-        if now > record.get("expires_at", now):
-            cls._email_otps.pop(clean_email, None)
-            raise AppException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                error_code="OTP_EXPIRED",
-                message="The verification code has expired. Please request a new code."
-            )
-
-        if record.get("attempts", 0) >= 3:
-            cls._email_otps.pop(clean_email, None)
-            raise AppException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                error_code="MAX_ATTEMPTS_EXCEEDED",
-                message="Maximum verification attempts exceeded. Please request a new code."
-            )
-
-        if (not hmac.compare_digest(str(record.get("otp", "")), clean_otp) or
-                (purpose is not None and record.get("purpose") != purpose)):
-            record["attempts"] = record.get("attempts", 0) + 1
-            raise AppException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                error_code="INVALID_OTP",
-                message="Invalid verification code."
-            )
-
+        record = db.query(EmailChallenge).filter(EmailChallenge.email == clean_email).with_for_update().first()
+        if not record or record.consumed:
+            raise AppException(400, 'OTP_NOT_FOUND', 'No verification code was requested for this email.')
+        if record.expires_at.replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc):
+            raise AppException(400, 'OTP_EXPIRED', 'Request a new verification code.')
+        if record.attempts >= 3:
+            raise AppException(400, 'MAX_ATTEMPTS_EXCEEDED', 'Request a new verification code.')
+        from app.utils.crypto import release_code_hashes
+        candidates = release_code_hashes('email:' + clean_email + ':' + str(otp).strip(), '')
+        expected = next((candidate for candidate in candidates if hmac.compare_digest(record.code_hash, candidate)), candidates[0])
+        if not hmac.compare_digest(record.code_hash, expected) or (purpose and record.purpose != purpose):
+            db.execute(update(EmailChallenge).where(EmailChallenge.email == clean_email).values(attempts=EmailChallenge.attempts + 1))
+            db.commit()
+            raise AppException(400, 'INVALID_OTP', 'Invalid verification code.')
         if consume:
-            cls._email_otps.pop(clean_email, None)
-        else:
-            record["verified"] = True
+            changed = db.execute(update(EmailChallenge).where(EmailChallenge.email == clean_email,
+                EmailChallenge.consumed == False, EmailChallenge.code_hash == expected,
+                EmailChallenge.attempts < 3).values(consumed=True)).rowcount
+            if changed != 1:
+                raise AppException(400, 'INVALID_OTP', 'Verification code already used.')
+            db.commit()
         return True
 
     @staticmethod
@@ -202,7 +171,7 @@ class AuthService:
             access_expire = timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
             refresh_expire_days = settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS
 
-        token_data = {"sub": str(user.id), "role": user.role.value, "jti": uuid.uuid4().hex}
+        token_data = {"sub": str(user.id), "role": user.role.value, "ver": user.auth_version or 0, "jti": uuid.uuid4().hex}
         if is_admin:
             token_data["admin_session_exp"] = int((datetime.now(timezone.utc) + timedelta(hours=settings.JWT_ADMIN_SESSION_HOURS)).timestamp())
         access_token = create_access_token(token_data, expires_delta=access_expire)
@@ -247,7 +216,7 @@ class AuthService:
                 message="An account with this roll number already exists."
             )
 
-        cls.verify_email_otp(clean_email, req.otp, consume=False, purpose="signup")
+        cls.verify_email_otp(clean_email, req.otp, consume=True, purpose="signup", db=db)
 
         # Resolve department ID and canonical name if department exists in catalog
         dept_id = None
@@ -291,7 +260,7 @@ class AuthService:
             raise
 
         # User is securely persisted in the database; now consume the one-time verification code
-        cls._email_otps.pop(clean_email, None)
+
 
         return cls._issue_tokens(db, user)
 
@@ -310,7 +279,7 @@ class AuthService:
                 message="Email address is required."
             )
 
-        cls.verify_email_otp(target_email, req.otp, consume=False, purpose="login")
+        cls.verify_email_otp(target_email, req.otp, consume=True, purpose="login", db=db)
 
         user = db.query(User).filter(User.email == target_email).first()
         if not user:
@@ -332,7 +301,7 @@ class AuthService:
 
         res = cls._issue_tokens(db, user)
         # Authentication succeeded; consume OTP
-        cls._email_otps.pop(target_email, None)
+
         return res
 
     @staticmethod
@@ -367,7 +336,7 @@ class AuthService:
         if req.email is not None and req.email.strip() and req.email.strip().lower() != (user.email or "").lower():
             clean_email = req.email.strip().lower()
             cls_otp = req.email_otp
-            AuthService.verify_email_otp(clean_email, cls_otp or "", purpose="signup")
+            AuthService.verify_email_otp(clean_email, cls_otp or "", purpose="signup", db=db)
             existing = db.query(User).filter(User.email == clean_email, User.id != user.id).first()
             if existing:
                 raise AppException(
@@ -384,6 +353,8 @@ class AuthService:
     def login(cls, db: Session, req: LoginRequest, admin_only: bool = False) -> Tuple[User, str, str, int]:
         user = db.query(User).filter(User.email == req.email.lower()).first()
         if not user or not user.password_hash or not verify_password(req.password, user.password_hash):
+            from app.utils.security_events import emit
+            emit("authentication_failed")
             raise AppException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 error_code="UNAUTHENTICATED",
@@ -404,10 +375,14 @@ class AuthService:
                 message="Administrator privileges required."
             )
 
+        from app.config.security import pwd_context
+        if not user.password_hash.startswith('$argon2') or pwd_context.check_needs_rehash(user.password_hash):
+            user.password_hash = hash_password(req.password)
+            db.commit()
         return cls._issue_tokens(db, user)
 
     @staticmethod
-    def refresh_access_token(db: Session, refresh_token_str: str) -> Tuple[str, int]:
+    def refresh_access_token(db: Session, refresh_token_str: str) -> Tuple[str, str, int]:
         payload = decode_token(refresh_token_str)
         if not payload or payload.get("type") != "refresh":
             raise AppException(
@@ -420,9 +395,15 @@ class AuthService:
         db_token = db.query(RefreshToken).filter(
             RefreshToken.token_hash == hashed_token,
             RefreshToken.revoked == False
-        ).first()
+        ).with_for_update().first()
 
         if not db_token:
+            # A previously issued refresh token is evidence of reuse; revoke its family.
+            previous = db.query(RefreshToken).filter(RefreshToken.token_hash == hashed_token).first()
+            if previous and previous.revoked:
+                from app.utils.security_events import emit
+                emit("refresh_reused")
+                AuthService.logout(db, refresh_token_str)
             raise AppException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 error_code="INVALID_TOKEN",
@@ -458,19 +439,39 @@ class AuthService:
             access_expire = timedelta(seconds=min(remaining, settings.JWT_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES * 60))
         else:
             access_expire = timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
-        new_access_token = create_access_token(
-            {"sub": str(user.id), "role": user.role.value,
-             **({"admin_session_exp": deadline} if is_admin else {})},
-            expires_delta=access_expire
-        )
+        from sqlalchemy import update
+        from app.config.security import require_live_session
+        require_live_session(db, payload)
+        changed = db.execute(update(RefreshToken).where(
+            RefreshToken.id == db_token.id, RefreshToken.revoked == False
+        ).values(revoked=True)).rowcount
+        if changed != 1:
+            raise AppException(401, "INVALID_TOKEN", "Refresh token has already been used.")
+        token_data = {"sub": str(user.id), "role": user.role.value,
+                      "ver": user.auth_version or 0, "sid": payload.get("sid") or payload.get("jti"), "jti": uuid.uuid4().hex,
+                      **({"admin_session_exp": deadline} if is_admin else {})}
+        new_access_token = create_access_token(token_data, expires_delta=access_expire)
+        remaining_refresh = db_token_expires - datetime.now(timezone.utc)
+        new_refresh_token = create_refresh_token(token_data, expires_delta=remaining_refresh)
+        db.add(RefreshToken(user_id=user.id, token_hash=hash_token(new_refresh_token),
+                            expires_at=db_token_expires, revoked=False))
+        db.commit()
         expires_in = int(access_expire.total_seconds())
-        return new_access_token, expires_in
+        return new_access_token, new_refresh_token, expires_in
 
     @staticmethod
     def logout(db: Session, refresh_token_str: str):
         hashed_token = hash_token(refresh_token_str)
         db_token = db.query(RefreshToken).filter(RefreshToken.token_hash == hashed_token).first()
         if db_token:
+            from app.db.models.revoked_session import RevokedSession
+            payload = decode_token(refresh_token_str)
+            if payload:
+                sid = payload.get("sid") or payload.get("jti")
+                if sid:
+                    key = hash_token("auth:" + sid)
+                    if not db.get(RevokedSession, key):
+                        db.add(RevokedSession(token_hash=key))
             db_token.revoked = True
             db.commit()
 

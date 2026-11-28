@@ -43,6 +43,14 @@ def app_exception_handler(request: Request, exc: AppException) -> JSONResponse:
     return JSONResponse(status_code=exc.status_code, content=content)
 
 def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    if any(tuple(error['loc']) == ('body', 'items') and error['type'] == 'too_long'
+           for error in exc.errors()):
+        return JSONResponse(status_code=422, content={
+            'error': 'ORDER_FILE_LIMIT',
+            'message': 'An order can contain up to 10 files. Remove extra files or split them into separate orders.'})
+    if any("device_uri" in e["loc"] or "ip_address" in e["loc"] for e in exc.errors()):
+        from app.utils.security_events import emit
+        emit("printer_target_rejected")
     from fastapi.encoders import jsonable_encoder
     first_error = exc.errors()[0] if exc.errors() else {"msg": "Validation error"}
     error_msg = first_error.get("msg", "Validation error")

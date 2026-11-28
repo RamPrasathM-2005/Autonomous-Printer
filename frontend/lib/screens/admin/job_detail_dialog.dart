@@ -87,7 +87,17 @@ class _JobDetailDialogState extends State<JobDetailDialog> {
   void initState() {
     super.initState();
     _job = widget.initialData;
-    if (_job == null) {
+    const detailFields = [
+      'amount',
+      'total_sheets',
+      'is_duplex',
+      'retry_count',
+      'cups_printer_name',
+      'user_roll_number',
+      'error_code',
+      'mime_type',
+    ];
+    if (_job == null || detailFields.any((key) => !_job!.containsKey(key))) {
       _loadJob();
     }
   }

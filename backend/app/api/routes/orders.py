@@ -144,13 +144,11 @@ def get_active_order(
         ).order_by(Order.created_at.desc()).first()
 
     if not order and session_token:
-        # Search recent orders for this session token
-        candidates = db.query(Order).order_by(Order.created_at.desc()).limit(25).all()
-        for cand in candidates:
-            c_cfg = dict(cand.print_settings or {})
-            if c_cfg.get("session_token") == session_token and (cand.user_id is None or cand.user_id == user_id):
-                order = cand
-                break
+        from app.db.models.document import Document
+        order = (db.query(Order).join(Document, Document.id == Order.document_id)
+                 .filter(Document.session_token == session_token,
+                         (Order.user_id.is_(None)) | (Order.user_id == user_id))
+                 .order_by(Order.created_at.desc()).first())
 
     if not order:
         return {
@@ -467,11 +465,11 @@ def select_order_printer(
             if isinstance(v, dict) and (v.get("cups_printer_name") == chosen_printer or v.get("printer_id") == chosen_printer):
                 p_info = v
                 break
-    if p_info and p_info.get("otp"):
+    if p_info and p_info.get("encrypted_value"):
         otp_rec = db.query(OTP).filter(OTP.order_id == order.id, OTP.active == True).first()
         if otp_rec:
-            otp_rec.otp_hash = p_info.get("otp_hash") or hash_sha256(str(p_info["otp"]))
-            otp_rec.encrypted_value = encrypt_value(str(p_info["otp"]))
+            otp_rec.otp_hash = p_info["otp_hash"]
+            otp_rec.encrypted_value = p_info["encrypted_value"]
 
     db.commit()
     from app.services.email_service import email_service
@@ -495,22 +493,19 @@ def release_order_endpoint(
 @router.post("/{order_id}/cancel")
 def cancel_order_endpoint(
     order_id: str,
+    request: Request,
     payload: Optional[Dict[str, Any]] = None,
     authorization: Optional[str] = Header(None),
     x_customer_session: Optional[str] = Header(None, alias="X-Customer-Session"),
     db: Session = Depends(get_db)
 ):
-    session_token = None
-    if x_customer_session and x_customer_session.strip():
-        session_token = x_customer_session.strip()
-    elif authorization and authorization.lower().startswith("bearer "):
-        session_token = authorization.split(" ", 1)[1].strip()
+    session_token, customer = identity(request, db)
 
     reason = (payload or {}).get("reason", "Customer cancelled order")
     return order_service.cancel_order(
         db=db,
         order_id=order_id,
-        user_id=None,
+        user_id=customer.id if customer else None,
         session_token=session_token,
         reason=reason
     )
