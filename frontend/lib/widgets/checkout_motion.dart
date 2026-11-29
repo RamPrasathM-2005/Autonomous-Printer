@@ -145,8 +145,8 @@ class _SlideToPayState extends State<SlideToPay> with TickerProviderStateMixin {
                       final ink = !_enabled && !_submitting
                           ? const Color(0xFF8491AA)
                           : Color.lerp(
-                              const Color(0xFF234685),
-                              const Color(0xFF365FC2),
+                              const Color(0xFF24488D),
+                              const Color(0xFF166D83),
                               _travel.value,
                             )!;
                       return Transform.scale(
@@ -155,7 +155,7 @@ class _SlideToPayState extends State<SlideToPay> with TickerProviderStateMixin {
                           height: 56,
                           decoration: BoxDecoration(
                             gradient: const LinearGradient(
-                              colors: [Color(0xFFF1F5FF), Color(0xFFE2EBFD)],
+                              colors: [Color(0xFFEFF3FF), Color(0xFFE8F2F4)],
                             ),
                             borderRadius: BorderRadius.circular(28),
                             border: Border.all(
@@ -193,13 +193,34 @@ class _SlideToPayState extends State<SlideToPay> with TickerProviderStateMixin {
                                 ),
                               ),
                               PositionedDirectional(
+                                end: 13,
+                                top: 0,
+                                bottom: 0,
+                                child: Opacity(
+                                  opacity: (1 - _travel.value).clamp(0.0, 1.0),
+                                  child: Icon(
+                                    rtl
+                                        ? Icons
+                                              .keyboard_double_arrow_left_rounded
+                                        : Icons
+                                              .keyboard_double_arrow_right_rounded,
+                                    size: 18,
+                                    color: const Color(0xFF53768A),
+                                  ),
+                                ),
+                              ),
+                              PositionedDirectional(
                                 start: 3,
                                 top: 3,
                                 bottom: 3,
                                 width: 48 + distance * _travel.value,
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
-                                    color: ink,
+                                    gradient: LinearGradient(
+                                      begin: AlignmentDirectional.centerStart,
+                                      end: AlignmentDirectional.centerEnd,
+                                      colors: [const Color(0xFF27478B), ink],
+                                    ),
                                     borderRadius: BorderRadius.circular(24),
                                   ),
                                 ),
@@ -210,7 +231,12 @@ class _SlideToPayState extends State<SlideToPay> with TickerProviderStateMixin {
                                     borderRadius: BorderRadius.circular(28),
                                     child: FractionalTranslation(
                                       translation: Offset(
-                                        -1.2 + 2.4 * _shine.value,
+                                        (rtl ? -1 : 1) *
+                                            (-1.2 +
+                                                2.4 *
+                                                    (_dragging && !_reduce
+                                                        ? _travel.value
+                                                        : _shine.value)),
                                         0,
                                       ),
                                       child: DecoratedBox(

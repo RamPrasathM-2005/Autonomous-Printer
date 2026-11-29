@@ -89,27 +89,19 @@ The wrapper forwards normal Compose commands and adds `backup`/`restore`. It doe
 ### Prerequisites
 - Python 3.12+
 - Flutter SDK 3.47.5 / Dart 3.13.4 or a compatible SDK satisfying frontend/pubspec.yaml
-- MySQL Server (Local or Docker container)
 
-### 1. Backend Configuration
-Create `backend/.env` from `backend/.env.example`:
+### Run on a team laptop
 
-```ini
-ENVIRONMENT=development
-DATABASE_URL=mysql+pymysql://printer_user:printer_pass@127.0.0.1:3306/printer
-SECRET_KEY=local-dev-secret-key-minimum-32-chars-long
-JWT_SECRET_KEY=local-dev-jwt-secret-key-minimum-32-chars
-ADMIN_EMAIL=admin@nec.edu.in
-ADMIN_PASSWORD=AdminSecurePassword123!
-```
+From the project root, use Python to start the API, worker and web app:
 
-### 2. Running Services Locally
-
-On Windows:
 ```powershell
-# Launch all services (Backend, Worker, Print Agent, and Frontend)
-.\start_all.bat
+python run-server.py setup
+python run-server.py run
 ```
+
+Run setup on a new checkout. It creates missing local configuration and defaults a new backend to SQLite. Existing MySQL and other private settings are preserved. After pulling changes on a configured laptop, run `python run-server.py run` again. The launcher rebuilds changed frontend sources and prints the local URL.
+
+To include a configured print agent on the same computer, use `python run-local.py setup` and `python run-local.py run`. Use Ctrl+C to stop the services.
 
 Or run services individually:
 ```bash
@@ -137,11 +129,11 @@ flutter run -d chrome --web-port 3000
 Run all test suites before submitting changes:
 
 ```bash
-# Backend pytest suite (131 tests)
+# Backend tests
 cd backend
 python -m pytest tests -q
 
-# Print agent pytest suite (52 tests)
+# Print agent tests
 cd ../print-agent
 python -m pytest tests -q
 
@@ -149,12 +141,12 @@ python -m pytest tests -q
 cd ../frontend
 flutter analyze --no-pub
 
-# Frontend widget and unit test suite (54 tests)
+# Frontend tests
 flutter test --no-pub
 
-# Deployment package validation
+# Repository and launcher tests
 cd ..
-python -m unittest scripts/tests/test_deployment_package.py
+python -m pytest scripts/tests -q
 ```
 
 ---
@@ -165,8 +157,6 @@ Developed for National Engineering College (Autonomous), Kovilpatti. All rights 
 
 
 ### Local launcher security configuration
-
-Run `start.bat --no-agent` or `./start.ps1 -NoAgent` for the API, worker and web app. Use `start.bat` for a configured local print agent. The launcher prints the actual selected URL and stops its child services on Ctrl+C.
 
 Local startup requires `ENVIRONMENT=development`; production uses the deployment scripts. The launcher creates independent local OTP keys outside the checkout under the current user's `.achuppori` directory and preserves them on later runs. An explicit missing `OTP_KEYRING_FILE` is an error and must be restored. Existing private environment files and database settings are preserved. Browser cookies use the local root path and selected local origin. The frontend uses the same-origin API proxy, including hot mode.
 

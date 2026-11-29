@@ -27,3 +27,13 @@ class Payment(Base):
     
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+
+    @property
+    def gateway_attempts(self):
+        # Historical payloads may contain provider-specific fields and types.
+        if not isinstance(self.raw_payload, dict):
+            return []
+        attempts = self.raw_payload.get("gateway_attempts")
+        if not isinstance(attempts, list):
+            return []
+        return [item for item in attempts if isinstance(item, dict) and isinstance(item.get("id"), str)]

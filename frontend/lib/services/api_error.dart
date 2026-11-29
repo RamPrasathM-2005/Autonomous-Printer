@@ -215,7 +215,7 @@ class ApiError implements Exception {
     'OTP_UNAVAILABLE' => 'Unable to load the release code. Try again.',
     'PAYMENTS_UNAVAILABLE' => 'Payments unavailable. Try again later.',
     'GATEWAY_UNAVAILABLE' => 'The payment provider could not be reached. Payment status is unknown. Do not pay again if money was debited; check again shortly.',
-    'PAYMENT_PROCESSING' => 'Your bank approved the payment, but confirmation is pending. Do not pay again. Use Check payment status.',
+    'PAYMENT_PROCESSING' => 'Payment confirmation is pending. Check payment status before paying again.',
     'PAYMENT_ALREADY_CONFIRMED' =>
       'Payment is confirmed. Use Check payment status to open your order.',
     'PAYMENT_RECONCILING' || 'PAYMENT_NOT_CAPTURED' || 'PAYMENT_REQUIRED' => 'Payment confirmation is pending. Do not pay again if money was debited. Use Check payment status.',
@@ -269,6 +269,10 @@ String userError(
   }
   return fallback;
 }
+
+bool canStartCheckout(Map<String, dynamic> result) =>
+    result['orderStatus'] == 'CREATED' &&
+    const {'NOT_STARTED', 'NOT_ATTEMPTED', 'FAILED'}.contains(result['status']);
 
 String paymentStatusMessage(Map<String, dynamic> result) =>
     switch (result['status']) {

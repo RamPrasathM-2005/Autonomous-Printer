@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Request, Header, status
 from sqlalchemy.orm import Session
 from typing import Optional
 
+from app.config.settings import settings
 from app.db.session import get_db
 from app.schemas.payment import PaymentCreateRequest, PaymentCreateResponse, PaymentVerifyRequest
 from app.services.payment_service import payment_service
@@ -11,7 +12,13 @@ router = APIRouter(prefix="/api/payments", tags=["Payments"])
 
 @router.get("/capabilities")
 def payment_capabilities():
-    return {"paymentMode": "live"}
+    mode = "unavailable"
+    if settings.RAZORPAY_KEY_SECRET and settings.RAZORPAY_KEY_ID not in {"rzp_test_key_id", "test_key"}:
+        if settings.RAZORPAY_KEY_ID.startswith("rzp_test_"):
+            mode = "test"
+        elif settings.RAZORPAY_KEY_ID.startswith("rzp_live_"):
+            mode = "live"
+    return {"paymentMode": mode}
 
 @router.post("/create", dependencies=[Depends(customer_access)], response_model=PaymentCreateResponse, status_code=status.HTTP_201_CREATED)
 def create_payment(
@@ -66,7 +73,9 @@ def reconcile_payment(
             message="orderId is required."
         )
 
-    return payment_service.reconcile_payment(db, order_id)
+    result = payment_service.reconcile_payment(db, order_id)
+    db.commit()
+    return result
 
 @router.post("/webhook")
 async def razorpay_webhook(

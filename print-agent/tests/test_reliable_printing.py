@@ -33,7 +33,8 @@ def test_cups_query_failure_does_not_report_completed():
     service.mock_mode = False
     service.cups = Mock()
     service.cups.Connection.side_effect = ConnectionError("CUPS disconnected")
-    assert service.monitor_job("42") == "STATUS_UNKNOWN"
+    assert service.monitor_job("42", target_printer="Department_HP") == "STATUS_UNKNOWN"
+    service.cups.Connection.assert_called_once()
 
 
 def test_missing_selected_queue_does_not_fall_back(tmp_path):

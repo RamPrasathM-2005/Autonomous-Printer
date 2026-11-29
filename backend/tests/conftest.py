@@ -75,7 +75,9 @@ def gateway(monkeypatch):
         return entity
 
     fake = SimpleNamespace(
-        order=SimpleNamespace(create=create, payments=lambda order_id, **kw: {
+        order=SimpleNamespace(create=create, all=lambda data, **kw: {
+            "items": [o for o in orders.values() if o["receipt"] == data["receipt"]]
+        }, payments=lambda order_id, **kw: {
             "items": [p for p in payments.values() if p["order_id"] == order_id]
         }),
         payment=SimpleNamespace(fetch=lambda payment_id, **kw: payments[payment_id],

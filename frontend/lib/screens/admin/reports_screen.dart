@@ -132,9 +132,9 @@ class _ReportsScreenState extends State<ReportsScreen>
       String? endIso;
       if (_periodPreset == 'custom') {
         if (_customStartDate != null) {
-          startIso = _customStartDate!.toIso8601String();
+          startIso = _customStartDate!.toUtc().toIso8601String();
         }
-        if (_customEndDate != null) endIso = _customEndDate!.toIso8601String();
+        if (_customEndDate != null) endIso = _customEndDate!.toUtc().toIso8601String();
       }
 
       final data =
@@ -201,9 +201,9 @@ class _ReportsScreenState extends State<ReportsScreen>
       String? endIso;
       if (_periodPreset == 'custom') {
         if (_customStartDate != null) {
-          startIso = _customStartDate!.toIso8601String();
+          startIso = _customStartDate!.toUtc().toIso8601String();
         }
-        if (_customEndDate != null) endIso = _customEndDate!.toIso8601String();
+        if (_customEndDate != null) endIso = _customEndDate!.toUtc().toIso8601String();
       }
 
       final res = await AdminApiService.getDetailedPrintJobs(
@@ -259,9 +259,8 @@ class _ReportsScreenState extends State<ReportsScreen>
       setState(() {
         _periodPreset = 'custom';
         _customStartDate = picked.start;
-        _customEndDate = picked.end.add(
-          const Duration(hours: 23, minutes: 59, seconds: 59),
-        );
+        _customEndDate = DateTime(picked.end.year, picked.end.month, picked.end.day + 1)
+            .subtract(const Duration(microseconds: 1));
       });
       _fetchAnalyticsReport();
     }
@@ -274,9 +273,9 @@ class _ReportsScreenState extends State<ReportsScreen>
     String? endIso;
     if (_periodPreset == 'custom') {
       if (_customStartDate != null) {
-        startIso = _customStartDate!.toIso8601String();
+        startIso = _customStartDate!.toUtc().toIso8601String();
       }
-      if (_customEndDate != null) endIso = _customEndDate!.toIso8601String();
+      if (_customEndDate != null) endIso = _customEndDate!.toUtc().toIso8601String();
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -1536,7 +1535,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             ),
             DataColumn(
               label: const Text(
-                'Revenue (INR)',
+                'Order value (INR)',
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
               numeric: true,
@@ -1754,7 +1753,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             ),
             DataColumn(
               label: const Text(
-                'Revenue (INR)',
+                'Order value (INR)',
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
               numeric: true,

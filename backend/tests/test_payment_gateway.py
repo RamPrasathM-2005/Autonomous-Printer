@@ -308,3 +308,130 @@ def test_payment_status_explains_provider_outcome(client, checkout_order, gatewa
 
 def test_payment_status_before_checkout_is_not_started(client, checkout_order):
     assert client.post('/api/payments/reconcile', json={'orderId': checkout_order}).json()['status'] == 'NOT_STARTED'
+
+
+@pytest.mark.parametrize("same_owner", [True, False])
+def test_checkout_recovers_lost_create_response(client, checkout_order, gateway, db_session, same_owner):
+    create = gateway.order.create
+
+    def lose_response(request, **kwargs):
+        entity = create(request)
+        if not same_owner:
+            entity["notes"] = {"source_app": "other", "orderId": checkout_order}
+        raise TimeoutError()
+
+    gateway.order.create = lose_response
+    result = client.post("/api/payments/create", json={"orderId": checkout_order})
+    if same_owner:
+        assert result.status_code == 201
+        retry = client.post("/api/payments/create", json={"orderId": checkout_order})
+        assert retry.json()["razorpayOrderId"] == result.json()["razorpayOrderId"]
+    else:
+        assert result.status_code == 502
+        assert db_session.query(Payment).count() == 0
+    assert len(gateway.orders) == 1
+    assert db_session.query(OTP).count() == 0
+
+
+def test_uncertain_attempt_blocks_checkout_and_is_reported_before_print(client, checkout_order, gateway, db_session):
+    import io
+    import openpyxl
+    from app.services.export_service import ExportService
+
+    payload = checkout_payload(client, gateway, checkout_order)
+    gateway.payments[payload["razorpayPaymentId"]]["status"] = "created"
+    retry = client.post("/api/payments/create", json={"orderId": checkout_order})
+    assert retry.status_code == 409
+    assert retry.json()["error"] == "PAYMENT_PROCESSING"
+    result = client.post("/api/payments/reconcile", json={"orderId": checkout_order})
+    assert result.json()["paid"] is False
+    assert db_session.query(PrintJob).count() == 0
+    sheet = openpyxl.load_workbook(io.BytesIO(ExportService.generate_excel_report(db_session)))["Payments"]
+    headers, row = list(sheet.values)
+    record = dict(zip(headers, row))
+    assert record["Order ID"] == checkout_order
+    assert payload["razorpayPaymentId"] in record["Gateway attempts"]
+    assert record["Requested"] == 4 and record["Net captured"] == 0
+
+
+def test_unsubmitted_refund_retries_same_request(client, checkout_order, gateway, db_session):
+    from app.db.models.refund import Refund, RefundStatus
+    from app.services.refund_service import RefundService
+    payload = checkout_payload(client, gateway, checkout_order)
+    assert client.post("/api/payments/verify", json=payload).status_code == 200
+    submit = gateway.payment.refund
+    requests = []
+
+    def interrupted(payment_id, data, headers, **kwargs):
+        requests.append((payment_id, data, headers.copy()))
+        if len(requests) == 1:
+            raise ConnectionError()
+        return submit(payment_id, data)
+
+    gateway.payment.refund = interrupted
+    gateway.payment.fetch_multiple_refund = lambda *args, **kwargs: {"items": []}
+    client.post(f"/api/orders/{checkout_order}/cancel")
+    repeated_cancel = client.post(f"/api/orders/{checkout_order}/cancel")
+    assert repeated_cancel.json()["refundRequired"] is True
+    assert repeated_cancel.json()["refundStatus"] == "FAILED"
+    RefundService.reconcile_pending(db_session)
+    RefundService.reconcile_pending(db_session)
+    assert len(requests) == 2 and requests[0] == requests[1]
+    refund = db_session.query(Refund).one()
+    assert requests[0][2]["X-Refund-Idempotency"] == refund.id
+    assert refund.status == RefundStatus.COMPLETED
+    assert db_session.query(Payment).one().status == PaymentStatus.REFUNDED
+
+
+def test_late_capture_crash_before_refund_intent_is_recoverable(client, checkout_order, gateway, db_session, monkeypatch):
+    from app.services.payment_service import payment_service
+    from app.services.refund_service import refund_service
+    payload = checkout_payload(client, gateway, checkout_order)
+    assert client.post(f"/api/orders/{checkout_order}/cancel").status_code == 200
+
+    def crash(*args, **kwargs):
+        raise RuntimeError("Interrupted before recording refund")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(refund_service, "process_refund", crash)
+        with pytest.raises(RuntimeError):
+            payment_service.reconcile_payment(db_session, checkout_order)
+        db_session.rollback()
+    assert db_session.query(Payment).one().status == PaymentStatus.PENDING
+    payment_service.reconcile_pending(db_session)
+    assert db_session.query(Payment).one().status == PaymentStatus.REFUNDED
+    assert db_session.query(OTP).count() == 0
+
+
+def test_gateway_mode_and_invalid_signature(client, checkout_order, gateway):
+    assert client.get("/api/payments/capabilities").json() == {"paymentMode": "test"}
+    payload = checkout_payload(client, gateway, checkout_order)
+    payload["razorpaySignature"] = chr(0xE9) * 64
+    response = client.post("/api/payments/verify", json=payload)
+    assert response.status_code == 400 and response.json()["error"] == "INVALID_SIGNATURE"
+
+
+def test_retry_rejects_changed_quote(client, checkout_order, gateway, db_session):
+    client.post("/api/payments/create", json={"orderId": checkout_order})
+    db_session.get(Order, checkout_order).amount = 10
+    db_session.commit()
+    retry = client.post("/api/payments/create", json={"orderId": checkout_order})
+    assert retry.status_code == 409 and retry.json()["error"] == "PAYMENT_MISMATCH"
+    assert len(gateway.orders) == 1
+
+def test_report_distinguishes_refunded_payment_from_income(client, checkout_order, gateway, db_session):
+    import io
+    import openpyxl
+    from app.services.export_service import ExportService
+
+    payload = checkout_payload(client, gateway, checkout_order)
+    assert client.post("/api/payments/verify", json=payload).status_code == 200
+    assert client.post(f"/api/orders/{checkout_order}/cancel").status_code == 200
+    workbook = openpyxl.load_workbook(io.BytesIO(ExportService.generate_excel_report(db_session)))
+    headers, row = list(workbook["Payments"].values)
+    record = dict(zip(headers, row))
+    assert record["Captured payment ID"] == payload["razorpayPaymentId"]
+    assert (record["Captured"], record["Refunded"], record["Net captured"]) == (4, 4, 0)
+    assert record["Refund status"] == "COMPLETED"
+    filtered = openpyxl.load_workbook(io.BytesIO(ExportService.generate_excel_report(db_session, user_id=-1)))
+    assert filtered["Payments"].max_row == 1

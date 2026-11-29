@@ -10,7 +10,6 @@ import 'package:flutter/material.dart';
 import '../config/theme.dart';
 import '../models/document.dart';
 import '../models/order.dart';
-import '../models/payment.dart';
 import '../services/api_error.dart';
 import '../services/api_service.dart';
 import '../services/order_recovery_service.dart';
@@ -18,7 +17,6 @@ import '../services/razorpay_web_service.dart';
 import 'otp_release_screen.dart';
 import 'print_progress_screen.dart';
 import 'upload_screen.dart';
-import '../widgets/payment_failed_dialog.dart';
 import '../widgets/ui_state.dart';
 import '../services/customer_auth_service.dart';
 import '../widgets/auth_dialog.dart';
@@ -48,8 +46,8 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   late List<DocumentPrintConfig> _configs;
   bool _filesExpanded = true;
   PrintOrder? _currentOrder;
-  PaymentInitiateResponse? _payment;
   bool _busy = false;
+  bool _allowCheckout = true;
   String _busyLabel = 'Preparing checkout';
   String? _message;
 
@@ -150,10 +148,11 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       _message = null;
     });
 
+    var checkoutOpened = false;
     try {
       final order = await _ensureOrderCreated();
       final payment = await _api.createPaymentOrder(order.id);
-      _payment = payment;
+      checkoutOpened = true;
 
       if (!mounted) return;
 
@@ -165,24 +164,11 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       );
 
       if (!result.success) {
-        if (mounted) {
-          setState(() {
-            _busy = false;
-            _message = result.errorMessage == 'DISMISSED'
-                ? 'Checkout closed. You can try again.'
-                : result.errorMessage ?? 'Payment was not completed.';
-          });
-          PaymentFailedDialog.show(
-            context,
-            message: _message,
-            onCheckStatus: _currentOrder == null ? null : _checkPaymentStatus,
-            onRetry: () => _proceedToPayment(),
-            onCancel: () => _handleCancelOrder(),
-          );
-        }
+        if (!mounted) return;
+        _busy = false;
+        await _checkPaymentStatus();
         return;
       }
-
       if (mounted) setState(() => _busyLabel = 'Verifying payment');
       await _api.verifyPayment(
         orderId: order.id,
@@ -191,46 +177,26 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
         razorpaySignature: result.razorpaySignature,
       );
 
-      final confirmedOrder = await _api.getOrder(order.id);
-      OrderRecoveryService().setActiveOrder(
-        confirmedOrder.id,
-        stage: 'WAITING_FOR_OTP',
-      );
-
       if (!mounted) return;
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => OtpReleaseScreen(
-            orderId: confirmedOrder.id,
-            order: confirmedOrder,
-            configs: _configs,
-            documents: _configs.map((c) => c.document).toList(),
-            paymentId: result.razorpayPaymentId,
-          ),
-        ),
-      );
+      _busy = false;
+      await _checkPaymentStatus(paymentId: result.razorpayPaymentId);
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _message = userError(
+      if (!mounted) return;
+      if (checkoutOpened ||
+          (e is ApiError &&
+              const {
+                'PAYMENT_ALREADY_CONFIRMED',
+                'PAYMENT_PROCESSING',
+                'INVALID_STATE',
+              }.contains(e.code))) {
+        _busy = false;
+        await _checkPaymentStatus();
+      } else {
+        setState(
+          () => _message = userError(
             e,
-            fallback: _payment == null
-                ? 'Unable to start checkout. Try again shortly.'
-                : 'Payment verification failed. Check status before trying again.',
-          );
-        });
-        // Order validation and checkout setup can fail before a payment exists.
-        // Keep those errors inline instead of reporting a failed transaction.
-        if (_payment == null) return;
-        PaymentFailedDialog.show(
-          context,
-          message: _message,
-          onCheckStatus: _currentOrder == null ? null : _checkPaymentStatus,
-          onRetry: () => _proceedToPayment(),
-          onCancel: () => _handleCancelOrder(),
+            fallback: 'Unable to start checkout. Try again shortly.',
+          ),
         );
       }
     } finally {
@@ -238,7 +204,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
     }
   }
 
-  Future<void> _checkPaymentStatus() async {
+  Future<void> _checkPaymentStatus({String? paymentId}) async {
     if (_currentOrder == null || _busy) return;
     _busyLabel = 'Checking payment';
     setState(() {
@@ -252,6 +218,8 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
 
       if (!mounted) return;
 
+      _allowCheckout =
+          canStartCheckout(result) && order.status.toUpperCase() == 'CREATED';
       final s = order.status.toUpperCase();
       if (['WAITING_FOR_OTP', 'PAID', 'JOB_QUEUED'].contains(s)) {
         OrderRecoveryService().setActiveOrder(
@@ -265,6 +233,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
             builder: (_) => OtpReleaseScreen(
               orderId: order.id,
               order: order,
+              paymentId: paymentId,
               configs: _configs,
               documents: _configs.map((c) => c.document).toList(),
             ),
@@ -299,6 +268,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       }
     } catch (e) {
       if (mounted) {
+        _allowCheckout = false;
         setState(
           () => _message = userError(
             e,
@@ -782,7 +752,8 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                   )
                 else ...[
                   SlideToPay(
-                    enabled: !_busy && _fileLimitError == null,
+                    enabled:
+                        !_busy && _allowCheckout && _fileLimitError == null,
                     onConfirm: _proceedToPayment,
                   ),
 

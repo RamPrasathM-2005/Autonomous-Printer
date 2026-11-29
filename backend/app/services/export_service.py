@@ -3,6 +3,7 @@ import csv
 from html import escape
 from datetime import datetime, timezone
 from typing import Optional
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 import openpyxl
@@ -25,6 +26,10 @@ from reportlab.platypus import (
 from app.db.models.department import Department
 from app.db.models.user import User
 from app.db.models.printer import Printer
+from app.db.models.order import Order
+from app.db.models.payment import Payment, PaymentStatus
+from app.db.models.print_job import PrintJob
+from app.db.models.refund import Refund, RefundStatus
 from app.services.report_service import report_service
 
 
@@ -131,7 +136,7 @@ class ExportService:
         kpi_rows = [
             ("Total Print Jobs", s.total_jobs),
             ("Total Pages Printed", s.total_pages),
-            ("Total Revenue (INR)", f"Rs. {s.total_amount:,.2f}"),
+            ("Total print order value (INR)", f"Rs. {s.total_amount:,.2f}"),
             ("Successful Jobs", s.successful_jobs),
             ("Failed / Cancelled Jobs", s.failed_jobs + s.cancelled_jobs),
             ("Success Rate", f"{success_rate}%"),
@@ -161,7 +166,7 @@ class ExportService:
         rem_rows = [
             ("Volume Trend", analytics.remarks.volume_observation),
             ("Color vs B&W Ratio", analytics.remarks.color_ratio_observation),
-            ("Revenue & Reliability", analytics.remarks.revenue_observation),
+            ("Order value & reliability", analytics.remarks.revenue_observation),
             ("Department Distribution", analytics.remarks.department_observation),
             ("Fleet Health & Workload", analytics.remarks.fleet_observation),
         ]
@@ -182,9 +187,9 @@ class ExportService:
             "Total Pages",
             "Color Pages",
             "B&W Pages",
-            "Revenue (INR)",
+            "Print order value (INR)",
             "Workload Share %",
-            "Revenue Share %",
+            "Order value share %",
             "Active Users",
             "Printers Assigned",
         ]
@@ -230,7 +235,7 @@ class ExportService:
             "B&W Pages",
             "Utilization %",
             "Success Rate %",
-            "Revenue (INR)",
+            "Print order value (INR)",
         ]
         ws3.append(printer_headers)
         for col_idx in range(1, len(printer_headers) + 1):
@@ -336,6 +341,51 @@ class ExportService:
                 if r_idx % 2 == 1:
                     cell.fill = alt_fill
 
+        ledger = wb.create_sheet(title="Payments")
+        ledger.append(["Checkout created (UTC)", "Order ID", "Gateway order ID", "Captured payment ID",
+                       "Checkout status", "Gateway attempts", "Currency", "Requested", "Captured",
+                       "Refunded", "Net captured", "Refund status", "Gateway refund ID", "Refund review"])
+        for cell in ledger[1]:
+            cell.font = header_font
+            cell.fill = primary_fill
+        ledger.freeze_panes = "B2"
+        payments = (db.query(Payment, Order, Refund).join(Order, Order.id == Payment.order_id)
+                    .outerjoin(Refund, Refund.payment_id == Payment.id))
+        if department_id is not None:
+            department = db.get(Department, department_id)
+            payments = payments.outerjoin(User, User.id == Order.user_id).filter(or_(
+                User.department_id == department_id, Order.department.in_([department.code, department.name])))
+        if user_id is not None:
+            payments = payments.filter(Order.user_id == user_id)
+        if printer_id or job_status:
+            payments = payments.join(PrintJob, PrintJob.order_id == Order.id)
+            if printer_id:
+                payments = payments.filter(PrintJob.printer_id == printer_id)
+            if job_status:
+                payments = payments.filter(PrintJob.status == job_status.strip().upper())
+        start, end, _ = report_service.resolve_period_dates(period_preset, start_date, end_date)
+        if start:
+            payments = payments.filter(Payment.created_at >= start)
+        if end:
+            payments = payments.filter(Payment.created_at <= end)
+        for payment, order, refund in payments.order_by(Payment.created_at.desc(), Payment.id).yield_per(500):
+            if is_color is not None:
+                config = order.print_settings or {}
+                colour = str(config.get("colour", config.get("color", False))).lower()
+                if (colour in {"true", "color", "colour", "1"}) != is_color:
+                    continue
+            captured = payment.amount if payment.status in (PaymentStatus.CAPTURED, PaymentStatus.REFUNDED) else 0
+            refunded = (refund.amount if refund and refund.status == RefundStatus.COMPLETED
+                        else payment.amount if payment.status == PaymentStatus.REFUNDED else 0)
+            attempts = payment.gateway_attempts
+            ledger.append([payment.created_at.strftime("%Y-%m-%d %H:%M:%S"), order.id,
+                           payment.razorpay_order_id, payment.razorpay_payment_id, payment.status.value,
+                           ", ".join(f"{a['id']} ({a.get('status', 'unknown')})" for a in attempts),
+                           payment.currency, payment.amount, captured, refunded, captured - refunded,
+                           refund.status.value if refund else None, refund.razorpay_refund_id if refund else None,
+                           "Check the refund in Razorpay" if refund and refund.status == RefundStatus.FAILED else None])
+        ledger.auto_filter.ref = ledger.dimensions
+
         # Auto-fit columns
         for sheet in wb.worksheets:
             for col in sheet.columns:
@@ -346,7 +396,7 @@ class ExportService:
                     if "\n" in val_str:
                         val_str = val_str.split("\n")[0]
                     max_len = max(max_len, len(val_str))
-                sheet.column_dimensions[col_letter].width = max(max_len + 3, 12)
+                sheet.column_dimensions[col_letter].width = min(70, max(max_len + 3, 12)) if sheet == ledger else max(max_len + 3, 12)
 
         output = io.BytesIO()
         # Treat all report text as data, never as spreadsheet formulas.
@@ -518,7 +568,7 @@ class ExportService:
             [
                 [Paragraph("TOTAL PRINT JOBS", card_label), Paragraph(f"{s.total_jobs:,}", card_val)],
                 [Paragraph("TOTAL PAGES PRINTED", card_label), Paragraph(f"{s.total_pages:,}", card_val)],
-                [Paragraph("TOTAL REVENUE", card_label), Paragraph(f"Rs. {s.total_amount:,.2f}", card_val)],
+                [Paragraph("TOTAL ORDER VALUE", card_label), Paragraph(f"Rs. {s.total_amount:,.2f}", card_val)],
             ],
             [
                 [Paragraph("SUCCESS RATE", card_label), Paragraph(f"{success_rate}%", card_val)],
@@ -545,7 +595,7 @@ class ExportService:
         remarks_content = [
             [Paragraph("<b>Volume Trajectory:</b> " + escape(analytics.remarks.volume_observation), remark_style)],
             [Paragraph("<b>Color vs B&W Ratio:</b> " + escape(analytics.remarks.color_ratio_observation), remark_style)],
-            [Paragraph("<b>Revenue & Reliability:</b> " + escape(analytics.remarks.revenue_observation), remark_style)],
+            [Paragraph("<b>Order value & reliability:</b> " + escape(analytics.remarks.revenue_observation), remark_style)],
             [Paragraph("<b>Department Consumption:</b> " + escape(analytics.remarks.department_observation), remark_style)],
             [Paragraph("<b>Hardware Utilization:</b> " + escape(analytics.remarks.fleet_observation), remark_style)],
         ]
@@ -573,7 +623,7 @@ class ExportService:
                     Paragraph("Pages", header_cell),
                     Paragraph("Color", header_cell),
                     Paragraph("B&W", header_cell),
-                    Paragraph("Revenue", header_cell),
+                    Paragraph("Order value", header_cell),
                     Paragraph("Share %", header_cell),
                 ]
             ]
@@ -616,7 +666,7 @@ class ExportService:
                     Paragraph("Pages", header_cell),
                     Paragraph("Utilization", header_cell),
                     Paragraph("Success Rate", header_cell),
-                    Paragraph("Revenue", header_cell),
+                    Paragraph("Order value", header_cell),
                 ]
             ]
             for p in analytics.printer_stats[:10]:
@@ -758,7 +808,7 @@ class ExportService:
                 "B&W Pages",
                 "Utilization Pct",
                 "Success Rate Pct",
-                "Revenue INR",
+                "Print order value INR",
             ])
             for p in analytics.printer_stats:
                 writer.writerow([
@@ -794,9 +844,9 @@ class ExportService:
                 "Total Pages",
                 "Color Pages",
                 "B&W Pages",
-                "Revenue INR",
+                "Print order value INR",
                 "Workload Share Pct",
-                "Revenue Share Pct",
+                "Order value share pct",
                 "Active Users",
                 "Printers Count",
             ])

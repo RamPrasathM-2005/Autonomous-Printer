@@ -2,6 +2,33 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/services/api_error.dart';
 
 void main() {
+  test(
+    'checkout can resume only on an open order with a retryable outcome',
+    () {
+      for (final status in ['FAILED', 'NOT_STARTED', 'NOT_ATTEMPTED']) {
+        expect(
+          canStartCheckout({'orderStatus': 'CREATED', 'status': status}),
+          isTrue,
+        );
+        expect(
+          canStartCheckout({'orderStatus': 'CANCELLED', 'status': status}),
+          isFalse,
+        );
+      }
+      for (final status in [
+        'AUTHORIZED',
+        'PENDING',
+        'SUCCESS',
+        'REVIEW_REQUIRED',
+        null,
+      ]) {
+        expect(
+          canStartCheckout({'orderStatus': 'CREATED', 'status': status}),
+          isFalse,
+        );
+      }
+    },
+  );
   test('validation names the field without echoing server payloads', () {
     final error = ApiError.fromResponse({
       'error': 'VALIDATION_ERROR',

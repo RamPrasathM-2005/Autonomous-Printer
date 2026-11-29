@@ -371,7 +371,8 @@ class OrderService:
         - For PRINTING, RELEASED, or COMPLETED orders: raises 400 error as physical printing
           cannot be reversed.
         """
-        order = db.query(Order).filter(Order.id == order_id).with_for_update().first()
+        from app.services.payment_service import payment_service
+        order = payment_service.lock_order(db, order_id)
         if not order:
             raise AppException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -388,6 +389,15 @@ class OrderService:
             )
 
         if order.status == OrderStatus.CANCELLED:
+            from app.db.models.refund import Refund, RefundStatus
+            refund = db.query(Refund).filter_by(order_id=order.id).first()
+            if refund and refund.status != RefundStatus.NOT_REQUIRED:
+                return {
+                    "status": "SUCCESS", "orderId": order.id, "orderStatus": order.status.value,
+                    "refundRequired": True, "refundId": refund.id, "refundStatus": refund.status.value,
+                    "razorpayRefundId": refund.razorpay_refund_id, "amount": float(refund.amount),
+                    "message": "Order cancelled. Refund status: " + refund.status.value,
+                }
             return {
                 "status": "SUCCESS",
                 "orderId": order.id,
@@ -449,7 +459,7 @@ class OrderService:
             order.print_settings = cur_settings
 
         # 2. Cancel queued print job
-        job = db.query(PrintJob).filter(PrintJob.order_id == order.id).with_for_update().first()
+        job = db.query(PrintJob).filter(PrintJob.order_id == order.id).with_for_update().populate_existing().first()
         if job:
             if job.status in [PrintJobStatus.RELEASED, PrintJobStatus.PRINTING, PrintJobStatus.COMPLETED]:
                 raise AppException(

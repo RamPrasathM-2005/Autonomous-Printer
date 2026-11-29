@@ -58,6 +58,8 @@ def decode_token(token: str) -> Optional[Dict[str, Any]]:
         return None
 
 def verify_razorpay_signature(body: bytes, signature: str, secret: str) -> bool:
+    if not isinstance(signature, str) or len(signature) != 64 or not signature.isascii():
+        return False
     expected_signature = hmac.new(
         secret.encode('utf-8'),
         body,

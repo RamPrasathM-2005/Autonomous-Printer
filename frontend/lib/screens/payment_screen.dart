@@ -10,13 +10,12 @@ import '../config/theme.dart';
 
 import '../models/document.dart';
 import '../models/order.dart';
-import '../models/payment.dart';
 import '../services/api_service.dart';
 import '../services/order_recovery_service.dart';
 import '../services/razorpay_web_service.dart';
 import 'otp_release_screen.dart';
+import 'print_progress_screen.dart';
 import 'upload_screen.dart';
-import '../widgets/payment_failed_dialog.dart';
 import '../widgets/ui_state.dart';
 
 class PaymentScreen extends StatefulWidget {
@@ -35,42 +34,15 @@ class PaymentScreen extends StatefulWidget {
 
 class _PaymentScreenState extends State<PaymentScreen> {
   final _api = ApiService();
-  PaymentInitiateResponse? _payment;
   bool _busy = false;
+  bool _allowCheckout = false;
   String _busyLabel = 'Preparing checkout';
   String? _message;
   @override
   void initState() {
     super.initState();
     OrderRecoveryService().setActiveOrder(widget.order.id, stage: 'UNPAID');
-    _loadCapabilities();
-  }
-
-  Future<void> _loadCapabilities() async {
-    setState(() {
-      _busy = true;
-      _busyLabel = 'Preparing checkout';
-      _message = null;
-    });
-    try {
-      await _api.reconcilePayment(widget.order.id);
-      final current = await _api.getOrder(widget.order.id);
-      if (current.status.toUpperCase() != "CREATED") {
-        await _showConfirmedOrder();
-        return;
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(
-          () => _message = userError(
-            e,
-            fallback: 'Unable to check payment. Try again.',
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    _check(initial: true);
   }
 
   Future<void> _showConfirmedOrder({String? paymentId}) async {
@@ -80,7 +52,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
     for (int attempt = 0; attempt < 5; attempt++) {
       order = await _api.getOrder(widget.order.id);
       final s = order.status.toUpperCase();
-      if (s == 'WAITING_FOR_OTP' || s == 'PAID' || s == 'JOB_QUEUED') break;
+      if (s != 'CREATED') break;
       if (attempt < 4) {
         await Future.delayed(const Duration(milliseconds: 500));
       }
@@ -101,6 +73,18 @@ class _PaymentScreenState extends State<PaymentScreen> {
           ),
         ),
       );
+    } else if (s == 'PRINTING' || s == 'RELEASED') {
+      OrderRecoveryService().updateActiveStage('PRINTING');
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PrintProgressScreen(
+            orderId: widget.order.id,
+            otp: '',
+            printServerId: widget.order.printServerId,
+          ),
+        ),
+      );
     } else {
       setState(
         () => _message = s == 'CREATED'
@@ -117,15 +101,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
       _busyLabel = 'Preparing checkout';
       _message = null;
     });
+    var checkoutOpened = false;
     try {
-      await _api.reconcilePayment(widget.order.id);
-      final current = await _api.getOrder(widget.order.id);
-      if (current.status.toUpperCase() != 'CREATED') {
-        await _showConfirmedOrder();
-        return;
-      }
       final payment = await _api.createPaymentOrder(widget.order.id);
-      _payment = payment;
+      checkoutOpened = true;
       if (!mounted) return;
       setState(() => _busyLabel = 'Complete payment in Razorpay');
       final result = await RazorpayWebService.openCheckout(
@@ -134,21 +113,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
         amount: payment.amount,
       );
       if (!result.success) {
-        if (mounted) {
-          setState(() {
-            _busy = false;
-            _message = result.errorMessage == 'DISMISSED'
-                ? 'Checkout closed. You can try again.'
-                : result.errorMessage ?? 'Payment was not completed.';
-          });
-          PaymentFailedDialog.show(
-            context,
-            message: _message,
-            onCheckStatus: _check,
-            onRetry: () => _pay(),
-            onCancel: () => _handleCancelOrder(),
-          );
-        }
+        if (!mounted) return;
+        _busy = false;
+        await _check();
         return;
       }
       if (mounted) setState(() => _busyLabel = 'Verifying payment');
@@ -160,24 +127,22 @@ class _PaymentScreenState extends State<PaymentScreen> {
       );
       await _showConfirmedOrder(paymentId: result.razorpayPaymentId);
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _message = userError(
+      if (!mounted) return;
+      if (checkoutOpened ||
+          (e is ApiError &&
+              const {
+                'PAYMENT_ALREADY_CONFIRMED',
+                'PAYMENT_PROCESSING',
+                'INVALID_STATE',
+              }.contains(e.code))) {
+        _busy = false;
+        await _check();
+      } else {
+        setState(
+          () => _message = userError(
             e,
-            fallback: _payment == null
-                ? 'Unable to start checkout. Try again shortly.'
-                : 'Payment unconfirmed. Check status before paying again.',
-          );
-        });
-        // A rejected checkout setup is not a failed payment attempt.
-        if (_payment == null) return;
-        PaymentFailedDialog.show(
-          context,
-          message: _message,
-          onCheckStatus: _check,
-          onRetry: () => _pay(),
-          onCancel: () => _handleCancelOrder(),
+            fallback: 'Unable to start checkout. Try again shortly.',
+          ),
         );
       }
     } finally {
@@ -185,7 +150,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
     }
   }
 
-  Future<void> _check() async {
+  Future<void> _check({bool initial = false}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -195,13 +160,19 @@ class _PaymentScreenState extends State<PaymentScreen> {
     try {
       final result = await _api.reconcilePayment(widget.order.id);
       if (!mounted) return;
+      _allowCheckout = canStartCheckout(result);
       if (result['paid'] == true) {
         await _showConfirmedOrder();
       } else {
-        setState(() => _message = paymentStatusMessage(result));
+        setState(
+          () => _message = initial && _allowCheckout
+              ? null
+              : paymentStatusMessage(result),
+        );
       }
     } catch (e) {
       if (mounted) {
+        _allowCheckout = false;
         setState(
           () => _message = userError(
             e,
@@ -617,7 +588,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     ),
                   ),
 
-                SlideToPay(enabled: !_busy, onConfirm: _pay),
+                SlideToPay(enabled: !_busy && _allowCheckout, onConfirm: _pay),
 
                 const SizedBox(height: 6),
 

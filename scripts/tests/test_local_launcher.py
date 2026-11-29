@@ -1,7 +1,38 @@
 import json
 from pathlib import Path
+import runpy
+import sys
+from unittest.mock import Mock
 import pytest
 from scripts import project
+
+
+@pytest.mark.parametrize("entry,args,server,with_agent", [
+    ("run-local.py", [], False, True),
+    ("run-local.py", ["run", "--no-agent"], False, False),
+    ("run-server.py", ["run"], True, False),
+])
+def test_launcher_starts_requested_services(monkeypatch, entry, args, server, with_agent):
+    # Run the actual entry point and parser, stopping at the service boundary.
+    monkeypatch.setattr(project, "PYTHON", Path(sys.executable))
+    monkeypatch.setattr(sys, "argv", [entry, *args, "--port", "3002", "--hot", "--build"])
+    serve = Mock()
+    monkeypatch.setattr(project, "serve", serve)
+    runpy.run_path(str(project.ROOT / entry), run_name="__main__")
+    serve.assert_called_once_with(hot=True, force=True, with_agent=with_agent, server=server, port=3002)
+
+
+def test_launcher_forwards_arguments_and_exit_status_to_project_python(monkeypatch):
+    entry = project.ROOT / "run-server.py"
+    monkeypatch.setattr(project, "PYTHON", Path(sys.executable))
+    monkeypatch.setattr(sys, "executable", "other-python")
+    monkeypatch.setattr(sys, "argv", [str(entry), "run", "--port", "3002"])
+    launch = Mock(return_value=23)
+    monkeypatch.setattr(project.subprocess, "call", launch)
+    with pytest.raises(SystemExit) as result:
+        runpy.run_path(str(entry), run_name="__main__")
+    assert result.value.code == 23
+    launch.assert_called_once_with([str(project.PYTHON), str(entry), "run", "--port", "3002"])
 
 
 def test_local_environment_preserves_keys_and_scopes_cookies(tmp_path, monkeypatch):
