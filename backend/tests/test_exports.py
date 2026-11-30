@@ -1,4 +1,5 @@
 import io
+from datetime import datetime
 import pytest
 import openpyxl
 from fastapi.testclient import TestClient
@@ -100,7 +101,8 @@ def test_generate_excel_and_pdf_exports(db_session):
         order_id=order.id,
         server_id=server.id,
         printer_id=printer.id,
-        status=PrintJobStatus.COMPLETED
+        status=PrintJobStatus.COMPLETED,
+        created_at=datetime(2026, 11, 28, 20, 0, 0),
     )
     db_session.add(job)
     db_session.commit()
@@ -141,6 +143,8 @@ def test_generate_excel_and_pdf_exports(db_session):
         assert row2[0] == "job_exp_01"
         assert row2[1] == "Lab_Report_Export.pdf"
         assert row2[5] == 5  # pages
+        assert ws4.cell(1, 12).value == "Timestamp (IST)"
+        assert row2[11] == "2026-11-29 01:30:00 IST"
 
         # 2. Test PDF Export
         pdf_res = client.get('/api/reports/export/pdf', headers=headers)

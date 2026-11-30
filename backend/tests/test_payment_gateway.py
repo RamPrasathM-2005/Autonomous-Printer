@@ -421,15 +421,20 @@ def test_retry_rejects_changed_quote(client, checkout_order, gateway, db_session
 
 def test_report_distinguishes_refunded_payment_from_income(client, checkout_order, gateway, db_session):
     import io
+    from datetime import datetime
     import openpyxl
     from app.services.export_service import ExportService
 
     payload = checkout_payload(client, gateway, checkout_order)
     assert client.post("/api/payments/verify", json=payload).status_code == 200
     assert client.post(f"/api/orders/{checkout_order}/cancel").status_code == 200
+    payment = db_session.query(Payment).one()
+    payment.created_at = datetime(2026, 11, 28, 20, 0, 0)
+    db_session.commit()
     workbook = openpyxl.load_workbook(io.BytesIO(ExportService.generate_excel_report(db_session)))
     headers, row = list(workbook["Payments"].values)
     record = dict(zip(headers, row))
+    assert record["Checkout created (IST)"] == "2026-11-29 01:30:00 IST"
     assert record["Captured payment ID"] == payload["razorpayPaymentId"]
     assert (record["Captured"], record["Refunded"], record["Net captured"]) == (4, 4, 0)
     assert record["Refund status"] == "COMPLETED"
