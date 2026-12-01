@@ -168,7 +168,7 @@ class CupsService:
             return out_path
         except Exception as exc:
             out_path.unlink(missing_ok=True)
-            raise CupsException('Document preparation failed. Check the file and page selection.', error_code='DOCUMENT_PREPARATION_FAILED') from exc
+            raise CupsException('Document preparation failed. ' + str(exc), error_code='DOCUMENT_PREPARATION_FAILED') from exc
 
     def is_printer_out_of_paper(self, printer_name=None) -> bool:
         """Checks if the printer currently has a media-empty or paper-out condition."""

@@ -63,7 +63,7 @@ def inspect(path, mime):
 
 
 
-def restrict(workspace):
+def restrict(workspace, filesystem_isolated=False):
     if sys.platform == 'win32':
         return  # Development tests only; production runs Linux.
     import os, ctypes, ctypes.util, resource, platform
@@ -80,35 +80,36 @@ def restrict(workspace):
         raise RuntimeError('Cannot enable no_new_privs.')
     if platform.machine().lower() not in ('x86_64', 'aarch64', 'arm64'):
         raise RuntimeError('Unsupported document sandbox architecture.')
-    # Landlock ABI 1 filesystem rights; unsupported kernels fail closed.
-    class Ruleset(ctypes.Structure):
-        _fields_ = [('handled_access_fs', ctypes.c_uint64)]
-    class PathRule(ctypes.Structure):
-        _fields_ = [('allowed_access', ctypes.c_uint64), ('parent_fd', ctypes.c_int32)]
-    rights = (1 << 13) - 1
-    rules = Ruleset(rights)
-    fd = libc.syscall(444, ctypes.byref(rules), ctypes.sizeof(rules), 0)
-    if fd < 0:
-        raise RuntimeError('Landlock is required for document processing.')
-    try:
-        from pathlib import Path
-        paths = [(str(workspace), rights)]
-        read = (1 << 0) | (1 << 2) | (1 << 3)
-        for path in {sys.prefix, sys.base_prefix, '/usr', '/lib', '/lib64', '/etc/fonts', '/etc/ld.so.cache', '/dev/urandom'}:
-            if Path(path).exists():
-                paths.append((path, read if Path(path).is_dir() else (1 << 2)))
-        for path, access in paths:
-            handle = os.open(path, os.O_PATH | os.O_CLOEXEC)
-            try:
-                rule = PathRule(access, handle)
-                if libc.syscall(445, fd, 1, ctypes.byref(rule), 0) != 0:
-                    raise RuntimeError('Cannot restrict document filesystem.')
-            finally:
-                os.close(handle)
-        if libc.syscall(446, fd, 0) != 0:
-            raise RuntimeError('Cannot activate document filesystem restriction.')
-    finally:
-        os.close(fd)
+    if not filesystem_isolated:
+        # Landlock ABI 1 filesystem rights; unsupported kernels fail closed.
+        class Ruleset(ctypes.Structure):
+            _fields_ = [('handled_access_fs', ctypes.c_uint64)]
+        class PathRule(ctypes.Structure):
+            _fields_ = [('allowed_access', ctypes.c_uint64), ('parent_fd', ctypes.c_int32)]
+        rights = (1 << 13) - 1
+        rules = Ruleset(rights)
+        fd = libc.syscall(444, ctypes.byref(rules), ctypes.sizeof(rules), 0)
+        if fd < 0:
+            raise RuntimeError('Landlock is required for document processing.')
+        try:
+            from pathlib import Path
+            paths = [(str(workspace), rights)]
+            read = (1 << 0) | (1 << 2) | (1 << 3)
+            for path in {sys.prefix, sys.base_prefix, '/usr', '/lib', '/lib64', '/etc/fonts', '/etc/ld.so.cache', '/dev/urandom'}:
+                if Path(path).exists():
+                    paths.append((path, read if Path(path).is_dir() else (1 << 2)))
+            for path, access in paths:
+                handle = os.open(path, os.O_PATH | os.O_CLOEXEC)
+                try:
+                    rule = PathRule(access, handle)
+                    if libc.syscall(445, fd, 1, ctypes.byref(rule), 0) != 0:
+                        raise RuntimeError('Cannot restrict document filesystem.')
+                finally:
+                    os.close(handle)
+            if libc.syscall(446, fd, 0) != 0:
+                raise RuntimeError('Cannot activate document filesystem restriction.')
+        finally:
+            os.close(fd)
     lib.seccomp_init.restype = ctypes.c_void_p
     lib.seccomp_rule_add.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.c_uint]
     lib.seccomp_load.argtypes = [ctypes.c_void_p]
@@ -213,10 +214,18 @@ def process(request):
 if __name__ == '__main__':
     from pathlib import Path
     manifest = Path(sys.argv[1]).resolve()
+    stage = 'sandbox'
     try:
         request = json.loads(manifest.read_text())
-        restrict(manifest.parent)
+        restrict(manifest.parent, filesystem_isolated=sys.argv[2:] == ['--filesystem-isolated'])
+        stage = 'document'
         result = process(request)
         (manifest.parent / 'result.json').write_text(json.dumps({'pages': result}))
-    except Exception:
+    except Exception as exc:
+        error = ('SANDBOX_UNAVAILABLE' if stage == 'sandbox' else
+                 'DEPENDENCY_MISSING' if isinstance(exc, ImportError) else 'DOCUMENT_INVALID')
+        try:
+            (manifest.parent / 'result.json').write_text(json.dumps({'error': error}))
+        except OSError:
+            pass
         sys.exit(1)
