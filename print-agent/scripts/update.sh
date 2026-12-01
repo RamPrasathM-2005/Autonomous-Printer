@@ -4,6 +4,8 @@ set -euo pipefail
 [[ $EUID == 0 && "${1:-}" == --maintenance ]] || { echo 'Run sudo bash print-agent/scripts/update.sh --maintenance after draining/disabling this station.'; exit 1; }
 exec 9>/run/lock/achuppori-agent-update.lock
 flock -n 9 || { echo 'An agent update is already running.'; exit 1; }
+apt-get update
+apt-get install -y --no-install-recommends bubblewrap libseccomp2
 SOURCE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGET="$(systemctl show print-agent.service --property=WorkingDirectory --value)"
 OWNER="$(systemctl show print-agent.service --property=User --value)"
