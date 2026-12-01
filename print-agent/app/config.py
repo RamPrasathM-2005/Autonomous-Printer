@@ -37,6 +37,6 @@ class Config:
     PRINTER_NAME: str = os.getenv("PRINTER_NAME", "")
     PORT: int = int(os.getenv("PORT", "5001"))
     MOCK_CUPS: bool = os.getenv("MOCK_CUPS", "false").lower() in ("true", "1", "yes")
-    INTERNAL_AGENT_TOKEN: str = os.getenv("INTERNAL_AGENT_TOKEN") or os.getenv("AGENT_TOKEN") or "ci-agent-device-token-for-isolated-tests"
+    INTERNAL_AGENT_TOKEN: str = os.getenv("INTERNAL_AGENT_TOKEN") or os.getenv("AGENT_TOKEN") or ""
 
 config = Config()

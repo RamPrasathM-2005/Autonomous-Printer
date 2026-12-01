@@ -3,6 +3,33 @@ from sqlalchemy import create_engine, inspect, select, func, text
 from sqlalchemy.orm import sessionmaker
 from app.db.base import Base
 from app.db.models.user import User, UserRole
+import pytest
+
+
+@pytest.mark.parametrize("role", [UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.USER])
+def test_bootstrap_never_reactivates_changes_password_or_promotes_existing_user(db_session, monkeypatch, role):
+    from app.config import database
+    from app.config.settings import settings
+    from app.config.security import hash_password
+    from app.main import _ensure_admin_user
+    from app.db.seed import create_initial_admin
+    password_hash = hash_password("the-users-changed-password")
+    user = User(email="existing@nec.edu.in", full_name="Individual Staff",
+                password_hash=password_hash, role=role, is_active=False, auth_version=7)
+    db_session.add(user)
+    db_session.commit()
+    monkeypatch.setattr(settings, "ADMIN_EMAIL", user.email)
+    monkeypatch.setattr(settings, "ADMIN_PASSWORD", "old-configured-bootstrap-password")
+    monkeypatch.setattr(database, "SessionLocal", lambda: db_session)
+    monkeypatch.setattr(db_session, "close", lambda: None)
+    _ensure_admin_user()
+    assert create_initial_admin(db_session) is False
+    db_session.refresh(user)
+    assert not user.is_active
+    assert user.password_hash == password_hash
+    assert user.full_name == "Individual Staff"
+    assert user.role == role
+    assert user.auth_version == 7
 
 
 def test_reset_removes_legacy_tables_and_seeds_only_admin(tmp_path, monkeypatch):
@@ -27,7 +54,9 @@ def test_reset_removes_legacy_tables_and_seeds_only_admin(tmp_path, monkeypatch)
         assert len(users) == 1 and users[0].role == UserRole.ADMIN
         assert users[0].department_id is None
         for table in Base.metadata.tables.values():
-            if table.name != "users":
+            if table.name == "security_migrations":
+                assert db.scalar(select(func.count()).select_from(table)) == 1
+            elif table.name != "users":
                 assert db.scalar(select(func.count()).select_from(table)) == 0
     engine.dispose()
 
@@ -102,3 +131,19 @@ def test_data_cleanup_preserves_recreated_sqlite_inside_storage(tmp_path):
     reset.clear_path(storage, database.resolve())
     assert database.read_bytes() == b"admin-database"
     assert not (storage / "customer.pdf").exists()
+
+
+def test_bootstrap_is_consumed_after_staff_renames_or_deletes_account(db_session, monkeypatch):
+    from app.db.seed import create_initial_admin
+    from app.config.settings import settings
+    monkeypatch.setattr(settings, 'ADMIN_EMAIL', 'first@example.invalid')
+    monkeypatch.setattr(settings, 'ADMIN_PASSWORD', 'temporary-bootstrap-password')
+    assert create_initial_admin(db_session)
+    user = db_session.query(User).one()
+    user.email = 'renamed@example.invalid'
+    db_session.commit()
+    assert not create_initial_admin(db_session)
+    db_session.delete(user)
+    db_session.commit()
+    assert not create_initial_admin(db_session)
+    assert db_session.query(User).count() == 0

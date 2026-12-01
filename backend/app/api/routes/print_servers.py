@@ -44,7 +44,7 @@ def _update_server_offline_status(server: PrintServer, db: Session):
 
 @router.get("/pricing")
 def public_pricing():
-    return {"per_page_rate": settings.PER_PAGE_RATE, "color_rate": 10.0, "base_fee": settings.BASE_FEE}
+    return {"per_page_rate": settings.PER_PAGE_RATE, "color_rate": settings.COLOR_PAGE_RATE, "base_fee": settings.BASE_FEE}
 
 
 @router.get("", response_model=List[PrintServerResponse])

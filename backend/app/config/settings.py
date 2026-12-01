@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     OTP_RATE_LIMIT_WINDOW_SECONDS: int = 60
 
     PER_PAGE_RATE: float = 2.00
+    COLOR_PAGE_RATE: float = Field(default=10.00, gt=0, allow_inf_nan=False)
     BASE_FEE: float = 0.00
 
     # Email Configuration for Student Email OTP (Gmail SMTP)
@@ -71,10 +72,14 @@ class Settings(BaseSettings):
     ALLOWED_ORIGINS: Union[List[str], str] = ["https://nec.edu.in"]
 
     HEARTBEAT_TIMEOUT_SECONDS: int = 120
+    RECONCILE_INTERVAL_SECONDS: int = Field(default=15, ge=1, le=300)
+    WORKER_HEALTH_TIMEOUT_SECONDS: int = Field(default=120, ge=30, le=3600)
 
     # Initial Admin & Seed Credentials (loaded from .env)
     ALLOWED_STUDENT_EMAIL_DOMAINS: Union[List[str], str] = ["nec.edu.in"]
-    ADMIN_EMAIL: str = "achupporihelpdesk@gmail.com"
+    STAFF_ACCESS_TEAM: str = ""
+    STAFF_ACCESS_AUDIENCE: str = ""
+    ADMIN_EMAIL: str = ""
     ADMIN_PASSWORD: str = ""
     ADMIN_NAME: str = "Platform Administrator"
     INTERNAL_AGENT_TOKEN: str = ""

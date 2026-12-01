@@ -14,6 +14,7 @@ def main():
         from sqlalchemy import text
 
         required = ('JWT_SECRET_KEY', 'ADMIN_EMAIL', 'SMTP_HOST', 'SMTP_USER',
+                    'STAFF_ACCESS_TEAM', 'STAFF_ACCESS_AUDIENCE',
                     'SMTP_PASSWORD', 'SMTP_FROM_EMAIL', 'RAZORPAY_KEY_ID',
                     'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET')
         invalid = [key for key in required if not getattr(settings, key, '')

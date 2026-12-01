@@ -162,9 +162,8 @@ class OTPService:
                         Printer.is_enabled == True
                     ).all()
             # A release code may target only real printers assigned to this station.
-            db_printers = [p for p in db_printers if
-                (not cur_settings.get("colour") or p.supports_color) and
-                (cur_settings.get("sides", "one-sided") == "one-sided" or p.supports_duplex)]
+            from app.services.printer_availability import supports_settings
+            db_printers = [p for p in db_printers if supports_settings(p, cur_settings)]
             printer_otps_map = {}
             first_cups = None
             first_name = None

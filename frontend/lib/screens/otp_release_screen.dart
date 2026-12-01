@@ -110,12 +110,9 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
 
       if (!mounted) return;
 
-      // Load active printers from database for this print station or department
       List<Printer> loadedPrinters = [];
       try {
-        loadedPrinters = await _apiService.fetchPrinters(
-          serverId: order.printServerId,
-        );
+        loadedPrinters = await _apiService.getOrderPrinters(order.id);
       } catch (_) {}
 
       if (!mounted) return;
@@ -200,11 +197,15 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                   10)) {
         _lastPrinterRefresh = DateTime.now();
         try {
-          final printers = await _apiService.fetchPrinters(
-            serverId: updated.printServerId,
-          );
+          final printers = await _apiService.getOrderPrinters(updated.id);
           if (!mounted) return;
-          setState(() => _availablePrinters = printers);
+          setState(() {
+            _availablePrinters = printers;
+            if (!_isPrinterLocked &&
+                !printers.any((p) => p.cupsQueueName == _selectedPrinterName)) {
+              _selectedPrinterName = printers.firstOrNull?.cupsQueueName;
+            }
+          });
         } catch (_) {}
       }
       setState(() {

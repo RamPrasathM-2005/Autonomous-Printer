@@ -169,17 +169,13 @@ class JobService:
                     order.status = OrderStatus.FAILED
                     order.updated_at = now
 
-                # Trigger automatic refund for final failure
+                reason = update.message or "Print failed after retries"
+                refund_service.request_refund(db, order.id, reason)
+                db.commit()
                 try:
-                    refund_service.process_refund(
-                        db=db,
-                        order_id=order.id,
-                        reason=update.message or "Print failed after retries"
-                    )
-                except Exception:
-                    logging.getLogger(__name__).exception(
-                        "Refund processing failed for order %s, job %s, station %s",
-                        order.id, job.id, server_id)
+                    refund_service.process_refund(db, order.id, reason)
+                except AppException:
+                    logging.getLogger(__name__).warning("Refund deferred for failed job %s", job.id)
 
         db.commit()
         db.refresh(job)

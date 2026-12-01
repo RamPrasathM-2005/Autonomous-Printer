@@ -54,5 +54,10 @@ find "$WEB" -type d -exec chmod 755 {} \;
 find "$WEB" -type f -exec chmod 644 {} \;
 ln -s "$WEB" "$WEB_BASE/current.next"
 mv -Tf "$WEB_BASE/current.next" "$WEB_BASE/current"
-curl -fsS --max-time 15 https://nec.edu.in/achuppori/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["status"] == "healthy"'
+echo "ACTIVATED: backend and frontend release $RELEASE are now selected. Previous release: $OLD"
+if ! curl -fsS --max-time 15 https://nec.edu.in/achuppori/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["status"] == "healthy"'; then
+    echo 'ACTIVATED BUT PUBLIC VERIFICATION FAILED. The new release remains selected; do not rerun this upgrade.' >&2
+    echo 'Keep payments paused. Inspect local /health, the current symlink, Apache and Cloudflare access before following the rollback guide.' >&2
+    exit 2
+fi
 echo 'Backend and frontend updated. Complete the admin/payment/agent/physical-print checks in the guide.'

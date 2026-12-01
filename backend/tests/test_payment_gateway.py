@@ -393,7 +393,7 @@ def test_late_capture_crash_before_refund_intent_is_recoverable(client, checkout
         raise RuntimeError("Interrupted before recording refund")
 
     with monkeypatch.context() as patch:
-        patch.setattr(refund_service, "process_refund", crash)
+        patch.setattr(refund_service, "request_refund", crash)
         with pytest.raises(RuntimeError):
             payment_service.reconcile_payment(db_session, checkout_order)
         db_session.rollback()

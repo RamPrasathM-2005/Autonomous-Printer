@@ -36,7 +36,7 @@ services:
     build:
       context: ../../backend
     healthcheck:
-      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/health', timeout=3)"]
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/health/live', timeout=3)"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -44,6 +44,12 @@ services:
   worker:
     <<: *runtime
     command: [python, -m, app.worker]
+    healthcheck:
+      test: [CMD, python, -m, app.services.worker_health]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     depends_on:
       api:
         condition: service_healthy

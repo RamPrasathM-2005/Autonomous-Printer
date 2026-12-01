@@ -25,6 +25,23 @@ def available(printer, server):
     return printer.is_active and printer_state(printer, server) in ('READY', 'BUSY')
 
 
+def supports_settings(printer, config):
+    return ((not config.get('colour', False) or printer.supports_color) and
+            (config.get('sides', 'one-sided') == 'one-sided' or printer.supports_duplex))
+
+
+def eligible_order_printers(db, order):
+    """Use the same current eligibility for checkout, receipt and confirmation."""
+    from app.db.models.printer import Printer
+    from app.db.models.print_server import PrintServer
+    server = db.get(PrintServer, order.print_server_id)
+    config = order.print_settings or {}
+    selected = config.get('cups_printer_name') or config.get('selected_printer')
+    printers = db.query(Printer).filter_by(server_id=order.print_server_id).order_by(Printer.id).all()
+    return [p for p in printers if available(p, server) and supports_settings(p, config) and
+            (not config.get('printer_selection_locked') or selected in (p.id, p.cups_printer_name))]
+
+
 def order_problem(db, order, job):
     from app.db.models.printer import Printer
     from app.db.models.print_server import PrintServer

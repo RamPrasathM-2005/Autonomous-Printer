@@ -159,7 +159,7 @@ class AuthService:
         return True
 
     @staticmethod
-    def _issue_tokens(db: Session, user: User) -> Tuple[User, str, str, int]:
+    def _issue_tokens(db: Session, user: User, staff_assertion=None) -> Tuple[User, str, str, int]:
         is_admin = user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN)
 
         # Admin sessions have an absolute deadline that refresh cannot extend.
@@ -173,7 +173,12 @@ class AuthService:
 
         token_data = {"sub": str(user.id), "role": user.role.value, "ver": user.auth_version or 0, "jti": uuid.uuid4().hex}
         if is_admin:
-            token_data["admin_session_exp"] = int((datetime.now(timezone.utc) + timedelta(hours=settings.JWT_ADMIN_SESSION_HOURS)).timestamp())
+            deadline = int((datetime.now(timezone.utc) + timedelta(hours=settings.JWT_ADMIN_SESSION_HOURS)).timestamp())
+            from app.services import staff_access
+            if staff_access.required():
+                deadline = min(deadline, staff_access.verify_staff_identity(staff_assertion, user.email))
+                token_data["staff_verified"] = True
+            token_data["admin_session_exp"] = deadline
         access_token = create_access_token(token_data, expires_delta=access_expire)
         refresh_token = create_refresh_token(token_data, expires_delta=timedelta(days=refresh_expire_days))
 
@@ -350,7 +355,7 @@ class AuthService:
         return user
 
     @classmethod
-    def login(cls, db: Session, req: LoginRequest, admin_only: bool = False) -> Tuple[User, str, str, int]:
+    def login(cls, db: Session, req: LoginRequest, admin_only: bool = False, staff_assertion=None) -> Tuple[User, str, str, int]:
         user = db.query(User).filter(User.email == req.email.lower()).first()
         if not user or not user.password_hash or not verify_password(req.password, user.password_hash):
             from app.utils.security_events import emit
@@ -379,7 +384,7 @@ class AuthService:
         if not user.password_hash.startswith('$argon2') or pwd_context.check_needs_rehash(user.password_hash):
             user.password_hash = hash_password(req.password)
             db.commit()
-        return cls._issue_tokens(db, user)
+        return cls._issue_tokens(db, user, staff_assertion)
 
     @staticmethod
     def refresh_access_token(db: Session, refresh_token_str: str) -> Tuple[str, str, int]:
@@ -449,7 +454,7 @@ class AuthService:
             raise AppException(401, "INVALID_TOKEN", "Refresh token has already been used.")
         token_data = {"sub": str(user.id), "role": user.role.value,
                       "ver": user.auth_version or 0, "sid": payload.get("sid") or payload.get("jti"), "jti": uuid.uuid4().hex,
-                      **({"admin_session_exp": deadline} if is_admin else {})}
+                      **({"admin_session_exp": deadline, "staff_verified": payload.get("staff_verified") is True} if is_admin else {})}
         new_access_token = create_access_token(token_data, expires_delta=access_expire)
         remaining_refresh = db_token_expires - datetime.now(timezone.utc)
         new_refresh_token = create_refresh_token(token_data, expires_delta=remaining_refresh)

@@ -179,6 +179,7 @@ def get_printer_report_query(
 
 @router.get("/jobs", response_model=PaginatedPrintJobsResponse)
 def get_detailed_print_jobs(
+    period: Optional[str] = Query(None, description="College reporting period preset (IST)"),
     department_id: Optional[int] = Query(None, description="Filter jobs by department ID"),
     user_id: Optional[int] = Query(None, description="Filter jobs by user ID"),
     printer_id: Optional[str] = Query(None, description="Filter jobs by printer ID"),
@@ -213,6 +214,7 @@ def get_detailed_print_jobs(
         page_size=page_size,
         sort_by=sort_by,
         sort_order=sort_order,
+        period_preset=period,
     )
 
 @router.get("/jobs/{job_id}", response_model=PrintJobDetailResponse)

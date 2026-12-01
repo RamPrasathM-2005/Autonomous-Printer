@@ -343,6 +343,7 @@ class AdminApiService {
   }
 
   static Future<Map<String, dynamic>> getDetailedPrintJobs({
+    String? period,
     int? departmentId,
     int? userId,
     String? printerId,
@@ -379,6 +380,7 @@ class AdminApiService {
     if (search != null && search.trim().isNotEmpty) {
       params['search'] = search.trim();
     }
+    if (period != null && period.isNotEmpty) params['period'] = period;
 
     final uri = Uri.parse('$origin/api/reports/jobs')
         .replace(queryParameters: params);

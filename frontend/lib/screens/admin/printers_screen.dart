@@ -206,7 +206,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                     controller: cupsCtrl,
                     decoration: InputDecoration(
                       labelText: 'Queue name *',
-                      hintText: 'e.g. HP_LaserJet_400_M401dn_E9A0F4',
+                      hintText: 'e.g. Library_Printer',
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                       ),

@@ -18,7 +18,7 @@ def validate_email_address(value: str) -> str:
 
     from app.config.settings import settings
 
-    # 1. Allow configured admin email (e.g. achupporihelpdesk@gmail.com)
+    # 1. Allow configured admin email
     admin_email = (getattr(settings, "ADMIN_EMAIL", "") or "").strip().lower()
     if admin_email and value == admin_email:
         if not EMAIL_REGEX.match(value):

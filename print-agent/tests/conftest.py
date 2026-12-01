@@ -13,6 +13,9 @@ def agent_client(agent_app):
 
 @pytest.fixture(autouse=True)
 def isolate_station_workers(monkeypatch, tmp_path):
+    import secrets
+    from app.config import config
+    monkeypatch.setattr(config, "INTERNAL_AGENT_TOKEN", secrets.token_urlsafe(32))
     # Route tests must not depend on the host's CUPS installation or private .env.
     monkeypatch.setattr("app.routes.local.printer_monitor.get_printer_status", lambda: ("READY", "AVAILABLE"))
     monkeypatch.setattr("app.routes.local.backend_client.send_heartbeat", lambda **kwargs: True)

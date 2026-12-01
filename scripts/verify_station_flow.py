@@ -3,10 +3,10 @@
 Uses temporary SQLite databases/storage and loopback ports. No real payment,
 printer, current database, or running station is touched.
 """
-import json
 import argparse
 import os
 from pathlib import Path
+import secrets
 import socket
 import subprocess
 import sys
@@ -39,14 +39,15 @@ def wait_for(predicate, description, timeout=45):
 
 
 BACKEND_BOOTSTRAP = r'''
-import hashlib, json, os
+import hashlib, os
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pypdf import PdfWriter
 from app.db.base import Base
 from app.config.database import engine, SessionLocal
 from app.config.security import hash_token
 from app.db.models.document import Document
+from app.db.models.security_state import GuestSession
 from app.db.models.order import Order, OrderStatus
 from app.db.models.print_job import PrintJob, PrintJobStatus
 from app.db.models.payment import Payment, PaymentStatus
@@ -61,25 +62,26 @@ writer = PdfWriter()
 writer.add_blank_page(width=595, height=842)
 writer.write(str(file))
 with SessionLocal() as db:
+    session = os.environ["SMOKE_SESSION"]
+    db.add(GuestSession(token_hash=hash_token(session), expires_at=datetime.now(timezone.utc) + timedelta(hours=1)))
     db.add(PrintServer(id="HTTP-STATION", name="HTTP test station", location="Simulation",
-        device_token_hash=hash_token("http-test-device-token"), status=PrintServerStatus.ONLINE,
+        device_token_hash=hash_token(os.environ["AGENT_TOKEN"]), status=PrintServerStatus.ONLINE,
         last_heartbeat=datetime.now(timezone.utc)))
-    db.add(Document(id="HTTP-DOC", session_token="sess_http_verification", original_filename="http-flow.pdf",
+    db.add(Document(id="HTTP-DOC", session_token=session, original_filename="http-flow.pdf",
         stored_filename="http-flow.pdf", storage_key="documents/http-flow.pdf", mime_type="application/pdf",
         file_size=file.stat().st_size, sha256=hashlib.sha256(file.read_bytes()).hexdigest(), page_count=1))
     db.commit()
     db.add(Printer(id="HTTP-PRINTER", server_id="HTTP-STATION", cups_printer_name="HTTP_Test_Queue",
         display_name="HTTP test printer", is_enabled=True, is_active=True, printer_status="READY", last_seen=datetime.now(timezone.utc)))
     db.add(Order(id="HTTP-ORDER", document_id="HTTP-DOC", print_server_id="HTTP-STATION",
-        print_settings={"copies": 1, "session_token": "sess_http_verification"}, total_pages=1, copies=1,
+        print_settings={"copies": 1, "session_token": session}, total_pages=1, copies=1,
         amount=2, currency="INR", status=OrderStatus.WAITING_FOR_OTP))
     db.commit()
     db.add(PrintJob(id="HTTP-JOB", order_id="HTTP-ORDER", server_id="HTTP-STATION", status=PrintJobStatus.QUEUED))
     db.add(Payment(id="HTTP-PAYMENT", order_id="HTTP-ORDER", razorpay_order_id="order_HttpFixture",
         razorpay_payment_id="pay_HttpFixture", amount=2, currency="INR", status=PaymentStatus.CAPTURED))
-    code = otp_service.generate_and_store_otp(db, "HTTP-ORDER")
+    otp_service.generate_and_store_otp(db, "HTTP-ORDER")
     db.commit()
-    Path(os.environ["FIXTURE_PATH"]).write_text(json.dumps({"otp": code}))
 import uvicorn
 uvicorn.run("app.main:app", host="127.0.0.1", port=int(os.environ["HTTP_TEST_PORT"]), log_level="warning")
 '''
@@ -117,14 +119,18 @@ def main():
         backend_port, agent_port, frontend_port = free_port(), free_port(), free_port()
         backend_url, agent_url = f"http://127.0.0.1:{backend_port}", f"http://127.0.0.1:{agent_port}"
         website = f"http://{lan_address}:{frontend_port}"
-        common = {**os.environ, "ENVIRONMENT": "development", "JWT_SECRET_KEY": "isolated-http-test-secret-32-characters",
+        from initialize_security_keys import initialize
+        ring, _ = initialize(workspace / "keys")
+        session = "sess_" + secrets.token_urlsafe(32)
+        device_token = secrets.token_urlsafe(32)
+        common = {**os.environ, "ENVIRONMENT": "development", "JWT_SECRET_KEY": secrets.token_urlsafe(48), "ROOT_PATH": "", "EMAIL_PROVIDER": "mock",
                   "ADMIN_PASSWORD": "", "RAZORPAY_KEY_ID": "", "RAZORPAY_KEY_SECRET": ""}
         backend_env = {**common, "PYTHONPATH": str(ROOT / "backend"),
                        "DATABASE_URL": "sqlite:///" + (workspace / "backend.sqlite3").as_posix(),
                        "STORAGE_ROOT": str(workspace / "backend-storage"),
-                       "FIXTURE_PATH": str(workspace / "fixture.json"), "HTTP_TEST_PORT": str(backend_port)}
+                       "OTP_KEYRING_FILE": str(ring), "SMOKE_SESSION": session, "AGENT_TOKEN": device_token, "HTTP_TEST_PORT": str(backend_port)}
         agent_env = {**common, "PYTHONPATH": str(ROOT / "print-agent"), "AGENT_ID": "HTTP-STATION",
-                     "AGENT_TOKEN": "http-test-device-token", "BACKEND_URL": website + "/api",
+                     "AGENT_TOKEN": device_token, "BACKEND_URL": website + "/api",
                      "KIOSK_WEB_URL": website, "MOCK_CUPS": "true", "PRINTER_NAME": "HTTP_Test_Queue",
                      "STORAGE_ROOT": str(workspace / "agent-storage"), "LOG_DIR": str(workspace / "agent-logs"),
                      "POLL_INTERVAL_SECONDS": "1", "HEARTBEAT_INTERVAL_SECONDS": "1", "PORT": str(agent_port)}
@@ -140,10 +146,20 @@ def main():
                     cwd=workspace, stdout=log, stderr=log, creationflags=flags))
                 wait_for(lambda: http.get(backend_url + "/health", timeout=2).status_code == 200, "backend startup")
                 wait_for(lambda: http.get(agent_url + "/health", timeout=2).status_code == 200, "agent startup")
-                code = json.loads((workspace / "fixture.json").read_text())["otp"]
+                customer_headers = {"X-Customer-Session": session}
+                receipt_url = website + "/api/orders/HTTP-ORDER"
+                choices = http.get(receipt_url + "/printers", headers=customer_headers, timeout=3)
+                choices.raise_for_status()
+                assert [p["cups_printer_name"] for p in choices.json()] == ["HTTP_Test_Queue"]
+                locked = http.post(receipt_url + "/printer", headers=customer_headers,
+                                   json={"cups_printer_name": "HTTP_Test_Queue"}, timeout=5)
+                locked.raise_for_status()
+                receipt = http.get(receipt_url + "/otp", headers=customer_headers, timeout=3)
+                receipt.raise_for_status()
+                code = receipt.json()["otp"]
+                assert len(code) == 6
                 released = http.post(agent_url + "/local/release", json={"otp": code}, timeout=15)
                 assert released.status_code == 200, released.text
-                customer_headers = {"X-Customer-Session": "sess_http_verification"}
                 assert http.get(agent_url + '/kiosk/qr-status', timeout=3).json()['target_url'].startswith(website)
                 wait_for(lambda: http.get(website + "/health", timeout=2).status_code == 200, "frontend API proxy")
                 assert http.get(website + "/api/orders/HTTP-ORDER", headers=customer_headers, timeout=3).status_code == 200
@@ -155,7 +171,7 @@ def main():
                 assert http.get(agent_url + "/local/job-status/HTTP-JOB", timeout=3).json()["status"] == "COMPLETED"
                 repeated = http.post(agent_url + "/local/release", json={"otp": code}, timeout=15)
                 assert repeated.status_code == 400 and repeated.json()["error"] == "ALREADY_PRINTED"
-                assert not (workspace / "agent-storage" / "documents" / "http-flow.pdf").exists()
+                assert not list((workspace / 'agent-storage').rglob('*.pdf'))
                 print(f"PASS ({website}): backend/agent HTTP, frontend API proxy/customer isolation, OTP release, download, exclusive claim, simulated CUPS completion, status propagation, duplicate rejection, spool cleanup.")
             except Exception:
                 log.flush()

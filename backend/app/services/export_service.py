@@ -86,6 +86,7 @@ class ExportService:
             end_date=end_date,
             page=1,
             page_size=2500,
+            period_preset=period_preset,
         )
 
         s = analytics.summary
@@ -750,6 +751,7 @@ class ExportService:
                 end_date=end_date,
                 page=1,
                 page_size=5000,
+                period_preset=period_preset,
             )
             writer.writerow([
                 "Job ID",

@@ -10,6 +10,7 @@ from PIL import Image
 
 import app.db.base
 from app.db.models.order import Order, OrderStatus
+from app.db.models.payment import Payment, PaymentStatus
 from app.db.models.document import Document, DocumentStatus
 from app.db.models.print_server import PrintServer, PrintServerStatus
 from app.db.models.print_job import PrintJob, PrintJobStatus
@@ -100,14 +101,17 @@ class OrderService:
                 message="No document provided in order request."
             )
 
-        for item in items_to_process:
-            if not any((not item.settings.colour or p.supports_color) and
-                       (item.settings.sides == "one-sided" or p.supports_duplex) for p in available_printers):
-                if not item.settings.colour:
-                    raise AppException(400, "DUPLEX_UNAVAILABLE", "No available printer supports double-sided printing.")
-                if item.settings.sides == "one-sided":
-                    raise AppException(400, "COLOR_UNAVAILABLE", "No available printer supports colour printing.")
-                raise AppException(400, "UNSUPPORTED_OPTIONS", "No available printer supports colour and duplex together.")
+        # A merged document is sent to one physical queue.
+        from app.services.printer_availability import supports_settings
+        needs_color = any(item.settings.colour for item in items_to_process)
+        needs_duplex = any(item.settings.sides != "one-sided" for item in items_to_process)
+        requirements = {"colour": needs_color, "sides": "two-sided-long-edge" if needs_duplex else "one-sided"}
+        if not any(supports_settings(p, requirements) for p in available_printers):
+            if not needs_color:
+                raise AppException(400, "DUPLEX_UNAVAILABLE", "No available printer supports double-sided printing.")
+            if not needs_duplex:
+                raise AppException(400, "COLOR_UNAVAILABLE", "No available printer supports colour printing.")
+            raise AppException(400, "UNSUPPORTED_OPTIONS", "No available printer supports colour and duplex together.")
 
         # Case 1: Single Document Order
         if len(items_to_process) == 1:
@@ -391,6 +395,10 @@ class OrderService:
         if order.status == OrderStatus.CANCELLED:
             from app.db.models.refund import Refund, RefundStatus
             refund = db.query(Refund).filter_by(order_id=order.id).first()
+            payment = db.query(Payment).filter_by(order_id=order.id).first()
+            if payment and payment.status == PaymentStatus.CAPTURED:
+                refund = refund_service.request_refund(db, order.id, reason)
+                db.commit()
             if refund and refund.status != RefundStatus.NOT_REQUIRED:
                 return {
                     "status": "SUCCESS", "orderId": order.id, "orderStatus": order.status.value,
@@ -431,7 +439,8 @@ class OrderService:
                         c_doc.status = DocumentStatus.CLEANUP_PENDING
 
         # Case 1: Unpaid Order
-        if order.status == OrderStatus.CREATED:
+        payment = db.query(Payment).filter_by(order_id=order.id).first()
+        if order.status == OrderStatus.CREATED and (not payment or payment.status != PaymentStatus.CAPTURED):
             validate_order_transition(order.status, OrderStatus.CANCELLED)
             order.status = OrderStatus.CANCELLED
             order.updated_at = now
@@ -480,7 +489,10 @@ class OrderService:
         _flag_documents_cleanup()
         db.flush()
 
-        # 4. Process full automated refund
+        # 4. Commit the refund intent with cancellation before attempting I/O.
+        refund_service.request_refund(
+            db, order.id, reason or "Customer cancelled order before print release")
+        db.commit()
         refund = refund_service.process_refund(
             db=db,
             order_id=order.id,

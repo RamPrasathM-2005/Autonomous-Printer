@@ -25,6 +25,17 @@ PAID_STATES = {OrderStatus.WAITING_FOR_OTP, OrderStatus.RELEASED,
 
 class PaymentService:
     @staticmethod
+    def _require_payable_document(db, order):
+        from app.db.models.document import Document, DocumentStatus
+        from app.services.document_retention import require_document
+        from app.services.storage_service import storage_service
+        document = db.query(Document).filter_by(id=order.document_id).with_for_update().populate_existing().first()
+        require_document(document)
+        if (document.status != DocumentStatus.ACTIVE or
+                not storage_service.resolve_storage_key(document.storage_key).is_file()):
+            raise AppException(409, "DOCUMENT_MISSING", "The document is unavailable. Upload it again before paying.")
+
+    @staticmethod
     def lock_order(db, order_id):
         # SQLite ignores SELECT FOR UPDATE. Acquire its write lock before reading
         # payment state; MySQL uses its existing per-order row lock.
@@ -65,6 +76,7 @@ class PaymentService:
             raise AppException(404, "NOT_FOUND", "Order not found.")
         if order.status != OrderStatus.CREATED:
             raise AppException(400, "INVALID_STATE", "This order cannot start another payment. Check its status.")
+        cls._require_payable_document(db, order)
         payment = db.query(Payment).filter(Payment.order_id == order_id).with_for_update().populate_existing().first()
         if payment and (payment.amount != order.amount or payment.currency != order.currency):
             raise AppException(409, "PAYMENT_MISMATCH", "Stored payment does not match the order.")
@@ -76,19 +88,8 @@ class PaymentService:
                 raise AppException(409, "PAYMENT_ALREADY_CONFIRMED", "Payment confirmed. Refresh your order.")
             if recovered['status'] not in {'NOT_ATTEMPTED', 'FAILED'}:
                 raise AppException(409, "PAYMENT_PROCESSING", "Payment is processing. Check status shortly; do not pay again.")
-        from app.db.models.printer import Printer
-        from app.db.models.print_server import PrintServer
-        from app.services.printer_availability import available
-        station = db.get(PrintServer, order.print_server_id)
-        printers = db.query(Printer).filter_by(server_id=order.print_server_id).all()
-        config = order.print_settings or {}
-        selected = config.get("cups_printer_name") or config.get("selected_printer")
-        needs_colour = config.get("colour", False)
-        needs_duplex = config.get("sides", "one-sided") != "one-sided"
-        if not any(available(p, station) and
-                   (not selected or selected in (p.id, p.cups_printer_name)) and
-                   (not needs_colour or p.supports_color) and
-                   (not needs_duplex or p.supports_duplex) for p in printers):
+        from app.services.printer_availability import eligible_order_printers
+        if not eligible_order_printers(db, order):
             raise AppException(409, "PRINTER_UNAVAILABLE", "Printer unavailable. Please wait before paying.")
         # Keep the same real gateway order on retry. Replace legacy invented IDs.
         if payment and GATEWAY_ORDER.fullmatch(payment.razorpay_order_id):
@@ -178,11 +179,28 @@ class PaymentService:
             "method", "captured", "created_at") if key in entity}
         payment.raw_payload["gateway_attempts"] = list(attempts.values())
         payment.updated_at = datetime.now(timezone.utc)
+        if order.status not in {OrderStatus.CANCELLED, OrderStatus.EXPIRED, OrderStatus.FAILED}:
+            try:
+                PaymentService._require_payable_document(db, order)
+            except AppException as exc:
+                if exc.error_code not in {"DOCUMENT_EXPIRED", "DOCUMENT_MISSING"}:
+                    raise
+                order.status = (OrderStatus.EXPIRED if exc.error_code == "DOCUMENT_EXPIRED"
+                                else OrderStatus.FAILED)
+                order.updated_at = datetime.now(timezone.utc)
         if order.status in {OrderStatus.CANCELLED, OrderStatus.EXPIRED, OrderStatus.FAILED}:
             # A capture can arrive after cancellation/expiry. Keep its evidence
             # and refund it; never resurrect the order or issue a print OTP.
             from app.services.refund_service import refund_service
-            refund_service.process_refund(db, order.id, reason="Payment captured after order closed")
+            reason = "Payment captured after order or document became unavailable"
+            refund_service.request_refund(db, order.id, reason=reason)
+            # Captured funds and the refund request survive a crash together.
+            db.commit()
+            try:
+                refund_service.process_refund(db, order.id, reason=reason)
+            except AppException:
+                # The persisted intent remains visible to the worker and staff.
+                logger.warning("Late capture refund deferred for %s", order.id)
             return {"success": False, "orderId": order.id, "status": order.status.value}
         order.status = OrderStatus.JOB_QUEUED
         if not db.query(PrintJob).filter(PrintJob.order_id == order.id).first():
@@ -275,17 +293,20 @@ class PaymentService:
             Payment.status == PaymentStatus.PENDING
         ).order_by(Payment.updated_at, Payment.id).limit(limit).all()]
         db.commit()
+        success = True
         for order_id in ids:
             try:
                 cls.reconcile_payment(db, order_id)
                 db.commit()
             except Exception as exc:
+                success = False
                 db.rollback()
                 logger.warning("Pending payment reconciliation failed for %s (%s)", order_id, type(exc).__name__)
             finally:
                 db.query(Payment).filter(Payment.order_id == order_id, Payment.status == PaymentStatus.PENDING).update(
                     {Payment.updated_at: datetime.now(timezone.utc)})
                 db.commit()
+        return success
 
     @classmethod
     def handle_webhook(cls, db, raw_body, signature):

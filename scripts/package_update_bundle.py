@@ -41,6 +41,9 @@ def main():
             manifest += checksum
         archive.writestr('SHA256SUMS', manifest)
         archive.write(ROOT / 'docs/UPGRADE_EXISTING_SERVER.md', 'UPGRADE.md')
+        archive.write(ROOT / 'docs/MANUAL_PRODUCTION_DEPLOYMENT.md', 'MANUAL_DEPLOYMENT.md')
+        archive.write(ROOT / 'docs/SECURITY_OPERATIONS.md', 'SECURITY_OPERATIONS.md')
+        archive.write(ROOT / 'docs/CLOUDFLARE_CACHE_RULE.md', 'CLOUDFLARE_CACHE_RULE.md')
         archive.write(args.verification, 'RELEASE-VERIFICATION.txt')
     bundle.with_name(bundle.name + '.sha256').write_text(
         f'{digest(bundle)}  {bundle.name}\n', encoding='ascii')

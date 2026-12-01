@@ -198,21 +198,11 @@ class ApiService {
         .toList();
   }
 
-  Future<List<Printer>> fetchPrinters({
-    int? departmentId,
-    String? serverId,
-  }) async {
-    final queryParams = <String, String>{};
-    if (departmentId != null) {
-      queryParams['department_id'] = departmentId.toString();
-    }
-    if (serverId != null && serverId.isNotEmpty) {
-      queryParams['server_id'] = serverId;
-    }
-
-    final uri = Uri.parse('$_baseUrl/api/print-servers/printers')
-        .replace(queryParameters: queryParams.isNotEmpty ? queryParams : null);
-    final response = await http.get(uri).timeout(const Duration(seconds: 8));
+  Future<List<Printer>> getOrderPrinters(String orderId) async {
+    final uri = Uri.parse('$_baseUrl/api/orders/$orderId/printers');
+    final response = await http
+        .get(uri, headers: await _headers())
+        .timeout(const Duration(seconds: 8));
     return (_decode(response) as List).map((j) => Printer.fromJson(j)).toList();
   }
 

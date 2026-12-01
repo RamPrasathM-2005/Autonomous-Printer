@@ -37,6 +37,7 @@ def queue_printer_incident(db, printer, station, observed):
 def deliver_notifications(db, limit=20):
     from app.services.email_service import EmailService
     from app.config.settings import settings
+    successful = True
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     db.execute(delete(EmailNotification).where(EmailNotification.created_at < now - timedelta(days=7)))
     db.commit()
@@ -63,7 +64,8 @@ def deliver_notifications(db, limit=20):
                 fields = payload["printer_incident"]
                 body = "\n".join(f"{name}: {value}" for name, value in fields.items() if value)
                 subject = f"Achuppori printer alert: {fields['Status']}"
-                sent = EmailService._dispatch_smtp("achupporihelpdesk@gmail.com", subject, body,
+                recipient = settings.REPORT_SYSADMIN_EMAIL.strip() or settings.ADMIN_EMAIL.strip()
+                sent = bool(recipient) and EmailService._dispatch_smtp(recipient, subject, body,
                                                    "<pre>" + escape(body) + "</pre>")
             elif not settings.ENABLE_EMAIL_STATUS_NOTIFICATIONS:
                 db.execute(update(EmailNotification).where(
@@ -95,8 +97,10 @@ def deliver_notifications(db, limit=20):
         if sent:
             db.execute(delete(EmailNotification).where(*owned))
         else:
+            successful = False
             db.execute(update(EmailNotification).where(*owned).values(
                 available_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(seconds=30 * 2 ** item.attempts),
                 lease_token=None))
             log.warning('Notification %s delivery attempt %s failed', notification_id, item.attempts)
         db.commit()
+    return successful

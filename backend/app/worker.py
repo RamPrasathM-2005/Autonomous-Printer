@@ -16,6 +16,7 @@ log = logging.getLogger("reconciliation")
 def run_once():
     """Execute a single pass of reconciliation and maintenance."""
     with SessionLocal() as db:
+        failed_stages = []
         try:
             from datetime import datetime, timezone
             from app.db.models.security_state import SecurityCounter, EmailChallenge, PrinterReleaseCode
@@ -25,24 +26,31 @@ def run_once():
             db.commit()
         except Exception:
             db.rollback()
+            failed_stages.append("security_cleanup")
             log.warning('Security state cleanup failed')
         try:
             from app.services.payment_service import payment_service
-            payment_service.reconcile_pending(db)
+            if payment_service.reconcile_pending(db) is False:
+                failed_stages.append("payments")
         except Exception:
             db.rollback()
+            failed_stages.append("payments")
             log.warning("Payment reconciliation pass failed")
         try:
             from app.services.notification_service import deliver_notifications
-            deliver_notifications(db)
+            if deliver_notifications(db) is False:
+                failed_stages.append("notifications")
         except Exception:
             db.rollback()
+            failed_stages.append("notifications")
             log.warning("Notification delivery pass failed")
         try:
             from app.services.refund_service import refund_service
-            refund_service.reconcile_pending(db)
+            if refund_service.reconcile_pending(db) is False:
+                failed_stages.append("refunds")
         except Exception as exc:
             db.rollback()
+            failed_stages.append("refunds")
             log.warning("Refund reconciliation pass failed: %s", type(exc).__name__)
         try:
             cleanup_service.run_storage_cleanup(db)
@@ -50,7 +58,11 @@ def run_once():
             cleanup_abandoned(db)
         except Exception as exc:
             db.rollback()
+            failed_stages.append("storage_cleanup")
             log.warning("Storage cleanup pass failed: %s", type(exc).__name__)
+        from app.services.worker_health import record_worker_pass
+        record_worker_pass(db, failed_stages)
+        return not failed_stages
 
 def main():
     log.info("Starting reconciliation worker...")

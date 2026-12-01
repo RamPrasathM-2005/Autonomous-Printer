@@ -1,4 +1,5 @@
-from app.services.printer_availability import order_problem
+from app.services.printer_availability import eligible_order_printers, order_problem
+from app.schemas.print_server import PrinterResponse
 import uuid
 from datetime import datetime, timezone
 from typing import List, Optional, Dict, Any
@@ -404,6 +405,17 @@ def get_order_otp(
         printer_selection_locked=cur_settings.get("printer_selection_locked", False)
     )
 
+@router.get("/{order_id}/printers", response_model=List[PrinterResponse])
+def list_order_printers(order_id: str, db: Session = Depends(get_db)):
+    # The router's customer_access dependency checks ownership of order_id.
+    order = db.get(Order, order_id)
+    printers = eligible_order_printers(db, order)
+    if order.status == OrderStatus.WAITING_FOR_OTP:
+        assigned = (order.print_settings or {}).get("printer_otps", {})
+        printers = [p for p in printers if p.cups_printer_name in assigned]
+    return printers
+
+
 class SelectPrinterRequest(BaseModel):
     cups_printer_name: Optional[str] = None
     printer_name: Optional[str] = None
@@ -440,9 +452,7 @@ def select_order_printer(
     p = query.filter(Printer.id == payload.printer_id).first() if payload.printer_id else query.filter(Printer.cups_printer_name == chosen_printer).first()
     if not p or p.cups_printer_name not in current_settings.get("printer_otps", {}):
         raise AppException(400, "INVALID_PRINTER", "Choose a registered printer at this station.")
-    from app.services.printer_availability import available
-    from app.db.models.print_server import PrintServer
-    if not available(p, db.get(PrintServer, order.print_server_id)):
+    if p not in eligible_order_printers(db, order):
         raise AppException(409, "PRINTER_UNAVAILABLE", "This printer is currently unavailable. Choose an available printer.")
     chosen_printer = p.cups_printer_name
 

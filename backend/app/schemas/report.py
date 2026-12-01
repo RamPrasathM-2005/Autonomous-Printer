@@ -1,5 +1,39 @@
 from typing import List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+
+
+# Report payloads must never serialize the private order configuration wholesale.
+# In particular, arbitrary dictionaries under an otherwise permitted key are not
+# reporting values: accepting them could reintroduce nested credential leakage.
+REPORT_SETTING_FIELDS = frozenset({
+    "copies", "pageRange", "page_range", "colour", "color", "sides",
+    "paperSize", "paper_size", "orientation", "document_filename",
+    "source_category", "base_fee", "printer_id", "printer_name",
+    "cups_printer_name", "printer_selection_locked",
+})
+REPORT_ITEM_FIELDS = frozenset({
+    "document_id", "filename", "source_category", "pages", "copies",
+    "colour", "color", "sides", "orientation", "paper_size", "amount",
+})
+
+
+def reporting_print_settings(value):
+    if not isinstance(value, dict):
+        return {}
+
+    def scalars(source, fields):
+        return {
+            key: item for key, item in source.items()
+            if key in fields and type(item) in (str, int, float, bool, type(None))
+        }
+
+    result = scalars(value, REPORT_SETTING_FIELDS)
+    if isinstance(value.get("items"), list):
+        result["items"] = [
+            scalars(item, REPORT_ITEM_FIELDS)
+            for item in value["items"] if isinstance(item, dict)
+        ]
+    return result
 
 class DepartmentSummaryReport(BaseModel):
     department_id: Optional[int] = None
@@ -114,6 +148,11 @@ class PrintJobDetailResponse(BaseModel):
     error_message: Optional[str] = None
     created_at: str
     completed_at: Optional[str] = None
+
+    @field_validator("print_settings", mode="before")
+    @classmethod
+    def allow_reporting_settings_only(cls, value):
+        return reporting_print_settings(value)
 
 class PaginatedPrintJobsResponse(BaseModel):
     total: int

@@ -32,6 +32,12 @@ from app.services.admin_service import admin_service
 
 router = APIRouter(prefix="/api/admin", tags=["Admin Portal"])
 
+
+@router.get("/worker-status")
+def get_worker_status(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
+    from app.services.worker_health import worker_status
+    return worker_status(db)
+
 @router.get("/dashboard", response_model=AdminDashboardResponse)
 def get_admin_dashboard(
     admin: User = Depends(get_current_admin),

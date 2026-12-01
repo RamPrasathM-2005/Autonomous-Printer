@@ -132,9 +132,9 @@ class _ReportsScreenState extends State<ReportsScreen>
       String? endIso;
       if (_periodPreset == 'custom') {
         if (_customStartDate != null) {
-          startIso = _customStartDate!.toUtc().toIso8601String();
+          startIso = DateFormat('yyyy-MM-dd').format(_customStartDate!);
         }
-        if (_customEndDate != null) endIso = _customEndDate!.toUtc().toIso8601String();
+        if (_customEndDate != null) endIso = DateFormat('yyyy-MM-dd').format(_customEndDate!);
       }
 
       final data =
@@ -201,12 +201,13 @@ class _ReportsScreenState extends State<ReportsScreen>
       String? endIso;
       if (_periodPreset == 'custom') {
         if (_customStartDate != null) {
-          startIso = _customStartDate!.toUtc().toIso8601String();
+          startIso = DateFormat('yyyy-MM-dd').format(_customStartDate!);
         }
-        if (_customEndDate != null) endIso = _customEndDate!.toUtc().toIso8601String();
+        if (_customEndDate != null) endIso = DateFormat('yyyy-MM-dd').format(_customEndDate!);
       }
 
       final res = await AdminApiService.getDetailedPrintJobs(
+        period: _periodPreset != 'custom' ? _periodPreset : null,
         userId: widget.initialUserId,
         departmentId: _selectedDepartmentId,
         printerId: _selectedPrinterId,
@@ -240,7 +241,7 @@ class _ReportsScreenState extends State<ReportsScreen>
   // ----------------- DATE RANGE PICKER -----------------
 
   Future<void> _pickCustomDateRange() async {
-    final now = DateTime.now();
+    final now = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
     final picked = await showDialog<DateTimeRange>(
       context: context,
       builder: (_) => AdminDateRangePicker(
@@ -259,8 +260,7 @@ class _ReportsScreenState extends State<ReportsScreen>
       setState(() {
         _periodPreset = 'custom';
         _customStartDate = picked.start;
-        _customEndDate = DateTime(picked.end.year, picked.end.month, picked.end.day + 1)
-            .subtract(const Duration(microseconds: 1));
+        _customEndDate = picked.end;
       });
       _fetchAnalyticsReport();
     }
@@ -273,9 +273,9 @@ class _ReportsScreenState extends State<ReportsScreen>
     String? endIso;
     if (_periodPreset == 'custom') {
       if (_customStartDate != null) {
-        startIso = _customStartDate!.toUtc().toIso8601String();
+        startIso = DateFormat('yyyy-MM-dd').format(_customStartDate!);
       }
-      if (_customEndDate != null) endIso = _customEndDate!.toUtc().toIso8601String();
+      if (_customEndDate != null) endIso = DateFormat('yyyy-MM-dd').format(_customEndDate!);
     }
 
     ScaffoldMessenger.of(context).showSnackBar(

@@ -76,6 +76,10 @@ def require_live_session(db, payload):
         user = db.get(User, int(payload['sub']))
     except (ValueError, TypeError, KeyError):
         user = None
+    from app.services import staff_access
+    if (user and user.role.value in ("ADMIN", "SUPER_ADMIN") and staff_access.required()
+            and payload.get("staff_verified") is not True):
+        raise AppException(401, "STAFF_VERIFICATION_REQUIRED", "Sign in again with staff verification.")
     if user and payload.get('ver', 0) != (user.auth_version or 0):
         raise AppException(401, 'SESSION_REVOKED', 'Please sign in again.')
     sid = payload.get("sid") or payload.get("jti")

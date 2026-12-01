@@ -91,7 +91,7 @@ entered, finish = Event(), Event()
 def gateway_refund(*args, **kwargs):
     entered.set()
     assert finish.wait(10)
-    return {'id':'rf_isolated','status':'processed'}
+    return {'id':'rfnd_Isolated','payment_id':'pay_isolated','amount':400,'currency':'INR','status':'processed'}
 payment_service._gateway_client=lambda: SimpleNamespace(payment=SimpleNamespace(refund=gateway_refund))
 db=SessionLocal()
 db.get(Order,'existing-order').status=OrderStatus.FAILED
@@ -127,8 +127,8 @@ def run(*args, check=True):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--image', default='achuppori-backend:release-20261108')
-    parser.add_argument('--baseline', default='deployed')
+    parser.add_argument('--image', required=True, help='Backend image built from the revision under test')
+    parser.add_argument('--baseline', required=True, help='Git revision supplying the previous schema')
     args = parser.parse_args()
     suffix = uuid.uuid4().hex[:12]
     network, mysql = 'achuppori-check-' + suffix, 'achuppori-mysql-' + suffix
@@ -137,7 +137,8 @@ def main():
         run('docker', 'network', 'create', network)
         run('docker', 'run', '-d', '--name', mysql, '--network', network,
             '-e', 'MYSQL_ROOT_PASSWORD=' + password, '-e', 'MYSQL_ROOT_HOST=%',
-            '-e', 'MYSQL_DATABASE=upgrade_check', 'mysql:8.4')
+            '-e', 'MYSQL_DATABASE=upgrade_check', '-e', 'MYSQL_USER=checker',
+            '-e', 'MYSQL_PASSWORD=' + password, 'mysql:8.4')
         for _ in range(60):
             probe = run('docker', 'exec', '-e', 'MYSQL_PWD=' + password, mysql,
                         'mysql', '-uroot', '-e', 'SELECT 1', check=False)
@@ -146,8 +147,9 @@ def main():
             time.sleep(1)
         else:
             raise RuntimeError('Disposable MySQL did not start.')
-        environment = ['-e', f'DATABASE_URL=mysql+pymysql://root:{password}@{mysql}:3306/upgrade_check',
-                       '-e', 'JWT_SECRET_KEY=isolated-mysql-check-key-never-production-123456',
+        environment = ['-e', f'DATABASE_URL=mysql+pymysql://checker:{password}@{mysql}:3306/upgrade_check',
+                       '-e', 'JWT_SECRET_KEY=' + uuid.uuid4().hex + uuid.uuid4().hex,
+                       '-e', 'OTP_KEYRING_FILE=/tmp/otp-keys.json',
                        '-e', 'ENVIRONMENT=production', '-e', 'ADMIN_EMAIL=', '-e', 'ADMIN_PASSWORD=',
                        '-e', 'STORAGE_ROOT=/tmp/storage', '-e', 'DEFAULT_PRINT_SERVER_ID=existing-station',
                        '-e', 'INTERNAL_AGENT_TOKEN=must-not-replace-station-token']
@@ -155,15 +157,26 @@ def main():
                 '--tmpfs', '/tmp:rw,noexec,nosuid,size=256m', '--cap-drop=ALL',
                 '--security-opt=no-new-privileges:true', *environment]
         with tempfile.TemporaryDirectory(prefix='achuppori-legacy-') as folder:
+            from initialize_security_keys import initialize
+            keys = Path(folder) / 'keys'
+            initialize(keys)
+            def check_image(command, mounts=()):
+                setup = ("import os,sys; p=os.environ['OTP_KEYRING_FILE']; "
+                         "fd=os.open(p,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600); "
+                         "f=os.fdopen(fd,'w'); f.write(sys.stdin.read()); f.close()\n")
+                return subprocess.run([*base, '-i', *mounts, args.image, 'python', '-c', setup + command],
+                                      input=(keys / 'otp-keys.json').read_text(), text=True,
+                                      check=True, capture_output=True)
             archive = subprocess.check_output(['git', 'archive', '--format=zip', args.baseline, 'backend/app'], cwd=ROOT)
             with zipfile.ZipFile(io.BytesIO(archive)) as z:
                 z.extractall(folder)
-            seeded = run(*base, '-v', f'{folder}:/legacy:ro', args.image, 'python', '-c', SEED)
+            seeded = check_image(SEED, ('-v', f'{Path(folder) / "backend"}:/legacy/backend:ro'))
             print(seeded.stdout.strip())
-        verified = run(*base, args.image, 'python', '-c', VERIFY)
-        print(verified.stdout.strip())
+            verified = check_image(VERIFY)
+            print(verified.stdout.strip())
     except subprocess.CalledProcessError as exc:
-        raise RuntimeError((exc.stderr or exc.stdout)[-6000:]) from None
+        message = (exc.stderr or exc.stdout or '').replace(password, '[redacted]')
+        raise RuntimeError(message[-6000:]) from None
     finally:
         run('docker', 'rm', '-fv', mysql, check=False)
         run('docker', 'network', 'rm', network, check=False)

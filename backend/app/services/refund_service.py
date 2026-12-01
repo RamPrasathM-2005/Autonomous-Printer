@@ -31,37 +31,60 @@ class RefundService:
     @staticmethod
     def reconcile_pending(db):
         from app.services.payment_service import payment_service
+        # Older releases could stop after marking a job cancelled and before
+        # creating its refund record. Recover these without another admin click.
+        from app.db.models.print_job import PrintJob, PrintJobStatus
+        orphan_ids = db.query(Order.id).join(Payment, Payment.order_id == Order.id).join(
+            PrintJob, PrintJob.order_id == Order.id
+        ).outerjoin(Refund, Refund.order_id == Order.id).filter(
+            Order.status == OrderStatus.CANCELLED, PrintJob.status == PrintJobStatus.CANCELLED,
+            Payment.status == PaymentStatus.CAPTURED, Refund.id.is_(None)
+        ).order_by(Order.id).limit(50).all()
+        for (order_id,) in orphan_ids:
+            order = payment_service.lock_order(db, order_id)
+            if order and order.status == OrderStatus.CANCELLED:
+                RefundService.request_refund(db, order_id, "Recovery of cancelled paid job")
+            db.commit()
         pending = db.query(Refund.order_id, Refund.id).filter(or_(
+            Refund.status == RefundStatus.PENDING,
             Refund.status == RefundStatus.PROCESSING,
             and_(Refund.status == RefundStatus.FAILED,
                  Refund.razorpay_refund_id == None,
                  Refund.error_message == UNCERTAIN),
         )).all()
         if not pending:
-            return
+            return True
         gateway = payment_service._gateway_client()
+        success = True
         for order_id, refund_id in pending:
             try:
-                RefundService._reconcile_one(db, gateway, order_id, refund_id)
+                if RefundService._reconcile_one(db, gateway, order_id, refund_id) is False:
+                    success = False
             except Exception as exc:
+                success = False
                 db.rollback()
                 log.warning("Refund reconciliation deferred for %s (%s)", refund_id, type(exc).__name__)
+        return success
 
     @staticmethod
     def _reconcile_one(db, gateway, order_id, refund_id):
         from app.services.payment_service import payment_service
         # Use the same lock order as refund creation and refresh after waiting.
-        order = db.query(Order).filter(Order.id == order_id).with_for_update().populate_existing().first()
+        order = payment_service.lock_order(db, order_id)
         refund = db.query(Refund).filter(Refund.id == refund_id).with_for_update().populate_existing().first()
-        if (not order or not refund or refund.status not in (RefundStatus.PROCESSING, RefundStatus.FAILED)
+        if (not order or not refund or refund.status not in (RefundStatus.PENDING, RefundStatus.PROCESSING, RefundStatus.FAILED)
                 or (refund.status == RefundStatus.FAILED and
                     (refund.razorpay_refund_id or refund.error_message != UNCERTAIN))):
             db.rollback()
             return
+        if refund.status == RefundStatus.PENDING:
+            # Never-submitted intents are durable even if the request or worker
+            # stopped immediately after the cancellation transaction committed.
+            RefundService.process_refund(db, order_id, refund.reason)
+            return
         payment = db.get(Payment, refund.payment_id)
         if not payment or not payment.razorpay_payment_id:
-            db.rollback()
-            return
+            raise AppException(409, "REFUND_REVIEW_REQUIRED", "Refund payment evidence is missing.")
         if refund.razorpay_refund_id:
             entity = payment_service._gateway_call(gateway.refund.fetch, refund.razorpay_refund_id)
         else:
@@ -69,6 +92,8 @@ class RefundService:
                 gateway.payment.fetch_multiple_refund, payment.razorpay_payment_id,
                 {"count": 100},
             )
+            if not isinstance(result, dict) or not isinstance(result.get("items"), list):
+                raise AppException(502, "GATEWAY_UNAVAILABLE", "Unable to confirm refund status.")
             matches = [item for item in result.get("items", []) if
                        isinstance(item, dict) and
                        isinstance(item.get("notes"), dict) and
@@ -87,7 +112,7 @@ class RefundService:
                 entity = matches[0]
             else:
                 db.commit()
-                return
+                return False
         if (not isinstance(entity, dict) or not payment or
                 not re.fullmatch(r"rfnd_[A-Za-z0-9]+", str(entity.get("id", ""))) or
                 (refund.razorpay_refund_id and entity.get("id") != refund.razorpay_refund_id) or
@@ -109,13 +134,16 @@ class RefundService:
             refund.status = RefundStatus.FAILED
             refund.error_message = "Gateway reports refund failed. Manual review required."
         db.commit()
+        return refund.status != RefundStatus.FAILED
 
     @staticmethod
-    def process_refund(db: Session, order_id: str, reason: str = "Print failed") -> Refund:
+    def request_refund(db: Session, order_id: str, reason: str = "Print failed") -> Refund:
+        """Add a unique refund intent to the caller's transaction, without I/O or commit."""
         # Callers can mark a job/order failed in this same transaction with
         # autoflush disabled. Persist those changes before refreshing locks.
         db.flush()
-        order = db.query(Order).filter(Order.id == order_id).with_for_update().populate_existing().first()
+        from app.services.payment_service import payment_service
+        order = payment_service.lock_order(db, order_id)
         if not order:
             raise AppException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -159,6 +187,18 @@ class RefundService:
                 validate_refund_transition(refund.status, RefundStatus.PENDING)
                 refund.status = RefundStatus.PENDING
                 refund.reason = reason
+                refund.error_message = None
+                refund.refund_requested_at = datetime.now(timezone.utc)
+
+        return refund
+
+    @staticmethod
+    def process_refund(db: Session, order_id: str, reason: str = "Print failed") -> Refund:
+        refund = RefundService.request_refund(db, order_id, reason)
+        if refund.status in (RefundStatus.COMPLETED, RefundStatus.PROCESSING):
+            return refund
+        order = db.get(Order, order_id)
+        payment = db.get(Payment, refund.payment_id)
 
         # Process with Razorpay if payment_id exists
         if refund.status == RefundStatus.FAILED:

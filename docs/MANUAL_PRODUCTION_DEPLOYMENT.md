@@ -1,5 +1,8 @@
 # Manual production update: backend and frontend
 
+Before switching releases, configure individual staff accounts, the staff Access application and phishing-resistant MFA as described in [Security operations](SECURITY_OPERATIONS.md#staff-sign-in-and-worker-readiness). Verify staff sign-in through the college edge on staging. Production staff sign-in requires the configured issuer and audience.
+
+
 Target: the **existing** `https://nec.edu.in/achuppori/` installation with an
 Apache HTTPS virtual host, Docker Compose project `achuppori`, host MySQL,
 private `/etc/achuppori/backend.env`, `/var/lib/achuppori/storage`, and a

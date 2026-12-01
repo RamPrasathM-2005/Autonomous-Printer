@@ -125,6 +125,8 @@ class ApiError implements Exception {
       'Only institutional email addresses ending with @nec.edu.in are allowed.',
     'ORDER_FILE_LIMIT' => orderFileLimitMessage,
     'ADMIN_PASSWORD_REQUIRED' => 'Use administrator password sign-in.',
+    'STAFF_VERIFICATION_REQUIRED' => 'Open the college staff sign-in page and verify your identity.',
+    'STAFF_SIGN_IN_UNAVAILABLE' => 'Staff sign-in is unavailable. Contact the helpdesk.',
     'ADMIN_SIGN_IN_REQUIRED' => 'Sign in again with administrator credentials.',
     'ALREADY_PRINTED' =>
       'This job has already been released. Check its print status.',

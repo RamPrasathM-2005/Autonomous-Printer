@@ -19,6 +19,7 @@ from app.db.models.discovered_printer import DiscoveredPrinter
 from app.db.models.platform_setting import PlatformSetting
 from app.db.models.revoked_session import RevokedSession
 from app.db.models.email_notification import EmailNotification
+from app.db.models.worker_heartbeat import WorkerHeartbeat
 
 __all__ = [
     "Base",

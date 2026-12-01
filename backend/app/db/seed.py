@@ -10,22 +10,42 @@ def validate_admin():
         raise RuntimeError("Set ADMIN_EMAIL and ADMIN_PASSWORD (at least 12 characters) before seeding/resetting.")
 
 
+def create_initial_admin(db):
+    """Create once; bootstrap credentials never modify an existing account."""
+    email = settings.ADMIN_EMAIL.strip().lower()
+    from sqlalchemy.exc import IntegrityError
+    from app.db.models.security_state import SecurityMigration
+    marker = "bootstrap_administrator_v1"
+    if db.get(SecurityMigration, marker):
+        return False
+    try:
+        with db.begin_nested():
+            db.add(SecurityMigration(name=marker))
+            db.flush()
+    except IntegrityError:
+        # Another startup already finished the one-time bootstrap.
+        return False
+    existing = db.query(User.id).filter(
+        (User.email == email) | User.role.in_([UserRole.ADMIN, UserRole.SUPER_ADMIN])
+    ).first()
+    if existing is not None:
+        db.commit()
+        return False
+    validate_admin()
+    db.add(User(email=email, full_name=settings.ADMIN_NAME or "Platform Administrator",
+                password_hash=hash_password(settings.ADMIN_PASSWORD),
+                role=UserRole.ADMIN, is_active=True))
+    db.commit()
+    return True
+
+
 def seed():
     validate_admin()
     from app.db.migrate import sync_schema
     sync_schema(engine)
     with SessionLocal() as db:
-        email = settings.ADMIN_EMAIL.strip().lower()
-        admin = db.query(User).filter(User.email == email).first()
-        if admin is None:
-            admin = User(email=email)
-            db.add(admin)
-        admin.full_name = settings.ADMIN_NAME
-        admin.password_hash = hash_password(settings.ADMIN_PASSWORD)
-        admin.role = UserRole.ADMIN
-        admin.is_active = True
-        db.commit()
-    print("Administrator seeded. No departments, agents, printers or customers created.")
+        created = create_initial_admin(db)
+    print("Administrator created." if created else "Existing account preserved; bootstrap made no changes.")
 
 
 if __name__ == "__main__":

@@ -44,40 +44,17 @@ def _ensure_admin_user():
     if not settings.ADMIN_EMAIL or not settings.ADMIN_PASSWORD:
         return
     from app.config.database import SessionLocal
-    from app.db.models.user import User, UserRole
-    from app.config.security import hash_password, verify_password
+    from app.db.seed import create_initial_admin
     import logging
     logger = logging.getLogger("uvicorn.error")
     db = SessionLocal()
     try:
-        admin_email = settings.ADMIN_EMAIL.strip().lower()
-        admin = db.query(User).filter(User.email == admin_email).first()
-        if not admin:
-            admin = User(
-                email=admin_email,
-                full_name=settings.ADMIN_NAME or "Platform Administrator",
-                password_hash=hash_password(settings.ADMIN_PASSWORD),
-                role=UserRole.ADMIN,
-                is_active=True
-            )
-            db.add(admin)
-            db.commit()
-            logger.info("Initialized administrator account from environment: %s", admin_email)
+        if create_initial_admin(db):
+            logger.info("Initialized administrator account from bootstrap configuration")
         else:
-            changed = False
-            if admin.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
-                raise RuntimeError('Configured administrator email belongs to a customer. Resolve it with the explicit admin seed command.')
-            if not admin.is_active:
-                admin.is_active = True
-                changed = True
-            if not admin.password_hash or not verify_password(settings.ADMIN_PASSWORD, admin.password_hash):
-                admin.password_hash = hash_password(settings.ADMIN_PASSWORD)
-                changed = True
-            if changed:
-                db.commit()
-                logger.info("Synchronized administrator credentials from environment: %s", admin_email)
+            logger.info("Existing bootstrap account preserved")
     except Exception as e:
-        logger.warning("Could not auto-sync admin user: %s", e)
+        logger.warning("Could not initialize administrator: %s", type(e).__name__)
         raise
     finally:
         db.close()
@@ -244,12 +221,34 @@ from sqlalchemy.orm import Session
 from fastapi import Depends
 
 @app.get("/health", tags=["Health"])
-def health_check():
-    return {
-        "status": "healthy",
+def health_check(db: Session = Depends(get_db)):
+    from app.services.worker_health import worker_status
+    try:
+        worker = worker_status(db, include_backlog=False)
+    except Exception:
+        db.rollback()
+        return JSONResponse(status_code=503, content={"status": "unhealthy", "database": "unavailable"})
+    healthy = worker["status"] == "healthy"
+    # Local development may intentionally run only the API. The worker's status
+    # remains explicit, and production readiness always requires fresh progress.
+    ready = healthy or settings.ENVIRONMENT.lower() not in ("production", "prod")
+    return JSONResponse(status_code=200 if ready else 503, content={
+        "status": "healthy" if ready else "unhealthy",
         "app": settings.APP_NAME,
-        "environment": settings.ENVIRONMENT
-    }
+        "environment": settings.ENVIRONMENT,
+        "worker": worker,
+    })
+
+
+@app.get("/health/live", tags=["Health"])
+def liveness_check(db: Session = Depends(get_db)):
+    from sqlalchemy import text
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:
+        db.rollback()
+        return JSONResponse(status_code=503, content={"status": "unavailable"})
+    return {"status": "alive"}
 
 @app.get("/local/status", include_in_schema=False)
 @app.post("/local/release", include_in_schema=False)

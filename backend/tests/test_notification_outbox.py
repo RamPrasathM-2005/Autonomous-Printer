@@ -75,6 +75,7 @@ def test_notification_escapes_html_preserves_plain_text(monkeypatch):
 
 
 def test_incident_delivery_survives_customer_email_disable(db_session, monkeypatch):
+    monkeypatch.setattr(settings, 'REPORT_SYSADMIN_EMAIL', 'staff@example.invalid')
     monkeypatch.setattr(settings, 'ENABLE_EMAIL_STATUS_NOTIFICATIONS', False)
     send = Mock(return_value=True)
     monkeypatch.setattr(EmailService, '_dispatch_smtp', send)
@@ -82,7 +83,7 @@ def test_incident_delivery_survives_customer_email_disable(db_session, monkeypat
     enqueue_notification(db_session, {'printer_incident': {'Printer': '<Library>', 'Status': 'OUT_OF_PAPER'}})
     deliver_notifications(db_session)
     assert send.call_count == 1
-    assert send.call_args.args[0] == 'achupporihelpdesk@gmail.com'
+    assert send.call_args.args[0] == 'staff@example.invalid'
     assert '&lt;Library&gt;' in send.call_args.args[3]
     remaining = db_session.query(EmailNotification).one()
     assert remaining.attempts == 0

@@ -114,7 +114,7 @@ def register_user(req: RegisterRequest, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=TokenResponse)
 def login_user(req: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
-    user, access_token, refresh_token, expires_in = auth_service.login(db, req)
+    user, access_token, refresh_token, expires_in = auth_service.login(db, req, staff_assertion=request.headers.get("cf-access-jwt-assertion"))
     access_token, refresh_token = deliver_tokens(request, response, access_token, refresh_token)
     return TokenResponse(
         access_token=access_token,
@@ -157,9 +157,18 @@ def update_current_user_profile(
     updated = auth_service.update_profile(db, user, req)
     return updated
 
+@router.get("/admin/login", include_in_schema=False)
+def staff_browser_entry():
+    """A top-level navigation lets the Access provider finish its sign-in redirect."""
+    from fastapi.responses import RedirectResponse
+    from app.config.settings import settings
+    return RedirectResponse(settings.ROOT_PATH.rstrip("/") + "/#/admin/login",
+                            status_code=303, headers={"Cache-Control": "no-store"})
+
+
 @router.post("/admin/login", response_model=TokenResponse)
 def login_admin(req: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
-    user, access_token, refresh_token, expires_in = auth_service.login(db, req, admin_only=True)
+    user, access_token, refresh_token, expires_in = auth_service.login(db, req, admin_only=True, staff_assertion=request.headers.get("cf-access-jwt-assertion"))
     access_token, refresh_token = deliver_tokens(request, response, access_token, refresh_token)
     return TokenResponse(
         access_token=access_token,
