@@ -98,6 +98,8 @@ def main():
         shutil.copyfile(ROOT / 'docs/RELEASE_REVIEW_2026-11-17.md', stage / 'REVIEW.md')
         shutil.copyfile(ROOT / 'docs/SECURITY_REMEDIATION_IMPLEMENTATION_REPORT.md', stage / 'SECURITY_FIXES.md')
         shutil.copyfile(ROOT / 'docs/SECURITY_OPERATIONS.md', stage / 'SECURITY_OPERATIONS.md')
+        shutil.copyfile(ROOT / 'docs/MANUAL_PRODUCTION_DEPLOYMENT.md', stage / 'MANUAL_DEPLOYMENT.md')
+        shutil.copyfile(ROOT / 'docs/CLOUDFLARE_CACHE_RULE.md', stage / 'CLOUDFLARE_CACHE_RULE.md')
         (stage / 'release.env').write_text(f'ACHUPPORI_IMAGE=achuppori-backend:{args.release}\n', encoding='utf-8')
         commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
         dirty = bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip())
@@ -105,6 +107,10 @@ def main():
             'release': args.release, 'public_url': url,
             'source_commit': commit, 'includes_local_changes': dirty,
         }, indent=2), encoding='utf-8')
+        (stage / 'web/deployment.json').write_text(json.dumps({
+            'release': args.release, 'source_commit': commit,
+            'includes_local_changes': dirty,
+        }) + '\n', encoding='utf-8')
         files = sorted(path for path in stage.rglob('*') if path.is_file())
         manifest = ''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(stage).as_posix()}\n' for p in files)
         (stage / 'SHA256SUMS').write_text(manifest, encoding='utf-8', newline='\n')

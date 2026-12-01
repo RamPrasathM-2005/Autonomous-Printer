@@ -56,7 +56,7 @@ The edge print agents communicate strictly outbound over HTTPS using per-station
 
 ## Production Deployment (College Server)
 
-The production instance is hosted at `https://nec.edu.in/achuppori/` on Ubuntu Linux via Docker and Apache.
+The production instance is hosted at `https://nec.edu.in/achuppori/` on Ubuntu Linux via Docker and Apache. For an existing installation, use the [manual backend and frontend update guide](docs/MANUAL_PRODUCTION_DEPLOYMENT.md) and its [Cloudflare cache rule](docs/CLOUDFLARE_CACHE_RULE.md). It gives the individual build, copy, backup, cutover, and verification commands without running the upgrade script.
 
 ### 1. Release Packaging
 To build and package a production release on a workstation:
@@ -69,16 +69,7 @@ This compiles Flutter web assets with the correct `/achuppori/` base href, packa
 
 ### 2. Update an existing college server
 
-Follow [the existing-server upgrade guide](docs/UPGRADE_EXISTING_SERVER.md). It includes transfer/checksum commands, image loading, isolated candidate testing, backup setup, cutover and rollback. The new release uses the existing Apache route and backend port 8010.
-
-After installing the new release in its own directory and loading its versioned image, the maintenance-window cutover is:
-
-```bash
-cd /opt/achuppori/releases/release-20261108
-sudo bash deploy/docker/upgrade.sh /opt/achuppori/releases/release-001
-```
-
-Use the actual previous release directory. Keep `/etc/achuppori/backend.env`, the existing MySQL database, `/var/lib/achuppori/storage`, and device credentials. The script requires the checks and backup tools described in the guide. First installations use [the Docker/Apache setup guide](docs/DOCKER_APACHE_DEPLOYMENT.md).
+The older [upgrade script guide](docs/UPGRADE_EXISTING_SERVER.md) remains for operators who use packaged releases. Use the actual previous release directory. Keep `/etc/achuppori/backend.env`, the existing MySQL database, `/var/lib/achuppori/storage`, and device credentials. First installations use [the Docker/Apache setup guide](docs/DOCKER_APACHE_DEPLOYMENT.md).
 
 The wrapper forwards normal Compose commands and adds `backup`/`restore`. It does not implement `install-release` or `switch-frontend`; those previously documented commands were invalid.
 

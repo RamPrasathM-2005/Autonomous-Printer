@@ -96,6 +96,7 @@ graphify-out/
 !/deploy/docker/agent.env.example
 /deploy/apache/*
 !/deploy/apache/achuppori-subpath.conf
+!/deploy/apache/achuppori-cache-only.conf
 backups/
 release-artifacts/
 docs/Autonomous_Printer_Architecture_and_Developer_Handbook.pdf
