@@ -51,12 +51,15 @@ from app.db.models.payment import Payment, PaymentStatus
 from app.db.models.otp import OTP
 from app.db.models.print_job import PrintJob, PrintJobStatus
 from app.utils.crypto import decrypt_value
+from app.db.migrate import migrate
 from app.services.job_service import job_service
 from app.services.report_service import report_service
 from app.services.export_service import export_service
 async def startup():
     async with lifespan(app):
         pass
+migrate()
+migrate()
 asyncio.run(startup())
 asyncio.run(startup())
 assert 'email_notifications' in inspect(engine).get_table_names()
@@ -139,16 +142,19 @@ def main():
             '-e', 'MYSQL_ROOT_PASSWORD=' + password, '-e', 'MYSQL_ROOT_HOST=%',
             '-e', 'MYSQL_DATABASE=upgrade_check', '-e', 'MYSQL_USER=checker',
             '-e', 'MYSQL_PASSWORD=' + password, 'mysql:8.4')
-        for _ in range(60):
+        # The image's temporary initialization server exposes a Unix socket
+        # before the real TCP listener is ready for sibling containers.
+        for _ in range(120):
             probe = run('docker', 'exec', '-e', 'MYSQL_PWD=' + password, mysql,
-                        'mysql', '-uroot', '-e', 'SELECT 1', check=False)
+                        'mysql', '--protocol=TCP', '-h127.0.0.1', '-uroot', '-e', 'SELECT 1', check=False)
             if probe.returncode == 0:
                 break
             time.sleep(1)
         else:
             raise RuntimeError('Disposable MySQL did not start.')
+        jwt_secret = uuid.uuid4().hex + uuid.uuid4().hex
         environment = ['-e', f'DATABASE_URL=mysql+pymysql://checker:{password}@{mysql}:3306/upgrade_check',
-                       '-e', 'JWT_SECRET_KEY=' + uuid.uuid4().hex + uuid.uuid4().hex,
+                       '-e', 'JWT_SECRET_KEY=' + jwt_secret,
                        '-e', 'OTP_KEYRING_FILE=/tmp/otp-keys.json',
                        '-e', 'ENVIRONMENT=production', '-e', 'ADMIN_EMAIL=', '-e', 'ADMIN_PASSWORD=',
                        '-e', 'STORAGE_ROOT=/tmp/storage', '-e', 'DEFAULT_PRINT_SERVER_ID=existing-station',
@@ -159,7 +165,9 @@ def main():
         with tempfile.TemporaryDirectory(prefix='achuppori-legacy-') as folder:
             from initialize_security_keys import initialize
             keys = Path(folder) / 'keys'
-            initialize(keys)
+            legacy_env = Path(folder) / 'legacy.env'
+            legacy_env.write_text('JWT_SECRET_KEY=' + jwt_secret + '\n', encoding='utf-8')
+            initialize(keys, legacy_env)
             def check_image(command, mounts=()):
                 setup = ("import os,sys; p=os.environ['OTP_KEYRING_FILE']; "
                          "fd=os.open(p,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600); "

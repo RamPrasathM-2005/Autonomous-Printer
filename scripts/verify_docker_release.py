@@ -1,6 +1,5 @@
 """Smoke-test a release image with isolated temporary SQLite (no production secrets)."""
 import argparse
-import base64
 import json
 import subprocess
 import time
@@ -27,6 +26,7 @@ def main():
                '-e', 'JWT_SECRET_KEY=isolated-smoke-secret-not-a-production-key-12345',
                '-e', 'DATABASE_URL=sqlite:////tmp/smoke.db',
                '-e', 'STORAGE_ROOT=/tmp/storage',
+               '-e', 'OTP_KEYRING_FILE=/tmp/otp-keys.json',
                '-e', 'ADMIN_EMAIL=smoke@example.com',
                '-e', 'ADMIN_PASSWORD=isolated-smoke-password-12345',
                args.image, 'python', '-c',
@@ -39,8 +39,8 @@ def main():
         base = 'http://' + address
         for attempt in range(60):
             try:
-                with urllib.request.urlopen(base + '/health', timeout=2) as response:
-                    assert json.load(response)['environment'] == 'production'
+                with urllib.request.urlopen(base + '/health/live', timeout=2) as response:
+                    assert json.load(response)['status'] == 'alive'
                     break
             except (OSError, urllib.error.URLError):
                 time.sleep(1)
@@ -52,32 +52,46 @@ def main():
                 raise AssertionError(f'{path} unexpectedly accessible')
             except urllib.error.HTTPError as exc:
                 assert exc.code in expected, (path, exc.code)
-        def post(path, data):
+        # Readiness deliberately fails until the reconciliation worker has made
+        # progress. Exercise both states with the exact image under test.
+        try:
+            urllib.request.urlopen(base + '/health', timeout=5)
+            raise AssertionError('Production readiness accepted a missing worker')
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 503
+        docker('exec', name, 'python', '-c',
+               "import os; from pathlib import Path; assert os.getuid()==10001; "
+               "assert not Path('/app/.env').exists(); from app.worker import run_once; "
+               "assert run_once(); print('worker passed')")
+        with urllib.request.urlopen(base + '/health', timeout=5) as response:
+            ready = json.load(response)
+            assert ready['environment'] == 'production' and ready['worker']['status'] == 'healthy'
+
+        def post(path, data, headers=None):
             request = urllib.request.Request(base + path, data=json.dumps(data).encode(),
-                                             headers={'Content-Type': 'application/json'})
+                                             headers={'Content-Type': 'application/json', **(headers or {})})
             with urllib.request.urlopen(request, timeout=10) as response:
                 return json.load(response)
 
-        tokens = post('/api/auth/admin/login', {'email': 'smoke@example.com',
-                                               'password': 'isolated-smoke-password-12345'})
-        def claims(token):
-            segment = token.split('.')[1]
-            return json.loads(base64.urlsafe_b64decode(segment + '=' * (-len(segment) % 4)))
-        access = claims(tokens['access_token'])
-        assert 0 < access['exp'] - time.time() <= 900
-        assert 14380 < access['admin_session_exp'] - time.time() <= 14400
-        renewed = post('/api/auth/refresh', {'refresh_token': tokens['refresh_token']})
-        assert claims(renewed['access_token'])['admin_session_exp'] == access['admin_session_exp']
-        request = urllib.request.Request(base + '/api/auth/admin/me',
-                                         headers={'Authorization': 'Bearer ' + renewed['access_token']})
-        with urllib.request.urlopen(request, timeout=10) as response:
-            assert json.load(response)['role'] in ('ADMIN', 'SUPER_ADMIN')
-        docker('exec', name, 'python', '-c',
-               "import os; from pathlib import Path; assert os.getuid()==10001; assert not Path('/app/.env').exists(); from app.worker import run_once; run_once(); print('worker passed')")
+        try:
+            post('/api/auth/admin/login', {'email': 'smoke@example.com',
+                                           'password': 'isolated-smoke-password-12345'})
+            raise AssertionError('Production staff login accepted missing Access configuration')
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 503
+            assert json.load(exc)['error'] == 'STAFF_SIGN_IN_UNAVAILABLE'
+        try:
+            post('/api/agent/heartbeat', {}, {'X-Print-Simulation': 'true'})
+            raise AssertionError('Production accepted a simulated agent')
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 403
+            assert json.load(exc)['error'] == 'SIMULATION_FORBIDDEN'
+        docker('exec', name, 'python', '-m', 'app.utils.parser_selftest')
         rejected = docker('exec', name, 'python', 'deployment_check.py', check=False)
         assert rejected.returncode != 0, 'Preflight accepted incomplete production settings'
         assert 'Configure:' in rejected.stderr, rejected.stderr
-        print('PASS: production startup, non-root/read-only runtime, private docs, protected admin, four-hour admin session/refresh, worker pass, preflight rejection.')
+        print('PASS: production startup, non-root/read-only runtime, private docs, staff Access enforcement, '
+              'simulation rejection, worker readiness, Linux PDF sandbox, preflight rejection.')
         print('Isolated SQLite smoke only; college MySQL/Apache/providers/printer remain deployment checks.')
     finally:
         docker('rm', '-f', name, check=False)

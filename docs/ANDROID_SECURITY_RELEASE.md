@@ -1,4 +1,12 @@
-# Android security release 1.0.4
+# Android release 1.0.5
+
+The signed universal APK uses version code 15006 and package `com.autonomous.printer.frontend`. The student app reads both per-page rates and the base fee from the server. If the order total changes before checkout, it shows the new amount for confirmation.
+
+This version starts a new signing identity. A phone with 1.0.4 must uninstall it once and sign in after installing 1.0.5. The deployment guide covers the college's Android App Links association. [Server-room deployment](MANUAL_PRODUCTION_DEPLOYMENT.md)
+
+For subsequent APK releases, point `ACHUPPORI_ANDROID_SIGNING_PROPERTIES` at this release's private properties file, or use the project's private `android/key.properties` on the signing workstation. Back up the properties and encrypted keystore together in the operator's restricted recovery store. Check the APK with `apksigner verify --verbose --print-certs` and compare its signing fingerprint with the public association. [Public certificate fingerprint](../deploy/android/assetlinks.json)
+
+## Previous Android release 1.0.4
 
 Native student access/refresh tokens and customer-session capabilities use flutter_secure_storage 11.2.0. Existing plaintext credentials are migrated by encrypted write/read verification before removing their old copy. Native admin credentials are removed. Ordinary preferences and pending orders remain. Browser storage is unchanged.
 

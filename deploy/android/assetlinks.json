@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.autonomous.printer.frontend",
+      "sha256_cert_fingerprints": [
+        "03:60:3A:D6:EC:95:F6:4E:B0:01:1C:D0:6B:19:4D:71:EA:47:E3:D1:98:BE:71:AF:EF:BE:1A:5E:BB:12:9C:14"
+      ]
+    }
+  }
+]

@@ -11,6 +11,28 @@ spec.loader.exec_module(packager)
 
 
 class DeploymentPackageTests(unittest.TestCase):
+    def test_versioned_assets_include_bootstrap_engine_and_pdf_worker(self):
+        with tempfile.TemporaryDirectory() as folder:
+            web = Path(folder)
+            content = {
+                'index.html': '<base href="/achuppori/"><script src="flutter_bootstrap.js"></script><script src="pdf_preview_renderer.js"></script>',
+                'flutter_bootstrap.js': 'bootstrap', 'main.dart.js': 'application',
+                'assets/FontManifest.json': '[]', 'canvaskit/canvaskit.wasm': 'wasm',
+                'vendor/pdfjs/pdf.worker.min.mjs': 'worker',
+                'pdf_preview_renderer.js': "new URL('vendor/pdfjs/pdf.worker.min.mjs', document.baseURI)",
+            }
+            for name, data in content.items():
+                path = web / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(data, encoding='utf-8')
+            prefix = packager.version_web_assets(web)
+            self.assertRegex(prefix, r'^flutter-assets-[0-9a-f]{20}$')
+            self.assertIn(f'src="{prefix}/flutter_bootstrap.js"', (web/'index.html').read_text())
+            self.assertIn('<base href="/achuppori/">', (web/'index.html').read_text())
+            for name in ('main.dart.js', 'assets/FontManifest.json', 'canvaskit/canvaskit.wasm'):
+                self.assertEqual((web/prefix/name).read_text(), content[name])
+            self.assertIn(f'{prefix}/vendor/pdfjs/pdf.worker.min.mjs', (web/prefix/'pdf_preview_renderer.js').read_text())
+
     def test_copy_excludes_private_files_and_preserves_template(self):
         with tempfile.TemporaryDirectory() as folder:
             source, target = Path(folder) / 'source', Path(folder) / 'target'

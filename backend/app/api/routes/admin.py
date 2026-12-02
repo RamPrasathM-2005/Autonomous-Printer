@@ -296,9 +296,7 @@ def get_admin_settings(
     """
     Returns platform runtime configurations, rates, and operational parameters.
     """
-    from app.services.settings_service import load_platform_settings
-    load_platform_settings(db)
-    return admin_service.get_settings(admin.email)
+    return admin_service.get_settings(admin.email, db)
 
 @router.patch("/settings", response_model=AdminSystemSettings)
 def update_admin_settings(
@@ -309,9 +307,7 @@ def update_admin_settings(
     """
     Updates platform operational parameters (pricing rates, quotas, timeouts).
     """
-    from app.services.settings_service import save_platform_settings
-    result = admin_service.update_settings(data, admin.email)
-    save_platform_settings(db, data)
+    result = admin_service.update_settings(data, admin.email, db)
     from app.services.audit_service import audit_service
     audit_service.log(db, action="SETTINGS_UPDATED", user_id=admin.id,
                       entity_type="Settings", entity_id="system",

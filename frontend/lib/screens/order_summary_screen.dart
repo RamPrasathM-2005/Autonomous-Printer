@@ -150,7 +150,16 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
 
     var checkoutOpened = false;
     try {
+      final displayedAmount = _currentOrder?.amount ?? _totalEstimatedTotal;
       final order = await _ensureOrderCreated();
+      if (!mounted) return;
+      if ((displayedAmount * 100).round() != (order.amount * 100).round()) {
+        setState(
+          () => _message =
+              'The price changed. Review the new total before paying.',
+        );
+        return;
+      }
       final payment = await _api.createPaymentOrder(order.id);
       checkoutOpened = true;
 
@@ -511,6 +520,11 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
 
   Widget _buildDocumentRow(int index) {
     final c = _configs[index];
+    final billedItems = _currentOrder?.receiptItems;
+    final lineAmount =
+        billedItems != null && billedItems.length == _configs.length
+        ? billedItems[index].amount
+        : c.estimatedCost.toStringAsFixed(2);
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       padding: const EdgeInsets.all(12),
@@ -577,7 +591,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
             children: [
               Expanded(
                 child: Text(
-                  '\u20b9${c.estimatedCost.toStringAsFixed(2)}',
+                  '₹$lineAmount',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
@@ -608,6 +622,12 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   }
 
   Widget _buildSummaryPanel(String amount) {
+    final baseFee =
+        _currentOrder?.printSettings.baseFee ??
+        _configs.first.pricing?.baseFee ??
+        0;
+    final printingSubtotal =
+        (_currentOrder?.amount ?? _totalEstimatedTotal) - baseFee;
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.surfaceWhite,
@@ -643,11 +663,11 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
               children: [
                 _summaryLine('Total Files', '${_configs.length}'),
                 _summaryLine('Total Pages', '$_totalCalculatedPages'),
-                _summaryLine('Total Cost', amount),
                 _summaryLine(
-                  'Service fee',
-                  '₹${(_currentOrder?.printSettings.baseFee ?? _configs.first.pricing?.baseFee ?? 0).toStringAsFixed(2)}',
+                  'Printing',
+                  '₹${printingSubtotal.toStringAsFixed(2)}',
                 ),
+                _summaryLine('Service fee', '₹${baseFee.toStringAsFixed(2)}'),
                 const SizedBox(height: 12),
                 const Divider(height: 1, color: AppTheme.border),
                 const SizedBox(height: 12),

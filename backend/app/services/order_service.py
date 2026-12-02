@@ -18,6 +18,7 @@ from app.db.models.otp import OTP
 from app.config.settings import settings
 from app.schemas.order import OrderCreateRequest, OrderItemConfig, PrintSettingsSchema
 from app.services.pricing_service import pricing_service
+from app.services.settings_service import get_print_rates
 from app.services.storage_service import storage_service
 from app.services.refund_service import refund_service
 from app.utils.errors import AppException
@@ -113,6 +114,7 @@ class OrderService:
                 raise AppException(400, "COLOR_UNAVAILABLE", "No available printer supports colour printing.")
             raise AppException(400, "UNSUPPORTED_OPTIONS", "No available printer supports colour and duplex together.")
 
+        rates = get_print_rates(db)
         # Case 1: Single Document Order
         if len(items_to_process) == 1:
             item = items_to_process[0]
@@ -159,14 +161,15 @@ class OrderService:
             amount = pricing_service.calculate_price(
                 selected_pages_count=total_pages,
                 copies=item.settings.copies,
-                is_colour=item.settings.colour
+                per_page_rate=rates["color_rate" if item.settings.colour else "per_page_rate"],
+                base_fee=rates["base_fee"],
             )
 
             order_id = f"ORD-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
 
             single_settings = item.settings.model_dump(by_alias=True)
             single_settings["document_filename"] = document.original_filename
-            single_settings["base_fee"] = settings.BASE_FEE
+            single_settings["base_fee"] = rates["base_fee"]
             single_settings["source_category"] = item.sourceCategory
             if session_token:
                 single_settings["session_token"] = session_token
@@ -236,7 +239,7 @@ class OrderService:
             item_price = pricing_service.calculate_price(
                 selected_pages_count=item_pages,
                 copies=item.settings.copies,
-                is_colour=item.settings.colour,
+                per_page_rate=rates["color_rate" if item.settings.colour else "per_page_rate"],
                 base_fee=0
             )
 
@@ -327,7 +330,7 @@ class OrderService:
         combined_settings["pageRange"] = "all"
         combined_settings["page_range"] = "all"
         combined_settings["items"] = items_summary
-        combined_settings["base_fee"] = settings.BASE_FEE
+        combined_settings["base_fee"] = rates["base_fee"]
         if session_token:
             combined_settings["session_token"] = session_token
         notification_email = req.email.strip().lower() if getattr(req, "email", None) else None
@@ -349,7 +352,7 @@ class OrderService:
             print_settings=combined_settings,
             total_pages=page_count,
             copies=1,
-            amount=round(total_amount + settings.BASE_FEE, 2),
+            amount=round(total_amount + rates["base_fee"], 2),
             currency="INR",
             status=OrderStatus.CREATED,
             created_at=datetime.now(timezone.utc)

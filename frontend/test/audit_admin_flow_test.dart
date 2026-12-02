@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/screens/admin/job_detail_dialog.dart';
 import 'package:frontend/screens/admin/reports_screen.dart';
+import 'package:frontend/screens/admin/settings_screen.dart';
+import 'package:frontend/widgets/admin/admin_primitives.dart';
 import 'package:frontend/services/session_store.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -11,6 +13,65 @@ import 'package:http/testing.dart';
 void main() {
   setUp(() => SessionStore.write('admin_access_token', 'audit-test'));
   tearDown(() => SessionStore.clear('admin_access_token'));
+
+  testWidgets('Pricing displays server rates and saves only the edited rate', (
+    tester,
+  ) async {
+    final settings = <String, dynamic>{
+      'per_page_rate': 3.25,
+      'color_page_rate': 8.50,
+      'base_fee': 0.50,
+      'max_upload_mb': 20,
+      'otp_ttl_minutes': 10,
+      'max_otp_attempts': 5,
+      'max_print_retries': 2,
+      'heartbeat_timeout_seconds': 60,
+    };
+    final writes = <Map<String, dynamic>>[];
+    Finder input(String label) => find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) =>
+            widget is AdminInput && widget.decoration?.labelText == label,
+      ),
+      matching: find.byType(TextField),
+    );
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
+        await tester.pumpAndSettle();
+        final colour = input('Colour (₹/page)');
+        expect(tester.widget<TextField>(colour).controller!.text, '8.5');
+        expect(
+          tester
+              .widget<TextField>(input('Black-and-white (₹/page)'))
+              .controller!
+              .text,
+          '3.25',
+        );
+        await tester.enterText(colour, '1');
+        final save = find.text('Save changes');
+        await tester.ensureVisible(save);
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(writes, [
+          {'color_page_rate': 1.0},
+        ]);
+        expect(find.text('Settings saved.'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      },
+      () => MockClient((request) async {
+        if (!request.url.path.endsWith('/admin/settings')) {
+          return http.Response('{}', 200);
+        }
+        if (request.method == 'PATCH') {
+          final patch = jsonDecode(request.body) as Map<String, dynamic>;
+          writes.add(patch);
+          settings.addAll(patch);
+        }
+        return http.Response(jsonEncode(settings), 200);
+      }),
+    );
+  });
 
   testWidgets('User reports send the user filter and accept short job IDs', (
     tester,

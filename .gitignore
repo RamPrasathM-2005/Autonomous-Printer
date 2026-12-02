@@ -86,6 +86,9 @@ graphify-out/
 /deploy/*
 !/deploy/docker/
 !/deploy/apache/
+!/deploy/android/
+/deploy/android/*
+!/deploy/android/assetlinks.json
 /deploy/docker/*
 !/deploy/docker/compose.yaml
 !/deploy/docker/achuppori
@@ -97,6 +100,7 @@ graphify-out/
 /deploy/apache/*
 !/deploy/apache/achuppori-subpath.conf
 !/deploy/apache/achuppori-cache-only.conf
+!/deploy/apache/achuppori-maintenance.conf
 backups/
 release-artifacts/
 docs/Autonomous_Printer_Architecture_and_Developer_Handbook.pdf

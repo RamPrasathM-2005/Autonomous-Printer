@@ -247,6 +247,7 @@ class PaginatedAdminUsersResponse(BaseModel):
 class AdminSystemSettings(BaseModel):
     app_name: str
     per_page_rate: float
+    color_page_rate: float
     base_fee: float
     max_upload_mb: int
     otp_ttl_minutes: int
@@ -261,6 +262,7 @@ class AdminSystemSettings(BaseModel):
 class AdminSystemSettingsUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     per_page_rate: Optional[float] = Field(default=None, ge=0.01, le=1000, allow_inf_nan=False)
+    color_page_rate: Optional[float] = Field(default=None, ge=0.01, le=1000, allow_inf_nan=False)
     base_fee: Optional[float] = Field(default=None, ge=0, le=1000, allow_inf_nan=False)
     max_upload_mb: Optional[int] = Field(default=None, ge=1, le=100)
     otp_ttl_minutes: Optional[int] = Field(default=None, ge=1, le=60)

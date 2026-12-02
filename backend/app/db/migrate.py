@@ -1,3 +1,4 @@
+import argparse
 import sys
 from pathlib import Path
 
@@ -39,10 +40,39 @@ def sync_schema(target_engine):
             connection.execute(text("UPDATE printers SET supports_duplex = 1 WHERE supports_duplex IS NULL"))
 
 
-def migrate():
-    sync_schema(engine)
-    print("Database tables and missing columns synchronized successfully.")
+def migrate(target_engine=None, *, schema_only=False):
+    """Upgrade offline, before API/worker start; never bootstrap credentials."""
+    target_engine = target_engine or engine
+    if not schema_only:
+        from app.utils.crypto import keyring
+        keyring()
+    sync_schema(target_engine)
+    if not schema_only:
+        from sqlalchemy.orm import Session
+        from app.services.security_migration import migrate_security_state
+        from app.services.storage_budget import migrate_storage_budget
+        with Session(target_engine) as db:
+            migrate_security_state(db)
+            migrate_storage_budget(db)
+    print("Database schema synchronized." if schema_only else
+          "Database schema, release-code security and storage budgets migrated successfully.")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description='Offline Achuppori database upgrade.')
+    parser.add_argument('--schema-only', action='store_true',
+                        help='Add tables/columns before the separately authorized dummy-data cleanup.')
+    args = parser.parse_args(argv)
+    try:
+        migrate(schema_only=args.schema_only)
+    except Exception as exc:
+        # Driver exceptions can contain SQL parameters and private data. The
+        # operator can diagnose using the private DB without logging them here.
+        print(f'Database migration failed ({type(exc).__name__}). Keep services stopped; '
+              'check database permissions and historical OTP keys before retrying.', file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    migrate()
+    raise SystemExit(main())

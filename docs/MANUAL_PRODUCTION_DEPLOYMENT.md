@@ -1,292 +1,236 @@
-# Manual production update: backend and frontend
+# NEC server-room deployment for `release-20261202-r2`
 
-Before switching releases, configure individual staff accounts, the staff Access application and phishing-resistant MFA as described in [Security operations](SECURITY_OPERATIONS.md#staff-sign-in-and-worker-readiness). Verify staff sign-in through the college edge on staging. Production staff sign-in requires the configured issuer and audience.
+Send `achuppori-update-bundle-release-20261202-r2.zip` and its `.zip.sha256` file as documents. The developer downloads both to `~/Downloads` on `web-ProLiant-DL380-Gen9` and runs the blocks below locally, in order, in the same Bash session. The ZIP includes the Linux amd64 image, compiled website, signed Android 1.0.5 APK, print-agent files, backup tools and this guide as `MANUAL_DEPLOYMENT.md`.
 
+**Release settings:** production backend, staff authentication, SMTP, MySQL and physical CUPS printing. **Only Razorpay uses Test Mode.** Arrange a maintenance window, the college Cloudflare administrator, the Razorpay test-account owner and someone at the printer. Use the supplied SHA-256 from the sender to authenticate the download. Keep server secrets on site.
 
-Target: the **existing** `https://nec.edu.in/achuppori/` installation with an
-Apache HTTPS virtual host, Docker Compose project `achuppori`, host MySQL,
-private `/etc/achuppori/backend.env`, `/var/lib/achuppori/storage`, and a
-frontend `current` symlink. This is an operator runbook, not a script. Run
-each block and stop on a failed check. No command here drops or clears
-the database. The supplied server checks establish the active routes and
-release paths; private configuration, migration behavior and live services
-still require the checks below.
+## 1. Verify the handoff and the running release
 
-Observed on 30 November 2026: the active API and worker use
-`release-20261124-r2`; the frontend symlink points to that release; both
-health endpoints pass. Achuppori's Alias and ProxyPass rules are inline in
-`/etc/apache2/sites-enabled/nec.edu.in.conf`. Preserve those working routes.
-
-## Failure modes found in the source
-
-| Symptom | Source finding / check |
-| --- | --- |
-| Old web build after upload | The prior Flutter bootstrap registered a caching service worker, and the compiled main file has the stable name `main.dart.js`. This release unregisters the Achuppori worker and bypasses Cloudflare cache on this path. Verify origin and edge release markers separately. |
-| Wrong version or API target | Flutter needs `--base-href /achuppori/`; the web API chooses the same-origin `/achuppori/api/`. A build under `/` or a mismatched Apache alias can load mixed files. |
-| Cloudflare page but backend fails | Apache routes `/achuppori/api/` and `/achuppori/health` to host loopback 8010. A green static page does not show API, MySQL, or worker health. |
-| Docker starts but application fails | API startup runs schema and security migration, and mounts the persistent storage and OTP keyring. Check the private env, key file, MySQL, mount ownership, and startup logs. The read-only preflight checks configuration before startup. |
-| Wrong or empty DB | Compose must load `/etc/achuppori/backend.env`; never copy laptop `backend/.env` or rerun first-install SQL. Inspect row counts before and after. |
-
-The [cache-only Apache file](../deploy/apache/achuppori-cache-only.conf),
-[Compose file](../deploy/docker/compose.yaml),
-[Dockerfile](../backend/Dockerfile),
-[Cloudflare rule](CLOUDFLARE_CACHE_RULE.md), and
-[Flutter bootstrap](../frontend/web/flutter_bootstrap.js) are the deployment
-files. No production secrets belong in this repository.
-
-## 1. Inspect the live server first (Ubuntu SSH)
+Start a fresh Bash shell. The first block defines the paths used below. A failed command stops this shell. Investigate the failed step before resuming. After a shell interruption, restore the variables and inspect which steps already completed, especially the database cleanup.
 
 ```bash
-sudo docker ps --filter label=com.docker.compose.project=achuppori --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
-readlink -f /var/www/html/nec.edu.in/achuppori/current
-sudo test -f /etc/achuppori/backend.env
-sudo test -f /etc/achuppori/keys/otp-keys.json
-sudo test -d /var/lib/achuppori/storage
-sudo apache2ctl configtest
-curl -fsS http://127.0.0.1:8010/health
-curl -fsS https://nec.edu.in/achuppori/health
-sudo mysql -N -e 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema="achuppori";'
-```
+set -euo pipefail
+umask 077
+R=release-20261202-r2
+PREV=release-20261124-r2
+APP=/opt/achuppori
+OLD="$APP/releases/$PREV"
+NEW="$APP/releases/$R"
+WEB=/var/www/html/nec.edu.in/achuppori
+OLD_WEB="$WEB/releases/$PREV"
+NEW_WEB="$WEB/releases/$R"
+ENV_FILE=/etc/achuppori/backend.env
+STORE=/var/lib/achuppori/storage
+KEYS=/etc/achuppori/keys
+REC="/var/backups/achuppori/cutover-$R"
+PY="$NEW/ops-venv/bin/python"
+BUNDLE="achuppori-update-bundle-$R.zip"
+SITE=https://nec.edu.in/achuppori
+old() { sudo docker compose -p achuppori --env-file "$OLD/release.env" -f "$OLD/deploy/docker/compose.yaml" "$@"; }
+new() { sudo docker compose -p achuppori --env-file "$NEW/release.env" -f "$NEW/deploy/docker/compose.yaml" "$@"; }
+origin() { curl --noproxy '*' --resolve nec.edu.in:443:127.0.0.1 --connect-timeout 5 --max-time 25 "$@"; }
 
-Both health responses must be JSON `status: healthy`; the table count must
-be greater than zero. If the MySQL root socket is unavailable, have the DB
-administrator verify this using their approved account. Locate the actual
-Achuppori rules in the active Apache configuration. They may be inline:
-
-```bash
-sudo apache2ctl -S
-sudo grep -RInE 'achuppori|8010' /etc/apache2/sites-enabled /etc/apache2/conf-enabled 2>/dev/null
-sudo ss -ltnp '( sport = :8010 )'
-```
-
-Identify the old release from Compose, not from a guessed directory name.
-The next command must print exactly one container ID:
-
-```bash
-API_CONTAINER="$(sudo docker ps --filter label=com.docker.compose.project=achuppori --filter label=com.docker.compose.service=api --format '{{.ID}}')"
-printf '%s\n' "$API_CONTAINER"
-OLD="$(sudo docker inspect "$API_CONTAINER" | python3 -c 'import json,re,sys; p=json.load(sys.stdin)[0]["Config"]["Labels"]["com.docker.compose.project.config_files"]; assert re.fullmatch(r"/opt/achuppori/releases/[^/]+/deploy/docker/compose[.]yaml",p), "Unexpected Compose layout"; print(p[:-len("/deploy/docker/compose.yaml")])')"
-printf 'Current backend release: %s\n' "$OLD"
-sudo test -f "$OLD/release.env"
-```
-
-If any path, project name, or active vhost differs, stop and adapt the
-commands to the inspected layout. Keep this SSH terminal open so `$OLD`
-persists. Check CPU architecture and free space before building:
-
-```bash
-uname -m
-df -h / /opt /var
-sudo docker compose --env-file "$OLD/release.env" -f "$OLD/deploy/docker/compose.yaml" ps
-```
-
-## 2. Receive the verified release ZIP on the server
-
-The deployment ZIP contains a release ZIP and a tested Linux x86_64 Docker
-image tar, each with a checksum. The release ZIP contains the compiled web
-build, backend source, Compose and Apache files, this guide, the Cloudflare
-rule, and a release marker. No private environment file or customer data is
-included. Send both `achuppori-deployment-release-20261130-r4.zip` and its
-`.zip.sha256` file to the on-site developer through WhatsApp **as documents**.
-The developer downloads both files to the server without renaming them. Set
-`SOURCE_DIR` to the directory containing those downloads. These commands run
-locally in the server terminal; no SSH connection is needed:
-
-```bash
-RELEASE=release-20261130-r4
-SOURCE_DIR="$HOME/Downloads"
-test -f "$SOURCE_DIR/achuppori-deployment-$RELEASE.zip"
-test -f "$SOURCE_DIR/achuppori-deployment-$RELEASE.zip.sha256"
-install -d -m 700 "$HOME/achuppori-upload"
-install -m 600 "$SOURCE_DIR/achuppori-deployment-$RELEASE.zip" "$HOME/achuppori-upload/"
-install -m 600 "$SOURCE_DIR/achuppori-deployment-$RELEASE.zip.sha256" "$HOME/achuppori-upload/"
-cd "$HOME/achuppori-upload"
-sha256sum -c "achuppori-deployment-$RELEASE.zip.sha256"
-unzip -q "achuppori-deployment-$RELEASE.zip"
-sha256sum -c "achuppori-$RELEASE.zip.sha256"
-sha256sum -c "achuppori-backend-$RELEASE-linux-amd64.tar.sha256"
-test ! -e "$RELEASE"
-mkdir "$RELEASE"
-unzip -q "achuppori-$RELEASE.zip" -d "$RELEASE"
-(cd "$RELEASE" && sha256sum -c SHA256SUMS)
-```
-
-Stop if any checksum fails. If the download is elsewhere, change only
-`SOURCE_DIR` before running the block; keep both filenames unchanged.
-
-## 3. Stage and preflight the new release (Ubuntu SSH)
-
-Replace the release name with the one just uploaded. Nothing is live yet.
-Do not point a second worker at the production database.
-
-```bash
-RELEASE=release-20261130-r4
-STAGE="$HOME/achuppori-upload/$RELEASE"
-NEW="/opt/achuppori/releases/$RELEASE"
-test -f "$STAGE/backend/Dockerfile"
-test -f "$STAGE/backend/app/main.py"
-test -f "$STAGE/web/deployment.json"
-test -f "$STAGE/web/index.html"
-test -f "$STAGE/deploy/docker/compose.yaml"
-test ! -e "$NEW"
-sudo install -d -m 755 "$NEW"
-sudo cp -a "$STAGE/." "$NEW/"
-sudo chown -R root:root "$NEW"
-sudo chmod -R go-w "$NEW"
-sudo install -d -m 755 "$NEW/web/downloads"
-printf 'ACHUPPORI_IMAGE=achuppori-backend:%s\n' "$RELEASE" | sudo tee "$NEW/release.env"
+cd "$HOME/Downloads"
+sha256sum -c "$BUNDLE.sha256"
+HANDOFF=$(mktemp -d "$HOME/achuppori-handoff.XXXXXX")
+unzip -q "$BUNDLE" -d "$HANDOFF"
+cd "$HANDOFF"
+sha256sum -c SHA256SUMS
 test "$(uname -m)" = x86_64
-sudo docker load -i "$HOME/achuppori-upload/achuppori-backend-$RELEASE-linux-amd64.tar"
-sudo docker image inspect "achuppori-backend:$RELEASE" --format '{{.Os}}/{{.Architecture}}'
-sudo docker compose --env-file "$NEW/release.env" -f "$NEW/deploy/docker/compose.yaml" config --quiet
-sudo docker compose --env-file "$NEW/release.env" -f "$NEW/deploy/docker/compose.yaml" run --rm --no-deps api python deployment_check.py
+test "$(readlink -e "$WEB/current")" = "$OLD_WEB"
+for service in api worker; do
+  test "$(sudo docker inspect -f '{{.State.Running}} {{.Config.Image}} {{index .Config.Labels "com.docker.compose.project.config_files"}}' "achuppori-$service-1")" = "true achuppori-backend:$PREV $OLD/deploy/docker/compose.yaml"
+done
+sudo test -f "$ENV_FILE"
+test "$(sudo stat -c '%u:%a' "$ENV_FILE")" = '0:600'
+sudo test -d "$STORE"
+sudo test -s "$OLD_WEB/downloads/achuppori.apk"
+sudo apache2ctl configtest
+curl -fsS --max-time 15 http://127.0.0.1:8010/health
+origin -fsS "$SITE/release-info.json" | python3 -c 'import json,sys; assert json.load(sys.stdin)["release"] == sys.argv[1]' "$PREV"
+old ps
+df -h "$APP" "$STORE" /var/backups/achuppori
 ```
 
-The image inspection must report `linux/amd64`. If loading fails, stop and
-diagnose. Building from the included source is the fallback when the server
-has working package access:
+The supplied baseline has the Alias and API/health proxies **inline** in `/etc/apache2/sites-enabled/nec.edu.in.conf`. The `AH00558` warning alongside `Syntax OK` does not require a vhost change. Resolve any different release, storage mount or frontend target before proceeding.
+
+## 2. Stage the candidate while the old services are online
+
+Ubuntu needs `unzip`, `curl`, `python3.12` with `venv`, `mysql` and `mysqldump`. On Ubuntu 24.04, install missing prerequisites before the window from the college's approved repository (packages `unzip curl python3.12-venv mysql-client`). The ZIP supplies the Python wheels. The server does not need Flutter, a registry login or a backend build.
 
 ```bash
-sudo docker build --pull -t "achuppori-backend:$RELEASE" "$NEW/backend"
+for tool in python3.12 mysql mysqldump; do command -v "$tool"; done
+for dir in "$NEW" "$NEW_WEB" "$REC"; do sudo test ! -e "$dir"; sudo test ! -L "$dir"; done
+sudo install -d -o root -g root -m 0700 "$REC"
+sudo install -m 0600 "$ENV_FILE" "$REC/backend.env.before"
+sudo install -d -o root -g root -m 0755 "$NEW" "$NEW_WEB"
+sudo unzip -q "$HANDOFF/achuppori-$R.zip" -d "$NEW"
+sudo bash -c 'cd "$1" && sha256sum --quiet -c SHA256SUMS' _ "$NEW"
+sudo find "$NEW" -type d -exec chmod 0755 {} +
+sudo find "$NEW" -type f -exec chmod 0644 {} +
+grep -Fx "ACHUPPORI_IMAGE=achuppori-backend:$R" "$NEW/release.env"
+sudo docker load -i "$HANDOFF/achuppori-backend-$R-linux-amd64.tar"
+test "$(sudo docker image inspect --format '{{.Os}}/{{.Architecture}}' "achuppori-backend:$R")" = linux/amd64
+sudo python3.12 -m venv "$NEW/ops-venv"
+sudo "$PY" -m pip install --no-index --find-links "$NEW/host-tools" --require-hashes -r "$NEW/host-tools/requirements.txt"
+sudo "$PY" -m pip check
+
+sudo test -s "$NEW/web/downloads/achuppori.apk"
+echo "f89dc5c5f49c1ccff55a8a176472f3b08b543f48e89a9cc6db31c2fe95aa3712  $NEW/web/downloads/achuppori.apk" | sha256sum -c -
+sudo cp -a "$NEW/web/." "$NEW_WEB/"
+for d in "$OLD_WEB"/flutter-assets-*; do
+  test -d "$d" || continue
+  name=$(basename "$d")
+  [[ "$name" =~ ^flutter-assets-[0-9a-f]{20}$ ]] || { echo 'Unexpected old asset directory'; exit 1; }
+  if ! test -e "$NEW_WEB/$name"; then sudo cp -a --reflink=auto "$d" "$NEW_WEB/"; fi
+done
+sudo cmp "$NEW/web/downloads/achuppori.apk" "$NEW_WEB/downloads/achuppori.apk"
 ```
 
-The preflight reads the existing DB but does not run the API lifespan or
-schema migration. If the OTP keyring is absent, **stop** and follow
-[security key recovery](SECURITY_OPERATIONS.md); generating replacement keys
-can make paid release codes unreadable. If the preflight fails, leave the old
-release running. Review the error without posting env file contents.
+The packaged Android 1.0.5 APK is served at `/achuppori/downloads/achuppori.apk` and mounted in the API. It has a new signing certificate. Users with the previous APK must finish active jobs, uninstall the old app, install this APK and sign in again. Uninstalling clears local app data. Keep the old release directory for rollback.
 
-Check pending physical work before downtime:
+For verified Android links, merge the Achuppori fingerprint from `$NEW/deploy/android/assetlinks.json` into the college's existing association at `https://nec.edu.in/.well-known/assetlinks.json`. Preserve existing statements and fingerprints. Verify that the domain-root URL returns the JSON over HTTPS and that a supported link opens in the installed app. [Android App Links](https://developer.android.com/training/app-links/configure-assetlinks)
+
+## 3. Prepare credentials, keys and the Cloudflare rule
+
+Keep the existing MySQL URL, JWT signing secret, SMTP account, department settings and staff accounts. Use the original private environment to initialize the key pair only when this installation has never had one. If a previously used key is missing, recover it from the operator's key store.
 
 ```bash
-sudo docker compose --env-file "$NEW/release.env" -f "$NEW/deploy/docker/compose.yaml" run --rm --no-deps api python -c 'from app.config.database import SessionLocal; from app.db.models.print_job import PrintJob,PrintJobStatus; db=SessionLocal(); print(db.query(PrintJob).filter(PrintJob.status.in_([PrintJobStatus.RELEASED,PrintJobStatus.PRINTING])).count()); db.close()'
+if ! sudo test -e "$KEYS/otp-keys.json" && ! sudo test -e "$KEYS/backup.key"; then
+  sudo "$PY" "$NEW/scripts/initialize_security_keys.py" --directory "$KEYS" --legacy-env "$REC/backend.env.before"
+fi
+sudo test -s "$KEYS/otp-keys.json"
+sudo test -s "$KEYS/backup.key"
+sudo chown 10001:10001 "$KEYS/otp-keys.json"
+sudo chown root:root "$KEYS/backup.key"
+sudo chmod 0600 "$KEYS/otp-keys.json" "$KEYS/backup.key"
+sudoedit "$ENV_FILE"
 ```
 
-The result must be `0`. Rehearse this candidate's automatic startup
-migrations against an isolated recent MySQL copy before using it on live data.
-`Base.metadata.create_all`, `sync_schema` and security migration run at API
-startup; a healthy `deployment_check.py` alone does not test them.
+Keep a separate encrypted operator recovery copy of both keys. In the existing environment file, edit entries in place. Use `ENVIRONMENT=production`, `ROOT_PATH=/achuppori`, `STORAGE_ROOT=/data/storage`, `ALLOWED_ORIGINS='["https://nec.edu.in"]'` and `EMAIL_PROVIDER=smtp`. Keep a working `ADMIN_EMAIL` for alerts. Clear the values of `DEFAULT_PRINT_SERVER_ID` and `INTERNAL_AGENT_TOKEN` to prevent the old dummy station being recreated at startup. Existing administrators do not need a new bootstrap password.
 
-## 4. Maintenance window, backup, and backend cutover (Ubuntu SSH)
+- Enter the college's actual `STAFF_ACCESS_TEAM` slug and `STAFF_ACCESS_AUDIENCE`. Protect `nec.edu.in/achuppori/api/auth/admin/login` with the staff Cloudflare Access application and college MFA. Staff identity emails must match their Achuppori accounts.
+- Supply the **test** `RAZORPAY_KEY_ID` (`rzp_test_…`), its matching `RAZORPAY_KEY_SECRET`, and the test webhook's `RAZORPAY_WEBHOOK_SECRET`. Configure `https://nec.edu.in/achuppori/api/payments/webhook` in the merchant's Test Mode for `payment.captured` and `order.paid`. Keep this endpoint outside the staff Access policy. Enter secrets using the editor, never in chat or inline shell commands.
+- Have the Cloudflare operator apply the path-specific bypass before cutover and perform the scoped purge after the switch. See [Cloudflare cache instructions](CLOUDFLARE_CACHE_RULE.md).
 
-Pause new orders, finish printing, and allow in-flight payments to settle.
-Arrange payment webhook retry/reconciliation for this maintenance window.
-These commands use the *existing* MySQL root socket. If it is unavailable,
-use an approved DBA backup method; do not insert a DB password into the
-shell command or copy the private env into the release.
+Run the candidate preflight with the real private settings while the previous release still serves traffic. It checks credentials' format and mode, MySQL connectivity, the keyring, writable storage and PDF processing. The following compares the selected MySQL instance and database with the running API.
 
 ```bash
-BACKUP="/var/backups/achuppori/manual-$RELEASE-$(date +%Y%m%d-%H%M%S)"
-sudo install -d -m 700 "$BACKUP"
-sudo docker compose --env-file "$OLD/release.env" -f "$OLD/deploy/docker/compose.yaml" stop api worker
-sudo bash -c 'umask 077; mysqldump --single-transaction --quick --routines --triggers --events --no-tablespaces achuppori > "$1/database.sql"' _ "$BACKUP"
-sudo bash -c 'umask 077; tar -C / -czf "$1/private-files.tar.gz" etc/achuppori var/lib/achuppori/storage' _ "$BACKUP"
-sudo sha256sum "$BACKUP/database.sql" "$BACKUP/private-files.tar.gz" | sudo tee "$BACKUP/SHA256SUMS"
-sudo sha256sum -c "$BACKUP/SHA256SUMS"
-sudo test -s "$BACKUP/database.sql"
-sudo test -s "$BACKUP/private-files.tar.gz"
-sudo docker compose --env-file "$NEW/release.env" -f "$NEW/deploy/docker/compose.yaml" up -d --no-build --wait --wait-timeout 180
-curl -fsS http://127.0.0.1:8010/health
-sudo docker compose --env-file "$NEW/release.env" -f "$NEW/deploy/docker/compose.yaml" ps
-sudo docker compose --env-file "$NEW/release.env" -f "$NEW/deploy/docker/compose.yaml" logs --tail=80 api worker
+sudo chmod 0600 "$ENV_FILE"
+new config --quiet
+new run --rm --no-deps -T --pull never api python deployment_check.py --payment-mode test
+dbid='from app.config.database import engine; from sqlalchemy import text; c=engine.connect(); print(c.scalar(text("SELECT CONCAT(@@hostname, CHAR(47), @@port, CHAR(47), DATABASE())"))); c.close()'
+OLD_DB=$(old exec -T api python -c "$dbid")
+NEW_DB=$(new run --rm --no-deps -T --pull never api python -c "$dbid")
+test -n "$OLD_DB" && test "$OLD_DB" = "$NEW_DB" || { echo 'Database identity mismatch'; exit 1; }
+DB_NAME=$(old exec -T api python -c 'from app.config.database import engine; from sqlalchemy import text; c=engine.connect(); print(c.scalar(text("SELECT DATABASE()"))); c.close()')
+test -n "$DB_NAME"
 ```
 
-**Stop immediately** if backup or startup fails. The backup is plaintext
-inside a root-only directory; move it to the institution's encrypted backup
-store under its retention policy. Never download or attach it to a support
-request. Keep the old image and release. Do not restore an older DB over new
-payment records as a routine rollback.
-If the backup failed **before** starting the new API, restart the old release:
+## 4. Pause new writes and back up before changing MySQL
+
+Finish active prints. Have the operator verify that **all existing orders and payments are pre-launch test data**, including any captures or refunds that need reconciliation. The cleanup covers every transaction in the selected database. A new test key cannot establish the mode of historical records. Stop here if any real transactions must be retained. Stop the old Pi agents after their queues drain.
+
+The temporary Apache include blocks API writes on the college hostname. The persistent include sets the app's cache headers. Keep the working Alias, ProxyPass, TLS configuration and other college sites in place.
 
 ```bash
-sudo docker compose --env-file "$OLD/release.env" -f "$OLD/deploy/docker/compose.yaml" up -d --no-build --wait
-```
-
-## 5. Publish the web files and origin cache headers (Ubuntu SSH)
-
-First preserve the existing signed APK if present; this source update does
-not create one. The web release is immutable after publication.
-
-```bash
-WEB_BASE=/var/www/html/nec.edu.in/achuppori
-WEB="$WEB_BASE/releases/$RELEASE"
-test -L "$WEB_BASE/current"
-test ! -e "$WEB"
-sudo install -d -m 755 "$NEW/web/downloads" "$WEB"
-if test -f "$WEB_BASE/current/downloads/achuppori.apk"; then sudo cp -a "$WEB_BASE/current/downloads/achuppori.apk" "$NEW/web/downloads/achuppori.apk"; fi
-sudo cp -a "$NEW/web/." "$WEB/"
-sudo chown -R root:root "$WEB"
-sudo find "$WEB" -type d -exec chmod 755 {} +
-sudo find "$WEB" -type f -exec chmod 644 {} +
-sudo test ! -e /etc/apache2/conf-available/achuppori-cache-only.conf
-sudo test ! -e /etc/apache2/conf-enabled/achuppori-cache-only.conf
-sudo install -m 644 "$NEW/deploy/apache/achuppori-cache-only.conf" /etc/apache2/conf-available/achuppori-cache-only.conf
-sudo apache2ctl -M 2>/dev/null | grep -q headers_module || sudo a2enmod headers
-sudo a2enconf achuppori-cache-only
+CACHE=/etc/apache2/conf-available/achuppori-cache-only.conf
+GATE=/etc/apache2/conf-available/achuppori-cutover-write-gate.conf
+sudo test ! -e "$GATE"
+sudo test ! -e /etc/apache2/conf-enabled/achuppori-cutover-write-gate.conf
+if sudo test -e "$CACHE"; then sudo cp -a "$CACHE" "$REC/cache.conf.before"; fi
+if sudo test -e /etc/apache2/conf-enabled/achuppori-cache-only.conf; then sudo touch "$REC/cache.was-enabled"; fi
+sudo install -m 0644 "$NEW/deploy/apache/achuppori-cache-only.conf" "$CACHE"
+sudo install -m 0644 "$NEW/deploy/apache/achuppori-maintenance.conf" "$GATE"
+sudo a2enmod headers
+sudo a2enconf achuppori-cache-only achuppori-cutover-write-gate
 sudo apache2ctl configtest
 sudo systemctl reload apache2
-test ! -e "$WEB_BASE/current.next"
-sudo ln -s "$WEB" "$WEB_BASE/current.next"
-sudo mv -Tf "$WEB_BASE/current.next" "$WEB_BASE/current"
+test "$(origin -sS -D "$HANDOFF/gate.headers" -o /dev/null -w '%{http_code}' -X POST "$SITE/api/_deployment_gate")" = 403
+grep -i '^X-Achuppori-Maintenance: 1' "$HANDOFF/gate.headers"
+old stop worker api
+test -z "$(sudo docker ps -q --filter label=com.docker.compose.project=achuppori)"
+SNAP=$(sudo "$PY" "$NEW/scripts/backup_production.py" --env-file "$ENV_FILE" --storage-dir "$STORE" --backup-dir "$REC/before-schema" | python3 -c 'import json,sys; print(json.load(sys.stdin)["backup_path"])')
+printf '%s\n' "$SNAP" | sudo tee "$REC/before-schema.path"
+sudo "$PY" "$NEW/scripts/restore_production.py" --env-file "$ENV_FILE" --storage-dir "$STORE" --backup-dir "$SNAP" --dry-run
 ```
 
-The new include changes cache headers only for `nec.edu.in/achuppori/`.
-It does not edit the existing Alias, ProxyPass, rewrite, or virtual-host
-directives. If configtest fails, **do not reload**. Disable the new include
-and recheck before continuing:
+## 5. Upgrade the schema and clear dummy transactions and mappings
+
+Keep all writers stopped. First add the new tables and columns, then inspect the actual row counts. No services start during either command.
 
 ```bash
-sudo a2disconf achuppori-cache-only
+new run --rm --no-deps -T --pull never api python -m app.db.migrate --schema-only
+clear_data() { sudo "$PY" "$NEW/scripts/clear_production_data.py" --env-file "$ENV_FILE" --storage-dir "$STORE" --scope transactions-and-mappings --expect-database "$DB_NAME" "$@"; }
+clear_data
+```
+
+Review `delete_rows` and `preserved_rows`. The deletion covers orders, payments, refunds, jobs, release codes, printers, agent registrations, discovered queues and their pending notices/replay records. Accounts (including administrators), departments, settings, documents, stored files and audit logs are retained. Apply once after confirming the preview.
+
+```bash
+test -z "$(sudo docker ps -q --filter label=com.docker.compose.project=achuppori)"
+clear_data --apply --services-stopped --confirm CLEAR-TRANSACTIONS-AND-MAPPINGS --backup-dir "$REC/before-clear"
+clear_data
+new run --rm --no-deps -T --pull never api python -m app.db.migrate
+```
+
+The apply step takes and verifies another encrypted snapshot, deletes in one transaction with foreign keys enabled, and records completion. The second preview must show zero in every `delete_rows` entry and `cutover_completed: true`. A repeat apply is refused. The full migration then completes the security and storage backfills.
+
+## 6. Start, switch and verify
+
+```bash
+new up -d --no-build --pull never --wait --wait-timeout 240 api worker
+new ps
+curl -fsS --max-time 10 http://127.0.0.1:8010/health
+curl -fsS --max-time 10 http://127.0.0.1:8010/api/payments/capabilities | python3 -c 'import json,sys; assert json.load(sys.stdin)["paymentMode"] == "test"'
+test "$(readlink -e "$WEB/current")" = "$OLD_WEB"
+sudo ln -s "$NEW_WEB" "$WEB/.current-$R"
+sudo mv -Tf "$WEB/.current-$R" "$WEB/current"
+test "$(readlink -e "$WEB/current")" = "$NEW_WEB"
+python3.12 "$NEW/scripts/verify_served_release.py" --web "$NEW_WEB" --release "$R" --route origin
+```
+
+Have the Cloudflare operator purge the path, then run the public check. Both checks verify the release markers, versioned bootstrap and JavaScript, APK bytes, API, worker and test payment mode. A failure here occurs **after** the switch. Keep the write gate active while investigating.
+
+```bash
+python3.12 "$NEW/scripts/verify_served_release.py" --web "$NEW_WEB" --release "$R" --route public
+sudo a2disconf achuppori-cutover-write-gate
 sudo apache2ctl configtest
+sudo systemctl reload apache2
+test "$(origin -sS -D "$HANDOFF/open.headers" -o /dev/null -w '%{http_code}' -X POST "$SITE/api/_deployment_gate")" = 404
+if grep -qi '^X-Achuppori-Maintenance:' "$HANDOFF/open.headers"; then echo 'Write gate still active'; exit 1; fi
 ```
 
-## 6. Cloudflare and release verification
+## 7. Pair the physical printer and accept the release
 
-Apply the scoped [Cache Rule](CLOUDFLARE_CACHE_RULE.md)
-before cutover, and purge the listed Achuppori URLs after the web switch.
-This account-level change cannot be
-completed from the server SSH session. Compare the origin and edge responses:
+In **Admin → Settings → Pricing**, save the college's black-and-white rate, colour rate and base fee. The public endpoint `/achuppori/api/print-servers/pricing` returns all three. On the website and the new APK, start a fresh order and compare its total with Razorpay Test Mode. For ₹1 per page in both modes, enter `1` in both rate fields and `0` in the base fee. Existing orders keep their original amount.
+
+Open `https://nec.edu.in/achuppori/api/auth/admin/login` in the staff browser. In **Printers → Agents → Add Agent**, register the real station with its department and record its new one-time credentials privately. On the Pi, use the `print-agent/` directory from this verified release. Set `ENVIRONMENT=production`, `MOCK_CUPS=false`, `AGENT_ID` and `AGENT_TOKEN` from Admin, `BACKEND_URL=https://nec.edu.in/achuppori/api`, `KIOSK_WEB_URL=https://nec.edu.in/achuppori/` and `PORT=5001` in its private `.env`.
+
+For an installed Pi, run these commands **on the Pi from the newly extracted print-agent directory**, separate from the installed directory. The existing service's working directory contains the `.env` to edit.
 
 ```bash
-curl -fsS --resolve nec.edu.in:443:127.0.0.1 https://nec.edu.in/achuppori/deployment.json
-curl -fsS https://nec.edu.in/achuppori/deployment.json
-curl -sSI https://nec.edu.in/achuppori/
-curl -sSI https://nec.edu.in/achuppori/flutter_bootstrap.js
-curl -sSI https://nec.edu.in/achuppori/main.dart.js
-curl -sS -D - -o /dev/null https://nec.edu.in/achuppori/api/downloads/availability
-curl -fsS https://nec.edu.in/achuppori/health
-sudo mysql -N -e 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema="achuppori";'
+PI_INSTALL=$(systemctl show print-agent.service -p WorkingDirectory --value)
+test -n "$PI_INSTALL" && sudo test -f "$PI_INSTALL/.env"
+sudoedit "$PI_INSTALL/.env"
+sudo chmod 0600 "$PI_INSTALL/.env"
+sudo bash scripts/update.sh --maintenance
+systemctl is-active cups print-agent
+curl -fsS http://127.0.0.1:5001/health
+lpstat -p -d
 ```
 
-The two deployment markers must match the new release. The main page,
-bootstrap, JS, and API must have `Cache-Control: no-store`; no Achuppori
-response should be `CF-Cache-Status: HIT`. Health must be JSON, never an
-HTML fallback. The `--resolve` probe uses the local Apache TLS listener with
-the production hostname, bypassing Cloudflare without skipping TLS checks.
+For a new Pi, place the provided directory at `~/print-agent`, run `cd ~/print-agent`, `cp -n .env.example .env` and `chmod 600 .env`, edit the same values, then run `sudo bash scripts/deploy.sh "$(id -un)"`. Confirm a fresh heartbeat in Admin, discover the real CUPS queue and register it under the correct department. Print a one-page test checkout using **Razorpay Test Mode**. Verify actual SMTP delivery, the test capture/webhook, the release code, paper output and the completed order before announcing availability.
 
-In a browser, load the page once, then reload it to release an old service
-worker controller. If an old tab still loads old code, close all Achuppori
-tabs and clear **only this site's** browser storage/service worker. Check
-DevTools Network for `main.dart.js`, bootstrap, and API URLs under
-`/achuppori/`. Finally test admin login, an existing order, a payment using
-approved live test procedure, agent heartbeat, and one physical print.
-Confirm worker health and email outbox before reopening normal use.
+## If a check fails
 
-## 7. Failure diagnosis and rollback boundary
+| Observation | Operator action |
+| --- | --- |
+| Preflight fails | Check the field names it reports, legacy key ownership, the existing dedicated MySQL account, `/data/storage` and the Linux PDF sandbox. Keep the old services running until preflight passes. |
+| `/health/live` passes but `/health` returns 503 | Run `new ps`, `new logs --tail=60 worker` and `new exec -T worker python -m app.services.worker_health`. Readiness requires a successful worker pass. |
+| Apache origin fails with a healthy loopback API | Inspect `sudo apache2ctl -S`, `new logs --tail=60 api` and `sudo journalctl -u apache2 -n 40`. Check the existing `/achuppori/api/` and `/achuppori/health` proxies to `127.0.0.1:8010`. |
+| Origin passes and public verification fails | Keep the release staged/selected and correct the Cloudflare rule, purge or TLS/origin connectivity as indicated by the public response. See [Cloudflare cache instructions](CLOUDFLARE_CACHE_RULE.md). |
 
-```bash
-sudo docker compose --env-file "$NEW/release.env" -f "$NEW/deploy/docker/compose.yaml" logs --tail=150 api worker
-sudo journalctl -u apache2 -n 100 --no-pager
-curl -sS -D - -o /dev/null https://nec.edu.in/achuppori/health
-curl -sSI https://nec.edu.in/achuppori/deployment.json
-```
+**Before the first schema migration**, the database is still compatible with the old image. If abandoning the window, restore `$REC/backend.env.before` to `$ENV_FILE` with root ownership and mode `0600`, run `old up -d --no-build --pull never --wait`, verify loopback health, then disable the write gate and reload Apache after `configtest`. If the cache include itself caused a configuration failure, restore `$REC/cache.conf.before` when present and its prior enabled state recorded by `$REC/cache.was-enabled`. The original vhost and old web release are still available.
 
-`52x` with a healthy loopback API points to Apache/upstream/Cloudflare
-routing. A wrong deployment marker with correct origin marker points to
-Cloudflare/browser cache or the public route. A new API container that fails
-preflight points to env, MySQL or mounts; a failure **after** startup can be
-schema/security migration. Use request IDs and logs; do not infer root cause
-from a generic browser error. For a failed cutover, keep payments paused.
-Switching the web symlink back is safe; restarting old backend code requires
-checking compatibility with any migration the new backend already ran.
-Never automatically replace the current DB with the pre-cutover backup.
+**After the first schema migration or cleanup**, keep writes paused and stop the candidate with `new stop worker api` while investigating. Prefer correcting the cause and resuming at the failed step. To roll back, have the DBA restore the **before-schema** snapshot identified by `$REC/before-schema.path` to a clean recovery database and separate storage, validate it with the preserved legacy keys, and reconcile any activity accepted since that snapshot. Only after selecting that compatible database/storage and the saved private environment, point the frontend symlink back to `$OLD_WEB` atomically, start `old`, and verify the old origin and public marker before reopening. Switching the symlink alone cannot undo database changes.

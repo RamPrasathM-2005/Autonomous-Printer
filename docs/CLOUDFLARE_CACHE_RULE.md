@@ -1,34 +1,34 @@
-# Cloudflare rule for the existing NEC hostname
+# Cloudflare cutover for nec.edu.in/achuppori
 
-Create one **Cache Rule** in the `nec.edu.in` zone. Match this expression:
+Before the maintenance window, create or update a Cache Rule in the `nec.edu.in` zone. Scope it to the campus printing application.
 
 ```text
 (http.host eq "nec.edu.in" and (http.request.uri.path eq "/achuppori" or starts_with(http.request.uri.path, "/achuppori/")))
 ```
 
-Set **Cache eligibility → Bypass cache**. Put it after any broader rule that
-would otherwise override it, and check the Rules order. Do not apply a rule to
-all of `nec.edu.in`, which also serves other college systems. Do not set an
-Edge TTL that ignores origin `Cache-Control` on this path. Once active, purge
-these exact URLs if they were previously cached:
+Set **Cache eligibility → Bypass cache**. Place the rule after broader matching cache rules, since the last conflicting eligibility setting wins. Keep the other college applications' settings intact. Use Cloudflare Trace for `https://nec.edu.in/achuppori/` and `https://nec.edu.in/achuppori/api/payments/capabilities` to check the matching rules. [Cloudflare rule priority](https://developers.cloudflare.com/cache/how-to/cache-rules/order/)
+
+After the operator verifies the new release directly through Apache, open **Caching → Configuration → Purge Cache → Custom Purge**. Choose **Prefix** and enter `nec.edu.in/achuppori`, without a scheme. If the dashboard only offers URL purging, purge the following exact URLs. Include previously cached URL variants when a custom cache key or rewrite applies. [Cloudflare prefix purge](https://developers.cloudflare.com/cache/how-to/purge-cache/purge_by_prefix/)
 
 ```text
+https://nec.edu.in/achuppori
 https://nec.edu.in/achuppori/
 https://nec.edu.in/achuppori/index.html
-https://nec.edu.in/achuppori/flutter_bootstrap.js
-https://nec.edu.in/achuppori/flutter.js
-https://nec.edu.in/achuppori/main.dart.js
-https://nec.edu.in/achuppori/version.json
+https://nec.edu.in/achuppori/release-info.json
+https://nec.edu.in/achuppori/deployment.json
 https://nec.edu.in/achuppori/env.json
+https://nec.edu.in/achuppori/version.json
+https://nec.edu.in/achuppori/flutter.js
+https://nec.edu.in/achuppori/flutter_bootstrap.js
 https://nec.edu.in/achuppori/flutter_service_worker.js
+https://nec.edu.in/achuppori/main.dart.js
+https://nec.edu.in/achuppori/api/payments/capabilities
+https://nec.edu.in/achuppori/health
+https://nec.edu.in/achuppori/downloads/achuppori.apk
 ```
 
-The deployed `web/deployment.json` is the release marker. Verify it through
-the public URL and directly at the origin before reopening the application.
-`CF-Cache-Status: DYNAMIC` or `BYPASS` can both indicate a bypass; `HIT` on
-this path means the rule or its ordering needs review. A Cloudflare 52x error
-is an origin/connection problem; use the origin and API health checks in the
-manual deployment guide before changing cache settings.
+Run the origin and public checks in the [server-room guide](MANUAL_DEPLOYMENT.md). Use the ordinary URL without a cache-busting query. Check the HTML entry point as well as the release marker: an old index can still load an old application. A response with `CF-Cache-Status: HIT` or `STALE`, or a repeat `MISS`, needs rule inspection. `DYNAMIC` and `BYPASS` are consistent with an uncached response. If campus DNS reaches the origin directly, repeat the public checks externally to exercise Cloudflare. [Cloudflare cache responses](https://developers.cloudflare.com/cache/concepts/cache-responses/)
 
-Keep the bypass rule while `main.dart.js` and other Flutter files have stable
-names. Content-hashed asset caching requires a separate tested build strategy.
+If only an existing browser shows old content, close its Achuppori tabs and reopen the app. If needed, unregister only the service worker scoped to `https://nec.edu.in/achuppori/` in the browser's developer tools and reload. The new build uses a versioned asset directory and retires the old app registration. Other services share this hostname.
+
+A public 52x with a healthy local origin needs investigation of origin reachability, TLS or timeouts. A 503 on loopback needs the API/worker checks in the deployment guide. Purging the cache cannot repair a stopped worker or a failed migration.

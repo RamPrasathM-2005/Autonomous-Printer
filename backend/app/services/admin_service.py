@@ -1112,12 +1112,15 @@ class AdminService:
         return True
 
     @staticmethod
-    def get_settings(current_admin_email: str) -> AdminSystemSettings:
+    def get_settings(current_admin_email: str, db: Session) -> AdminSystemSettings:
         from app.config.settings import settings
+        from app.services.settings_service import get_print_rates
+        rates = get_print_rates(db)
         return AdminSystemSettings(
             app_name=settings.APP_NAME,
-            per_page_rate=settings.PER_PAGE_RATE,
-            base_fee=settings.BASE_FEE,
+            per_page_rate=rates["per_page_rate"],
+            color_page_rate=rates["color_rate"],
+            base_fee=rates["base_fee"],
             max_upload_mb=settings.MAX_UPLOAD_MB,
             otp_ttl_minutes=settings.OTP_TTL_MINUTES,
             max_otp_attempts=settings.MAX_OTP_ATTEMPTS,
@@ -1130,44 +1133,11 @@ class AdminService:
         )
 
     @staticmethod
-    def update_settings(data: AdminSystemSettingsUpdate, current_admin_email: str) -> AdminSystemSettings:
-        from app.config.settings import settings
-        if data.per_page_rate is not None:
-            if data.per_page_rate < 0:
-                raise AppException("Per page rate must be non-negative", status_code=400)
-            settings.PER_PAGE_RATE = float(data.per_page_rate)
-
-        if data.base_fee is not None:
-            if data.base_fee < 0:
-                raise AppException("Base fee must be non-negative", status_code=400)
-            settings.BASE_FEE = float(data.base_fee)
-
-        if data.max_upload_mb is not None:
-            if data.max_upload_mb <= 0:
-                raise AppException("Max upload MB must be greater than zero", status_code=400)
-            settings.MAX_UPLOAD_MB = int(data.max_upload_mb)
-
-        if data.otp_ttl_minutes is not None:
-            if data.otp_ttl_minutes <= 0:
-                raise AppException("OTP TTL must be greater than zero", status_code=400)
-            settings.OTP_TTL_MINUTES = int(data.otp_ttl_minutes)
-
-        if data.max_otp_attempts is not None:
-            if data.max_otp_attempts <= 0:
-                raise AppException("Max OTP attempts must be greater than zero", status_code=400)
-            settings.MAX_OTP_ATTEMPTS = int(data.max_otp_attempts)
-
-        if data.max_print_retries is not None:
-            if data.max_print_retries < 0:
-                raise AppException("Max print retries cannot be negative", status_code=400)
-            settings.MAX_PRINT_RETRIES = int(data.max_print_retries)
-
-        if data.heartbeat_timeout_seconds is not None:
-            if data.heartbeat_timeout_seconds < 5:
-                raise AppException("Heartbeat timeout must be at least 5 seconds", status_code=400)
-            settings.HEARTBEAT_TIMEOUT_SECONDS = int(data.heartbeat_timeout_seconds)
-
-        return AdminService.get_settings(current_admin_email)
+    def update_settings(data: AdminSystemSettingsUpdate, current_admin_email: str, db: Session) -> AdminSystemSettings:
+        from app.services.settings_service import load_platform_settings, save_platform_settings
+        save_platform_settings(db, data)
+        load_platform_settings(db)
+        return AdminService.get_settings(current_admin_email, db)
 
     @staticmethod
     def get_database_status(db: Session) -> AdminDatabaseStatusResponse:

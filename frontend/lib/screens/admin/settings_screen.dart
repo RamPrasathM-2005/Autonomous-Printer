@@ -25,6 +25,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   // Controllers
   final _rateCtrl = TextEditingController();
+  final _colorRateCtrl = TextEditingController();
   final _feeCtrl = TextEditingController();
   final _uploadMbCtrl = TextEditingController();
   final _otpTtlCtrl = TextEditingController();
@@ -43,6 +44,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void dispose() {
     _rateCtrl.dispose();
+    _colorRateCtrl.dispose();
     _feeCtrl.dispose();
     _uploadMbCtrl.dispose();
     _otpTtlCtrl.dispose();
@@ -63,15 +65,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final data = await AdminApiService.getSettings();
       if (mounted) {
         setState(() {
-          _settingsData = data;
-          _rateCtrl.text = (data['per_page_rate'] ?? 2.0).toString();
-          _feeCtrl.text = (data['base_fee'] ?? 0.0).toString();
-          _uploadMbCtrl.text = (data['max_upload_mb'] ?? 50).toString();
-          _otpTtlCtrl.text = (data['otp_ttl_minutes'] ?? 1440).toString();
-          _otpAttemptsCtrl.text = (data['max_otp_attempts'] ?? 5).toString();
-          _printRetriesCtrl.text = (data['max_print_retries'] ?? 2).toString();
-          _heartbeatTimeoutCtrl.text = (data['heartbeat_timeout_seconds'] ?? 45)
-              .toString();
+          _showSettings(data);
           _isLoading = false;
         });
       }
@@ -85,6 +79,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  void _showSettings(Map<String, dynamic> data) {
+    _settingsData = data;
+    _rateCtrl.text = data['per_page_rate']?.toString() ?? '';
+    _colorRateCtrl.text = data['color_page_rate']?.toString() ?? '';
+    _feeCtrl.text = data['base_fee']?.toString() ?? '';
+    _uploadMbCtrl.text = data['max_upload_mb']?.toString() ?? '';
+    _otpTtlCtrl.text = data['otp_ttl_minutes']?.toString() ?? '';
+    _otpAttemptsCtrl.text = data['max_otp_attempts']?.toString() ?? '';
+    _printRetriesCtrl.text = data['max_print_retries']?.toString() ?? '';
+    _heartbeatTimeoutCtrl.text =
+        data['heartbeat_timeout_seconds']?.toString() ?? '';
+  }
+
   Future<void> _handleSave() async {
     setState(() {
       _isSaving = true;
@@ -94,6 +101,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     try {
       final rate = double.tryParse(_rateCtrl.text.trim());
+      final colorRate = double.tryParse(_colorRateCtrl.text.trim());
       final fee = double.tryParse(_feeCtrl.text.trim());
       final uploadMb = int.tryParse(_uploadMbCtrl.text.trim());
       final otpTtl = int.tryParse(_otpTtlCtrl.text.trim());
@@ -101,11 +109,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final retries = int.tryParse(_printRetriesCtrl.text.trim());
       final hbTimeout = int.tryParse(_heartbeatTimeoutCtrl.text.trim());
 
-      if (rate == null || rate < 0) {
-        throw Exception('Please enter a valid per-page rate.');
+      if (rate == null || !rate.isFinite || rate < 0.01 || rate > 1000) {
+        throw Exception('Enter a black-and-white rate from ₹0.01 to ₹1,000.');
       }
-      if (fee == null || fee < 0) {
-        throw Exception('Please enter a valid base fee.');
+      if (colorRate == null ||
+          !colorRate.isFinite ||
+          colorRate < 0.01 ||
+          colorRate > 1000) {
+        throw Exception('Enter a colour rate from ₹0.01 to ₹1,000.');
+      }
+      if (fee == null || !fee.isFinite || fee < 0 || fee > 1000) {
+        throw Exception('Enter a base fee from ₹0 to ₹1,000.');
       }
       if (uploadMb == null || uploadMb <= 0) {
         throw Exception('Max upload MB must be greater than zero.');
@@ -123,21 +137,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
         throw Exception('Heartbeat timeout must be at least 5 seconds.');
       }
 
-      final updated = await AdminApiService.updateSettings({
+      final changes = <String, dynamic>{
         'per_page_rate': rate,
+        'color_page_rate': colorRate,
         'base_fee': fee,
         'max_upload_mb': uploadMb,
         'otp_ttl_minutes': otpTtl,
         'max_otp_attempts': otpAttempts,
         'max_print_retries': retries,
         'heartbeat_timeout_seconds': hbTimeout,
-      });
+      }..removeWhere((key, value) => _settingsData?[key] == value);
+      final updated = changes.isEmpty
+          ? _settingsData!
+          : await AdminApiService.updateSettings(changes);
 
       if (mounted) {
         setState(() {
-          _settingsData = updated;
+          _showSettings(updated);
           _isSaving = false;
-          _successMessage = 'System settings updated and applied successfully!';
+          _successMessage = 'Settings saved.';
         });
       }
     } catch (e) {
@@ -195,34 +213,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 children: [
                   AdminFieldRow(
                     children: [
-                      AdminInput(
-                        controller: _rateCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: 'Page rate (INR)',
-                          hintText: '2.00',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                      ),
-                      AdminInput(
-                        controller: _feeCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: 'Base fee (INR)',
-                          hintText: '0.00',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                      ),
+                      _priceField(_rateCtrl, 'Black-and-white (₹/page)'),
+                      _priceField(_colorRateCtrl, 'Colour (₹/page)'),
                     ],
                   ),
+                  const SizedBox(height: 14),
+                  _priceField(_feeCtrl, 'Base fee (₹/order)'),
                 ],
               ),
               const SizedBox(height: 12),
@@ -358,7 +354,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                   ),
-                  onPressed: _isSaving ? null : _handleSave,
+                  onPressed: _isSaving || _settingsData == null
+                      ? null
+                      : _handleSave,
                   icon: _isSaving
                       ? const SizedBox(
                           width: 18,
@@ -379,6 +377,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _priceField(TextEditingController controller, String label) {
+    return AdminInput(
+      controller: controller,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(
+        labelText: label,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
       ),
     );
   }

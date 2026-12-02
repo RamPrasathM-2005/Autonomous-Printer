@@ -16,9 +16,20 @@ x-runtime: &runtime
   tmpfs:
     - /tmp:rw,noexec,nosuid,size=512m
   volumes:
-    - ${ACHUPPORI_STORAGE:-/var/lib/achuppori/storage}:/data/storage
-    - ../../web/downloads:/downloads:ro
-    - /etc/achuppori/keys/otp-keys.json:/run/achuppori/otp-keys.json:ro
+    - type: bind
+      source: ${ACHUPPORI_STORAGE:-/var/lib/achuppori/storage}
+      target: /data/storage
+      bind: {create_host_path: false}
+    - type: bind
+      source: ../../web/downloads
+      target: /downloads
+      read_only: true
+      bind: {create_host_path: false}
+    - type: bind
+      source: /etc/achuppori/keys/otp-keys.json
+      target: /run/achuppori/otp-keys.json
+      read_only: true
+      bind: {create_host_path: false}
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
   pids_limit: 256

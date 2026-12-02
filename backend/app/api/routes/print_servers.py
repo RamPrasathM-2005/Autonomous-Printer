@@ -1,5 +1,6 @@
 from fastapi import Request
 from app.services.printer_availability import printer_state
+from app.services.settings_service import get_print_rates
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 from fastapi import APIRouter, Depends, status
@@ -43,8 +44,8 @@ def _update_server_offline_status(server: PrintServer, db: Session):
                 db.commit()
 
 @router.get("/pricing")
-def public_pricing():
-    return {"per_page_rate": settings.PER_PAGE_RATE, "color_rate": settings.COLOR_PAGE_RATE, "base_fee": settings.BASE_FEE}
+def public_pricing(db: Session = Depends(get_db)):
+    return get_print_rates(db)
 
 
 @router.get("", response_model=List[PrintServerResponse])

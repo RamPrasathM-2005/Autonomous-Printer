@@ -20,14 +20,14 @@ void main() {
   Future<dynamic> checkout() => RazorpayWebService.openCheckout(
     keyId: 'rzp_test_unit',
     orderId: 'order_unit',
-    amount: 2,
+    amount: 1.25,
   );
 
   test('native callback returns evidence for backend verification', () async {
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'resync') return null;
       expect(call.arguments['order_id'], 'order_unit');
-      expect(call.arguments['amount'], 200);
+      expect(call.arguments['amount'], 125);
       expect(call.arguments.containsKey('prefill'), isFalse);
       return {
         'type': 0,

@@ -8,7 +8,9 @@ plugins {
 }
 
 val releaseProperties = Properties()
-val releasePropertiesFile = rootProject.file("key.properties")
+val releasePropertiesFile = rootProject.file(
+    providers.environmentVariable("ACHUPPORI_ANDROID_SIGNING_PROPERTIES").orNull ?: "key.properties"
+)
 if (releasePropertiesFile.exists()) {
     FileInputStream(releasePropertiesFile).use { releaseProperties.load(it) }
 }
@@ -57,7 +59,7 @@ android {
             signingConfig = if (releasePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
-                throw GradleException("Release signing requires android/key.properties and the existing release keystore.")
+                throw GradleException("Configure android/key.properties or ACHUPPORI_ANDROID_SIGNING_PROPERTIES for release signing.")
             }
         }
     }
