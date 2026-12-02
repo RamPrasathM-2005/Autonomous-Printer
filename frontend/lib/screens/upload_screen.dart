@@ -474,23 +474,20 @@ class _UploadScreenState extends State<UploadScreen>
     }
   }
 
-  Future<void> _chooseDocument({bool scanOnAndroid = false}) async {
+  Future<void> _chooseDocument() async {
     if (_isChoosingDocument || _isUploading) return;
     if (_selectedFiles.length >= maxOrderFiles) {
       setState(() => _uploadError = orderFileLimitMessage);
       return;
     }
-    if (!kIsWeb && !scanOnAndroid) {
-      await _pickFiles();
-      return;
-    }
-
     _isChoosingDocument = true;
     try {
+      if (!kIsWeb && defaultTargetPlatform != TargetPlatform.android) {
+        await _pickFiles();
+        return;
+      }
       final compact = MediaQuery.sizeOf(context).width < 600;
-      final choice = scanOnAndroid
-          ? _DocumentSource.scan
-          : compact
+      final choice = compact
           ? await showModalBottomSheet<_DocumentSource>(
               context: context,
               useSafeArea: true,
@@ -1009,7 +1006,7 @@ class _UploadScreenState extends State<UploadScreen>
 
   Widget _buildDropzone() {
     return Semantics(
-      label: kIsWeb ? 'Add document' : 'Upload PDF, JPG, or PNG files',
+      label: 'Add document',
       button: true,
       child: Material(
         color: _isDragging
@@ -1039,20 +1036,14 @@ class _UploadScreenState extends State<UploadScreen>
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(
-                        kIsWeb
-                            ? Icons.note_add_outlined
-                            : Icons.file_upload_outlined,
+                        Icons.note_add_outlined,
                         size: 24,
                         color: AppTheme.primary,
                       ),
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      _isDragging
-                          ? 'Drop files here'
-                          : kIsWeb
-                          ? 'Add document'
-                          : 'Upload File',
+                      _isDragging ? 'Drop files here' : 'Add document',
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
@@ -1063,7 +1054,7 @@ class _UploadScreenState extends State<UploadScreen>
                     Text(
                       kIsWeb
                           ? 'Drop PDF, JPG, or PNG files here'
-                          : 'Tap to browse files',
+                          : 'PDF, JPG, or PNG',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 13,
@@ -1078,25 +1069,6 @@ class _UploadScreenState extends State<UploadScreen>
                         color: AppTheme.textSecondary,
                       ),
                     ),
-                    if (!kIsWeb &&
-                        defaultTargetPlatform == TargetPlatform.android)
-                      TextButton.icon(
-                        onPressed: _isUploading
-                            ? null
-                            : () => _chooseDocument(scanOnAndroid: true),
-                        icon: const Icon(Icons.document_scanner_outlined),
-                        label: const Text('Scan & print'),
-                      ),
-                    if (!kIsWeb) ...[
-                      const SizedBox(height: 12),
-                      const Text(
-                        'PDF, JPG, PNG',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: AppTheme.textMuted,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),

@@ -215,7 +215,7 @@ class ApiError implements Exception {
     'OTP_NOT_AVAILABLE' ||
     'OTP_ALREADY_ISSUED' => 'Release code unavailable. Check your order.',
     'OTP_UNAVAILABLE' => 'Unable to load the release code. Try again.',
-    'PAYMENTS_UNAVAILABLE' => 'Payments unavailable. Try again later.',
+    'PAYMENTS_UNAVAILABLE' => 'Online payment is unavailable at this station. Contact the helpdesk.',
     'GATEWAY_UNAVAILABLE' => 'The payment provider could not be reached. Payment status is unknown. Do not pay again if money was debited; check again shortly.',
     'PAYMENT_PROCESSING' => 'Payment confirmation is pending. Check payment status before paying again.',
     'PAYMENT_ALREADY_CONFIRMED' =>
@@ -276,13 +276,15 @@ bool canStartCheckout(Map<String, dynamic> result) =>
     result['orderStatus'] == 'CREATED' &&
     const {'NOT_STARTED', 'NOT_ATTEMPTED', 'FAILED'}.contains(result['status']);
 
-String paymentStatusMessage(Map<String, dynamic> result) =>
+String paymentStatusMessage(Map<String, dynamic> result, {String? checkoutMessage}) =>
     switch (result['status']) {
       'NOT_STARTED' =>
         'Checkout has not started for this order. You can try payment again.',
       'REVIEW_REQUIRED' => 'Payment needs review. Contact the helpdesk with your order ID before paying again.',
       'AUTHORIZED' => 'Your bank approved the payment, but confirmation is still pending. Do not pay again. Check again shortly.',
-      'NOT_ATTEMPTED' => 'No payment attempt was found for this order. You can continue with payment. If money was debited, wait and check again.',
+      'NOT_ATTEMPTED' => checkoutMessage == null
+          ? 'No payment was recorded. If money was debited, check again before retrying.'
+          : '$checkoutMessage If money was debited, check again before retrying.',
       'FAILED' => 'The payment provider reports that this payment failed. You can retry checkout. If money was debited, contact the helpdesk with your order ID.',
       'REFUNDED' => 'This payment has been refunded. Check your payment account for the credit.',
       'CANCELLED' || 'EXPIRED' =>

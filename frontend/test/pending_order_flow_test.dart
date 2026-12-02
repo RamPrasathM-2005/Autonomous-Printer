@@ -83,8 +83,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Upload File'), findsOneWidget);
-      await tester.tap(find.text('Upload File'));
+      expect(find.text('Add document'), findsOneWidget);
+      await tester.tap(find.text('Add document'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Upload & print'));
       await tester.pumpAndSettle();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

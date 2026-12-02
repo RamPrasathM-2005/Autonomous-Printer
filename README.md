@@ -68,7 +68,7 @@ $out = 'release-artifacts'
 $image = "achuppori-backend:$r"
 docker buildx build --platform linux/amd64 --load -t $image backend
 if ($LASTEXITCODE -ne 0) { throw 'Backend image build failed' }
-python scripts/package_deployment.py --existing-nec --release $r --apk "$out/achuppori-1.0.7+15008.apk" --apk-x86-64 "$out/achuppori-1.0.7+15008-x86_64.apk"
+python scripts/package_deployment.py --existing-nec --release $r --apk "$out/achuppori-1.0.8+15009.apk" --apk-x86-64 "$out/achuppori-1.0.8+15009-x86_64.apk"
 if ($LASTEXITCODE -ne 0) { throw 'Release packaging failed' }
 docker save -o "$out/achuppori-backend-$r-linux-amd64.tar" $image
 if ($LASTEXITCODE -ne 0) { throw 'Backend image export failed' }

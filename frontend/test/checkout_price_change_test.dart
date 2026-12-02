@@ -29,6 +29,7 @@ void main() {
     (tester) async {
       var orders = 0;
       var payments = 0;
+      var status = 'PENDING';
       await http.runWithClient(
         () async {
           await CustomerAuthService().init();
@@ -82,6 +83,39 @@ void main() {
           await tester.pumpAndSettle();
           expect(orders, 1);
           expect(payments, 1);
+          expect(find.text('Checkout unavailable'), findsOneWidget);
+          expect(
+            find.textContaining('provider could not be reached'),
+            findsOneWidget,
+          );
+          expect(find.textContaining('private diagnostic'), findsNothing);
+          expect(
+            tester.widget<SlideToPay>(find.byType(SlideToPay)).enabled,
+            isFalse,
+          );
+          for (final outcome in ['PENDING', 'FAILED']) {
+            status = outcome;
+            final check = find.text('Check payment status');
+            await tester.ensureVisible(check);
+            await tester.tap(check);
+            await tester.pumpAndSettle();
+            final failed = status == 'FAILED';
+            expect(
+              find.text(failed ? 'Payment failed' : 'Payment pending'),
+              findsOneWidget,
+            );
+            expect(
+              find.byIcon(
+                failed ? Icons.warning_amber_rounded : Icons.schedule,
+              ),
+              findsWidgets,
+            );
+            expect(
+              tester.widget<SlideToPay>(find.byType(SlideToPay)).enabled,
+              failed,
+            );
+            expect(payments, 1);
+          }
           await tester.pumpWidget(const SizedBox());
         },
         () => MockClient((request) async {
@@ -107,11 +141,27 @@ void main() {
               201,
             );
           }
+          if (path.endsWith('/payments/reconcile')) {
+            return http.Response(
+              jsonEncode({
+                'status': status,
+                'orderStatus': 'CREATED',
+                'paid': false,
+              }),
+              200,
+            );
+          }
+          if (path.endsWith('/orders/order-repriced')) {
+            return http.Response(
+              '{"id":"order-repriced","status":"CREATED","amount":1}',
+              200,
+            );
+          }
           if (path.endsWith('/payments/create')) {
             payments++;
             return http.Response(
-              '{"message":"Fixture stops at gateway handoff"}',
-              503,
+              '{"error":"GATEWAY_UNAVAILABLE","message":"private diagnostic"}',
+              502,
             );
           }
           return http.Response('{}', 404);

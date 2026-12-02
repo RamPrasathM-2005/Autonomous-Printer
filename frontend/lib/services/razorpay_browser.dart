@@ -34,7 +34,14 @@ class RazorpayWebService {
     final failure = (JSString reason) {
       if (!done.isCompleted) {
         done.complete(
-          RazorpayWebPaymentResult(success: false, errorMessage: reason.toDart),
+          RazorpayWebPaymentResult(
+            success: false,
+            errorMessage: switch (reason.toDart) {
+              'DISMISSED' => 'Checkout was closed.',
+              'LOAD_FAILED' => 'Checkout could not connect to Razorpay.',
+              _ => 'Checkout could not complete the payment.',
+            },
+          ),
         );
       }
     }.toJS;

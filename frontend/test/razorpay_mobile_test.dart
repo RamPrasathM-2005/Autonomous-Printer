@@ -93,7 +93,9 @@ void main() {
       'type': 1,
       'data': {'code': 2, 'message': 'cancelled'},
     });
-    expect((await first).success, isFalse);
+    final interrupted = await first;
+    expect(interrupted.success, isFalse);
+    expect(interrupted.errorMessage, 'Checkout was closed.');
     expect(opens, 1);
   });
 

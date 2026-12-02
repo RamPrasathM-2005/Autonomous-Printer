@@ -1,3 +1,4 @@
+import '../widgets/payment_notice.dart';
 import '../widgets/checkout_motion.dart';
 import '../widgets/app_scaffold.dart';
 import '../widgets/help_action.dart';
@@ -38,6 +39,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
   bool _allowCheckout = false;
   String _busyLabel = 'Preparing checkout';
   String? _message;
+  PaymentNoticeKind _notice = PaymentNoticeKind.update;
   @override
   void initState() {
     super.initState();
@@ -100,6 +102,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
       _busy = true;
       _busyLabel = 'Preparing checkout';
       _message = null;
+      _notice = PaymentNoticeKind.update;
     });
     var checkoutOpened = false;
     try {
@@ -115,7 +118,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
       if (!result.success) {
         if (!mounted) return;
         _busy = false;
-        await _check();
+        await _check(checkoutMessage: result.errorMessage);
         return;
       }
       if (mounted) setState(() => _busyLabel = 'Verifying payment');
@@ -125,6 +128,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
         razorpayPaymentId: result.razorpayPaymentId,
         razorpaySignature: result.razorpaySignature,
       );
+      _allowCheckout = false;
+      _notice = PaymentNoticeKind.pending;
       await _showConfirmedOrder(paymentId: result.razorpayPaymentId);
     } catch (e) {
       if (!mounted) return;
@@ -138,41 +143,49 @@ class _PaymentScreenState extends State<PaymentScreen> {
         _busy = false;
         await _check();
       } else {
-        setState(
-          () => _message = userError(
+        setState(() {
+          _notice = PaymentNoticeKind.unavailable;
+          _message = userError(
             e,
-            fallback: 'Unable to start checkout. Try again shortly.',
-          ),
-        );
+            fallback: 'Checkout could not open. Try again shortly.',
+          );
+          if (e is ApiError && e.code == 'GATEWAY_UNAVAILABLE') {
+            _allowCheckout = false;
+          }
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _check({bool initial = false}) async {
+  Future<void> _check({bool initial = false, String? checkoutMessage}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _busyLabel = 'Checking payment';
       _message = null;
+      _notice = PaymentNoticeKind.update;
     });
     try {
       final result = await _api.reconcilePayment(widget.order.id);
       if (!mounted) return;
+      _notice = PaymentNoticeKind.fromStatus(result['status']);
       _allowCheckout = canStartCheckout(result);
       if (result['paid'] == true) {
         await _showConfirmedOrder();
       } else {
         setState(
-          () => _message = initial && _allowCheckout
+          () => _message =
+              initial && result['status'] == 'NOT_STARTED' && _allowCheckout
               ? null
-              : paymentStatusMessage(result),
+              : paymentStatusMessage(result, checkoutMessage: checkoutMessage),
         );
       }
     } catch (e) {
       if (mounted) {
         _allowCheckout = false;
+        _notice = PaymentNoticeKind.unknown;
         setState(
           () => _message = userError(
             e,
@@ -226,6 +239,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
       if (mounted) {
         setState(() {
           _busy = false;
+          _notice = PaymentNoticeKind.update;
           _message = userError(
             e,
             fallback: 'Could not cancel order. Please try again.',
@@ -556,24 +570,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
                 if (_message != null) ...[
                   const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.dangerSurface,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppTheme.dangerBorder),
-                    ),
-                    child: Text(
-                      _message!,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.danger,
-                      ),
-                    ),
-                  ),
+                  PaymentNotice(kind: _notice, message: _message!),
                 ],
 
                 const SizedBox(height: 18),

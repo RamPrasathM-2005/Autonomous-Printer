@@ -74,9 +74,14 @@ class RazorpayWebService {
             PaymentFailureResponse response,
           ) {
             finish(
-              const RazorpayWebPaymentResult(
+              RazorpayWebPaymentResult(
                 success: false,
-                errorMessage: 'Payment unconfirmed. Check payment status.',
+                errorMessage: switch (response.code) {
+                  Razorpay.PAYMENT_CANCELLED => 'Checkout was closed.',
+                  Razorpay.NETWORK_ERROR || Razorpay.TLS_ERROR =>
+                    'Checkout lost its connection to Razorpay.',
+                  _ => 'Checkout could not complete the payment.',
+                },
               ),
             );
           });

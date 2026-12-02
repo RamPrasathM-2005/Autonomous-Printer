@@ -1,8 +1,10 @@
 """Combine the deployment ZIP, exported image, and optional signed APK for transfer."""
 import argparse
 import hashlib
+import os
 import re
 import zipfile
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,21 +34,27 @@ def main():
         parser.error('Bundle already exists; choose a new release name')
     files = [source, image, *([args.apk] if args.apk else [])]
     manifest = ''
-    with zipfile.ZipFile(bundle, 'x', zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
-        for path in files:
-            checksum = f'{digest(path)}  {path.name}\n'
-            path.with_name(path.name + '.sha256').write_text(checksum, encoding='ascii', newline='\n')
-            archive.write(path, path.name)
-            archive.writestr(path.name + '.sha256', checksum)
-            manifest += checksum
-        archive.writestr('SHA256SUMS', manifest)
-        archive.writestr('UPGRADE.md', '# Existing NEC server update\n\nUse [MANUAL_DEPLOYMENT.md](MANUAL_DEPLOYMENT.md).\n')
-        archive.write(ROOT / 'docs/MANUAL_PRODUCTION_DEPLOYMENT.md', 'MANUAL_DEPLOYMENT.md')
-        archive.write(ROOT / 'docs/SECURITY_OPERATIONS.md', 'SECURITY_OPERATIONS.md')
-        archive.write(ROOT / 'docs/CLOUDFLARE_CACHE_RULE.md', 'CLOUDFLARE_CACHE_RULE.md')
-        archive.write(args.verification, 'RELEASE-VERIFICATION.txt')
-    bundle.with_name(bundle.name + '.sha256').write_text(
-        f'{digest(bundle)}  {bundle.name}\n', encoding='ascii', newline='\n')
+    # Only expose the transfer filename after the ZIP directory and digest are complete.
+    with TemporaryDirectory(prefix='.handoff-', dir=out) as staging:
+        staged_bundle = Path(staging) / bundle.name
+        with zipfile.ZipFile(staged_bundle, 'x', zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+            for path in files:
+                checksum = f'{digest(path)}  {path.name}\n'
+                path.with_name(path.name + '.sha256').write_text(checksum, encoding='ascii', newline='\n')
+                archive.write(path, path.name)
+                archive.writestr(path.name + '.sha256', checksum)
+                manifest += checksum
+            archive.writestr('SHA256SUMS', manifest)
+            archive.writestr('UPGRADE.md', '# Existing NEC server update\n\nUse [MANUAL_DEPLOYMENT.md](MANUAL_DEPLOYMENT.md).\n')
+            archive.write(ROOT / 'docs/MANUAL_PRODUCTION_DEPLOYMENT.md', 'MANUAL_DEPLOYMENT.md')
+            archive.write(ROOT / 'docs/SECURITY_OPERATIONS.md', 'SECURITY_OPERATIONS.md')
+            archive.write(ROOT / 'docs/CLOUDFLARE_CACHE_RULE.md', 'CLOUDFLARE_CACHE_RULE.md')
+            archive.write(args.verification, 'RELEASE-VERIFICATION.txt')
+        checksum_file = staged_bundle.with_suffix('.zip.sha256')
+        checksum_file.write_text(
+            f'{digest(staged_bundle)}  {bundle.name}\n', encoding='ascii', newline='\n')
+        os.link(staged_bundle, bundle)  # Exclusive publication on the same filesystem.
+        os.replace(checksum_file, bundle.with_suffix('.zip.sha256'))
     print(bundle)
 
 

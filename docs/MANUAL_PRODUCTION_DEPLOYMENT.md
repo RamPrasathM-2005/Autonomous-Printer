@@ -1,6 +1,6 @@
 # NEC server-room deployment for `release-20261202-r4`
 
-Send `achuppori-update-bundle-release-20261202-r4.zip` and its `.zip.sha256` file as documents. The developer downloads both to `~/Downloads` on `web-ProLiant-DL380-Gen9` and runs the blocks below locally, in order, in the same Bash session. The ZIP includes the Linux amd64 image, compiled website, signed Android 1.0.7 downloads, print-agent files, backup tools and this guide as `MANUAL_DEPLOYMENT.md`.
+Send `achuppori-update-bundle-release-20261202-r4.zip` and its `.zip.sha256` file as documents. The developer downloads both to `~/Downloads` on `web-ProLiant-DL380-Gen9` and runs the blocks below locally, in order, in the same Bash session. The ZIP includes the Linux amd64 image, compiled website, signed Android 1.0.8 downloads, print-agent files, backup tools and this guide as `MANUAL_DEPLOYMENT.md`.
 
 **Release settings:** production backend, staff authentication, SMTP, MySQL and physical CUPS printing. **Only Razorpay uses Test Mode.** Arrange a maintenance window, the college Cloudflare administrator, the Razorpay test-account owner and someone at the printer. Confirm the expected SHA-256 with the sender before extracting the ZIP. Keep server secrets on site.
 
@@ -80,8 +80,8 @@ for apk in achuppori.apk achuppori-x86_64.apk; do
   test -s "$NEW/web/downloads/$apk"
   test "$(stat -c %s "$NEW/web/downloads/$apk")" -le 25000000
 done
-echo "c8f360b548b5dc8d50d3dec6714e83d6794bc584f940bf73b0b671b384c4e836  $NEW/web/downloads/achuppori.apk" | sha256sum -c -
-echo "71e1446ac04e34cdd1a890c0323e510688f22a3c9c2ab526058646141325d0cd  $NEW/web/downloads/achuppori-x86_64.apk" | sha256sum -c -
+echo "356c7f06f726057e6e10778a6e529fe34eb68cf317eb0f4150ceda88042789e1  $NEW/web/downloads/achuppori.apk" | sha256sum -c -
+echo "7ef9c5a719e335bae4ed487d519991b069e8e2e4eb235178dc558c55b9e61ff1  $NEW/web/downloads/achuppori-x86_64.apk" | sha256sum -c -
 sudo cp -a "$NEW/web/." "$NEW_WEB/"
 for d in "$OLD_WEB"/flutter-assets-*; do
   test -d "$d" || continue
@@ -93,7 +93,7 @@ sudo cmp "$NEW/web/downloads/achuppori.apk" "$NEW_WEB/downloads/achuppori.apk"
 sudo cmp "$NEW/web/downloads/achuppori-x86_64.apk" "$NEW_WEB/downloads/achuppori-x86_64.apk"
 ```
 
-The website's Android button serves `/achuppori/downloads/achuppori.apk` (19,488,883 bytes) for both 32-bit and 64-bit ARM phones. Intel Android devices can use `/achuppori/downloads/achuppori-x86_64.apk` (11,815,730 bytes). Version 1.0.5 and 1.0.6 users can install 1.0.7 in place. The older 1.0.4 APK used a different signing key. Those users must finish active jobs and uninstall 1.0.4 once before installing 1.0.7 and signing in again. Uninstalling clears local app data.
+The website's Android button serves `/achuppori/downloads/achuppori.apk` (19,497,531 bytes) for both 32-bit and 64-bit ARM phones. Intel Android devices can use `/achuppori/downloads/achuppori-x86_64.apk` (11,816,798 bytes). Version 1.0.5 through 1.0.7 users can install 1.0.8 in place. The older 1.0.4 APK used a different signing key. Those users must finish active jobs and uninstall 1.0.4 once before installing 1.0.8 and signing in again. Uninstalling clears local app data.
 
 For verified Android links, merge the Achuppori fingerprint from `$NEW/deploy/android/assetlinks.json` into the college's existing association at `https://nec.edu.in/.well-known/assetlinks.json`. Preserve existing statements and fingerprints. Verify that the domain-root URL returns the JSON over HTTPS and that a supported link opens in the installed app. [Android App Links](https://developer.android.com/training/app-links/configure-assetlinks)
 
@@ -211,7 +211,7 @@ sudo unlink "$GATE"
 
 ## 7. Pair the physical printer and accept the release
 
-In **Admin → Settings → Pricing**, save the college's black-and-white rate, colour rate and base fee. The public endpoint `/achuppori/api/print-servers/pricing` returns all three. On the website and the new APK, start a fresh order and compare its total with Razorpay Test Mode. For ₹1 per page in both modes, enter `1` in both rate fields and `0` in the base fee. Existing orders keep their original amount.
+In **Admin → Settings → Pricing**, save the college's black-and-white rate, colour rate and base fee. The public endpoint `/achuppori/api/print-servers/pricing` returns all three. On an Android phone, tap **Add document** on the website and the installed APK. Confirm both show **Scan & print** and **Upload & print**. Try a one-page scan and a file from the picker. On the website and the new APK, start a fresh order and compare its total with Razorpay Test Mode. For ₹1 per page in both modes, enter `1` in both rate fields and `0` in the base fee. Existing orders keep their original amount.
 
 Open `https://nec.edu.in/achuppori/api/auth/admin/login` in the staff browser. In **Printers → Agents → Add Agent**, register the real station with its department and record its new one-time credentials privately. On the Pi, use the `print-agent/` directory from this verified release. Set `ENVIRONMENT=production`, `MOCK_CUPS=false`, `AGENT_ID` and `AGENT_TOKEN` from Admin, `BACKEND_URL=https://nec.edu.in/achuppori/api`, `KIOSK_WEB_URL=https://nec.edu.in/achuppori/` and `PORT=5001` in its private `.env`.
 

@@ -25,7 +25,7 @@ window.openRazorpayModal = async function(key, order, amount, success, failure) 
   }
   try {
     await loadCheckout();
-    const checkout = new window.Razorpay({key, order_id:order, amount, currency:'INR',
+    const checkout = new window.Razorpay({key, order_id:order, amount, currency:'INR', retry:{enabled:false},
       name:'Achuppori', description:'Print order', theme:{color:'#2563EB'},
       handler: response => {
         if (!response.razorpay_payment_id || response.razorpay_order_id !== order || !response.razorpay_signature) {
@@ -36,5 +36,5 @@ window.openRazorpayModal = async function(key, order, amount, success, failure) 
       modal:{ondismiss:() => failure('DISMISSED')}});
     checkout.on('payment.failed', () => failure('Payment failed. Check status before retrying.'));
     checkout.open();
-  } catch (_) { failure('Checkout could not load. Check your connection and try again.'); }
+  } catch (_) { failure('LOAD_FAILED'); }
 };

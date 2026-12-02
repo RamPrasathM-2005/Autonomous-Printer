@@ -1,3 +1,4 @@
+import '../widgets/payment_notice.dart';
 import '../config/order_limits.dart';
 import '../widgets/checkout_motion.dart';
 import '../widgets/app_scaffold.dart';
@@ -50,6 +51,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   bool _allowCheckout = true;
   String _busyLabel = 'Preparing checkout';
   String? _message;
+  PaymentNoticeKind _notice = PaymentNoticeKind.update;
 
   String? get _fileLimitError =>
       _currentOrder == null && _configs.length > maxOrderFiles
@@ -146,6 +148,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       _busy = true;
       _busyLabel = 'Preparing checkout';
       _message = null;
+      _notice = PaymentNoticeKind.update;
     });
 
     var checkoutOpened = false;
@@ -175,7 +178,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       if (!result.success) {
         if (!mounted) return;
         _busy = false;
-        await _checkPaymentStatus();
+        await _checkPaymentStatus(checkoutMessage: result.errorMessage);
         return;
       }
       if (mounted) setState(() => _busyLabel = 'Verifying payment');
@@ -201,24 +204,32 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
         _busy = false;
         await _checkPaymentStatus();
       } else {
-        setState(
-          () => _message = userError(
+        setState(() {
+          _notice = PaymentNoticeKind.unavailable;
+          _message = userError(
             e,
-            fallback: 'Unable to start checkout. Try again shortly.',
-          ),
-        );
+            fallback: 'Checkout could not open. Try again shortly.',
+          );
+          if (e is ApiError && e.code == 'GATEWAY_UNAVAILABLE') {
+            _allowCheckout = false;
+          }
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _checkPaymentStatus({String? paymentId}) async {
+  Future<void> _checkPaymentStatus({
+    String? paymentId,
+    String? checkoutMessage,
+  }) async {
     if (_currentOrder == null || _busy) return;
     _busyLabel = 'Checking payment';
     setState(() {
       _busy = true;
       _message = null;
+      _notice = PaymentNoticeKind.update;
     });
 
     try {
@@ -227,6 +238,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
 
       if (!mounted) return;
 
+      _notice = PaymentNoticeKind.fromStatus(result['status']);
       _allowCheckout =
           canStartCheckout(result) && order.status.toUpperCase() == 'CREATED';
       final s = order.status.toUpperCase();
@@ -271,13 +283,14 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       } else {
         setState(
           () => _message = order.status == 'CREATED'
-              ? paymentStatusMessage(result)
+              ? paymentStatusMessage(result, checkoutMessage: checkoutMessage)
               : order.statusLabel,
         );
       }
     } catch (e) {
       if (mounted) {
         _allowCheckout = false;
+        _notice = PaymentNoticeKind.unknown;
         setState(
           () => _message = userError(
             e,
@@ -331,6 +344,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       if (mounted) {
         setState(() {
           _busy = false;
+          _notice = PaymentNoticeKind.update;
           _message = userError(
             e,
             fallback: 'Could not cancel order. Please try again.',
@@ -701,23 +715,9 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
 
                 if (_fileLimitError != null || _message != null) ...[
                   const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.dangerSurface,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppTheme.dangerBorder),
-                    ),
-                    child: Text(
-                      _fileLimitError ?? _message!,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.danger,
-                      ),
-                    ),
+                  PaymentNotice(
+                    kind: _notice,
+                    message: _fileLimitError ?? _message!,
                   ),
                 ],
 
