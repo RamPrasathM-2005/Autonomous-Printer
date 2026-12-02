@@ -56,22 +56,27 @@ The edge print agents communicate strictly outbound over HTTPS using per-station
 
 ## Production Deployment (College Server)
 
-The production instance is hosted at `https://nec.edu.in/achuppori/` on Ubuntu Linux via Docker and Apache. For an existing installation, use the [manual backend and frontend update guide](docs/MANUAL_PRODUCTION_DEPLOYMENT.md) and its [Cloudflare cache rule](docs/CLOUDFLARE_CACHE_RULE.md). It gives the individual build, copy, backup, cutover, and verification commands without running the upgrade script.
+The existing NEC installation serves `https://nec.edu.in/achuppori/`. The on-site developer needs the update bundle and its matching SHA-256 file in `~/Downloads`. Follow the [NEC server-room guide](docs/MANUAL_PRODUCTION_DEPLOYMENT.md) and the [Cloudflare cache instructions](docs/CLOUDFLARE_CACHE_RULE.md). For a first installation, use the [Docker and Apache setup guide](docs/DOCKER_APACHE_DEPLOYMENT.md).
 
-### 1. Release Packaging
-To build and package a production release on a workstation:
+### Prepare the existing-server handoff
+
+Run these PowerShell commands from the repository root on the packaging workstation. The example uses the release ID and signed APKs specified in the server-room guide. It requires the [Android release files](docs/ANDROID_SECURITY_RELEASE.md), Docker with Linux containers, Flutter, and the release's verification record in `release-artifacts`. For a new release, update the guide's release ID, APK hashes and previous-server baseline before packaging.
 
 ```powershell
-python scripts/package_deployment.py --release release-YYYYMMDD-v1 --url https://nec.edu.in/achuppori
+$r = 'release-20261202-r4'
+$out = 'release-artifacts'
+$image = "achuppori-backend:$r"
+docker buildx build --platform linux/amd64 --load -t $image backend
+if ($LASTEXITCODE -ne 0) { throw 'Backend image build failed' }
+python scripts/package_deployment.py --existing-nec --release $r --apk "$out/achuppori-1.0.7+15008.apk" --apk-x86-64 "$out/achuppori-1.0.7+15008-x86_64.apk"
+if ($LASTEXITCODE -ne 0) { throw 'Release packaging failed' }
+docker save -o "$out/achuppori-backend-$r-linux-amd64.tar" $image
+if ($LASTEXITCODE -ne 0) { throw 'Backend image export failed' }
+python scripts/package_update_bundle.py --release $r --verification "$out/RELEASE-VERIFICATION-$r.txt"
+if ($LASTEXITCODE -ne 0) { throw 'Handoff packaging failed' }
 ```
 
-This compiles Flutter web assets with the correct `/achuppori/` base href, packages backend sources and Docker configurations, excludes local development artifacts and secrets, and produces an integrity checksum (`.sha256`).
-
-### 2. Update an existing college server
-
-The older [upgrade script guide](docs/UPGRADE_EXISTING_SERVER.md) remains for operators who use packaged releases. Use the actual previous release directory. Keep `/etc/achuppori/backend.env`, the existing MySQL database, `/var/lib/achuppori/storage`, and device credentials. First installations use [the Docker/Apache setup guide](docs/DOCKER_APACHE_DEPLOYMENT.md).
-
-The wrapper forwards normal Compose commands and adds `backup`/`restore`. It does not implement `install-release` or `switch-frontend`; those previously documented commands were invalid.
+Transfer `release-artifacts/achuppori-update-bundle-release-20261202-r4.zip` together with its `.zip.sha256` file. Inside the ZIP, the server-room guide is named `MANUAL_DEPLOYMENT.md`.
 
 ---
 

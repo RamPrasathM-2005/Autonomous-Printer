@@ -1,8 +1,8 @@
-# NEC server-room deployment for `release-20261202-r2`
+# NEC server-room deployment for `release-20261202-r4`
 
-Send `achuppori-update-bundle-release-20261202-r2.zip` and its `.zip.sha256` file as documents. The developer downloads both to `~/Downloads` on `web-ProLiant-DL380-Gen9` and runs the blocks below locally, in order, in the same Bash session. The ZIP includes the Linux amd64 image, compiled website, signed Android 1.0.5 APK, print-agent files, backup tools and this guide as `MANUAL_DEPLOYMENT.md`.
+Send `achuppori-update-bundle-release-20261202-r4.zip` and its `.zip.sha256` file as documents. The developer downloads both to `~/Downloads` on `web-ProLiant-DL380-Gen9` and runs the blocks below locally, in order, in the same Bash session. The ZIP includes the Linux amd64 image, compiled website, signed Android 1.0.7 downloads, print-agent files, backup tools and this guide as `MANUAL_DEPLOYMENT.md`.
 
-**Release settings:** production backend, staff authentication, SMTP, MySQL and physical CUPS printing. **Only Razorpay uses Test Mode.** Arrange a maintenance window, the college Cloudflare administrator, the Razorpay test-account owner and someone at the printer. Use the supplied SHA-256 from the sender to authenticate the download. Keep server secrets on site.
+**Release settings:** production backend, staff authentication, SMTP, MySQL and physical CUPS printing. **Only Razorpay uses Test Mode.** Arrange a maintenance window, the college Cloudflare administrator, the Razorpay test-account owner and someone at the printer. Confirm the expected SHA-256 with the sender before extracting the ZIP. Keep server secrets on site.
 
 ## 1. Verify the handoff and the running release
 
@@ -11,7 +11,7 @@ Start a fresh Bash shell. The first block defines the paths used below. A failed
 ```bash
 set -euo pipefail
 umask 077
-R=release-20261202-r2
+R=release-20261202-r4
 PREV=release-20261124-r2
 APP=/opt/achuppori
 OLD="$APP/releases/$PREV"
@@ -40,6 +40,7 @@ test "$(uname -m)" = x86_64
 test "$(readlink -e "$WEB/current")" = "$OLD_WEB"
 for service in api worker; do
   test "$(sudo docker inspect -f '{{.State.Running}} {{.Config.Image}} {{index .Config.Labels "com.docker.compose.project.config_files"}}' "achuppori-$service-1")" = "true achuppori-backend:$PREV $OLD/deploy/docker/compose.yaml"
+  test "$(sudo docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data/storage"}}{{.Type}} {{.Source}} {{.RW}}{{end}}{{end}}' "achuppori-$service-1")" = "bind $STORE true"
 done
 sudo test -f "$ENV_FILE"
 test "$(sudo stat -c '%u:%a' "$ENV_FILE")" = '0:600'
@@ -52,7 +53,7 @@ old ps
 df -h "$APP" "$STORE" /var/backups/achuppori
 ```
 
-The supplied baseline has the Alias and API/health proxies **inline** in `/etc/apache2/sites-enabled/nec.edu.in.conf`. The `AH00558` warning alongside `Syntax OK` does not require a vhost change. Resolve any different release, storage mount or frontend target before proceeding.
+The recorded NEC vhost is `/etc/apache2/sites-enabled/nec.edu.in.conf`. Its inline Alias serves `/achuppori/` from `/var/www/html/nec.edu.in/achuppori/current/`. Its proxies map `/achuppori/api/` to `http://127.0.0.1:8010/api/` and `/achuppori/health` to `http://127.0.0.1:8010/health`. Preserve those routes. The `AH00558` warning alongside `Syntax OK` does not require a vhost change. Resolve any different release, storage mount or frontend target before proceeding.
 
 ## 2. Stage the candidate while the old services are online
 
@@ -75,8 +76,12 @@ sudo python3.12 -m venv "$NEW/ops-venv"
 sudo "$PY" -m pip install --no-index --find-links "$NEW/host-tools" --require-hashes -r "$NEW/host-tools/requirements.txt"
 sudo "$PY" -m pip check
 
-sudo test -s "$NEW/web/downloads/achuppori.apk"
-echo "f89dc5c5f49c1ccff55a8a176472f3b08b543f48e89a9cc6db31c2fe95aa3712  $NEW/web/downloads/achuppori.apk" | sha256sum -c -
+for apk in achuppori.apk achuppori-x86_64.apk; do
+  test -s "$NEW/web/downloads/$apk"
+  test "$(stat -c %s "$NEW/web/downloads/$apk")" -le 25000000
+done
+echo "c8f360b548b5dc8d50d3dec6714e83d6794bc584f940bf73b0b671b384c4e836  $NEW/web/downloads/achuppori.apk" | sha256sum -c -
+echo "71e1446ac04e34cdd1a890c0323e510688f22a3c9c2ab526058646141325d0cd  $NEW/web/downloads/achuppori-x86_64.apk" | sha256sum -c -
 sudo cp -a "$NEW/web/." "$NEW_WEB/"
 for d in "$OLD_WEB"/flutter-assets-*; do
   test -d "$d" || continue
@@ -85,9 +90,10 @@ for d in "$OLD_WEB"/flutter-assets-*; do
   if ! test -e "$NEW_WEB/$name"; then sudo cp -a --reflink=auto "$d" "$NEW_WEB/"; fi
 done
 sudo cmp "$NEW/web/downloads/achuppori.apk" "$NEW_WEB/downloads/achuppori.apk"
+sudo cmp "$NEW/web/downloads/achuppori-x86_64.apk" "$NEW_WEB/downloads/achuppori-x86_64.apk"
 ```
 
-The packaged Android 1.0.5 APK is served at `/achuppori/downloads/achuppori.apk` and mounted in the API. It has a new signing certificate. Users with the previous APK must finish active jobs, uninstall the old app, install this APK and sign in again. Uninstalling clears local app data. Keep the old release directory for rollback.
+The website's Android button serves `/achuppori/downloads/achuppori.apk` (19,488,883 bytes) for both 32-bit and 64-bit ARM phones. Intel Android devices can use `/achuppori/downloads/achuppori-x86_64.apk` (11,815,730 bytes). Version 1.0.5 and 1.0.6 users can install 1.0.7 in place. The older 1.0.4 APK used a different signing key. Those users must finish active jobs and uninstall 1.0.4 once before installing 1.0.7 and signing in again. Uninstalling clears local app data.
 
 For verified Android links, merge the Achuppori fingerprint from `$NEW/deploy/android/assetlinks.json` into the college's existing association at `https://nec.edu.in/.well-known/assetlinks.json`. Preserve existing statements and fingerprints. Verify that the domain-root URL returns the JSON over HTTPS and that a supported link opens in the installed app. [Android App Links](https://developer.android.com/training/app-links/configure-assetlinks)
 
@@ -199,6 +205,8 @@ sudo apache2ctl configtest
 sudo systemctl reload apache2
 test "$(origin -sS -D "$HANDOFF/open.headers" -o /dev/null -w '%{http_code}' -X POST "$SITE/api/_deployment_gate")" = 404
 if grep -qi '^X-Achuppori-Maintenance:' "$HANDOFF/open.headers"; then echo 'Write gate still active'; exit 1; fi
+sudo cmp "$NEW/deploy/apache/achuppori-maintenance.conf" "$GATE"
+sudo unlink "$GATE"
 ```
 
 ## 7. Pair the physical printer and accept the release
@@ -231,6 +239,6 @@ For a new Pi, place the provided directory at `~/print-agent`, run `cd ~/print-a
 | Apache origin fails with a healthy loopback API | Inspect `sudo apache2ctl -S`, `new logs --tail=60 api` and `sudo journalctl -u apache2 -n 40`. Check the existing `/achuppori/api/` and `/achuppori/health` proxies to `127.0.0.1:8010`. |
 | Origin passes and public verification fails | Keep the release staged/selected and correct the Cloudflare rule, purge or TLS/origin connectivity as indicated by the public response. See [Cloudflare cache instructions](CLOUDFLARE_CACHE_RULE.md). |
 
-**Before the first schema migration**, the database is still compatible with the old image. If abandoning the window, restore `$REC/backend.env.before` to `$ENV_FILE` with root ownership and mode `0600`, run `old up -d --no-build --pull never --wait`, verify loopback health, then disable the write gate and reload Apache after `configtest`. If the cache include itself caused a configuration failure, restore `$REC/cache.conf.before` when present and its prior enabled state recorded by `$REC/cache.was-enabled`. The original vhost and old web release are still available.
+**Before the first schema migration**, the database is still compatible with the old image. If abandoning the window, restore `$REC/backend.env.before` to `$ENV_FILE` with root ownership and mode `0600`, run `old up -d --no-build --pull never --wait`, verify loopback health, then disable the write gate and reload Apache after `configtest`. After confirming writes are open, remove the disabled gate file installed during this window. If the cache include itself caused a configuration failure, restore `$REC/cache.conf.before` when present and its prior enabled state recorded by `$REC/cache.was-enabled`. The original vhost and old web release are still available.
 
 **After the first schema migration or cleanup**, keep writes paused and stop the candidate with `new stop worker api` while investigating. Prefer correcting the cause and resuming at the failed step. To roll back, have the DBA restore the **before-schema** snapshot identified by `$REC/before-schema.path` to a clean recovery database and separate storage, validate it with the preserved legacy keys, and reconcile any activity accepted since that snapshot. Only after selecting that compatible database/storage and the saved private environment, point the frontend symlink back to `$OLD_WEB` atomically, start `old`, and verify the old origin and public marker before reopening. Switching the symlink alone cannot undo database changes.

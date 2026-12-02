@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+MAX_APK_BYTES = 25_000_000
 EXCLUDED = {'.git', '__pycache__', '.venv', 'venv', 'storage', 'logs', 'state', '.pytest_cache'}
 HOST_PACKAGES = {'cffi', 'cryptography', 'pycparser', 'pymysql', 'python-dotenv', 'sqlalchemy', 'typing-extensions'}
 
@@ -84,17 +85,31 @@ def version_web_assets(web):
     return prefix
 
 
+def release_apk(value):
+    path = Path(value)
+    if path.suffix.lower() != '.apk' or not path.is_file():
+        raise argparse.ArgumentTypeError('Supply an existing signed APK.')
+    if not 0 < path.stat().st_size <= MAX_APK_BYTES:
+        raise argparse.ArgumentTypeError(f'{path.name} must be between 1 and {MAX_APK_BYTES:,} bytes.')
+    return path
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--url', default='https://nec.edu.in/achuppori')
     parser.add_argument('--release', default=datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S'))
-    parser.add_argument('--apk', type=Path, help='Signed release APK to publish with the website')
+    parser.add_argument('--apk', type=release_apk, help='Signed phone APK to publish with the website')
+    parser.add_argument('--apk-x86-64', type=release_apk, help='Optional signed APK for Intel Android devices')
     parser.add_argument('--existing-nec', action='store_true',
                         help='Package the existing-server runbook and offline host tools (requires the built image)')
     args = parser.parse_args()
-    if args.apk and (not args.apk.is_file() or args.apk.suffix.lower() != '.apk'):
-        parser.error('Supply an existing signed APK.')
+    if args.apk_x86_64 and not args.apk:
+        parser.error('--apk-x86-64 requires --apk.')
+    if args.existing_nec and not (args.apk and args.apk_x86_64):
+        parser.error('The existing NEC handoff requires both --apk and --apk-x86-64.')
     url = args.url.rstrip('/')
+    if args.existing_nec and url != 'https://nec.edu.in/achuppori':
+        parser.error('The existing NEC runbook requires https://nec.edu.in/achuppori.')
     parsed = urlsplit(url)
     if (parsed.scheme != 'https' or parsed.path != '/achuppori' or not parsed.hostname or parsed.username or parsed.password
             or parsed.query or parsed.fragment):
@@ -148,8 +163,9 @@ def main():
         asset_directory = version_web_assets(stage / 'web')
         (stage / 'web/downloads').mkdir(exist_ok=True)
         if args.apk:
-            (stage / 'web/downloads').mkdir(exist_ok=True)
             shutil.copyfile(args.apk, stage / 'web/downloads/achuppori.apk')
+            if args.apk_x86_64:
+                shutil.copyfile(args.apk_x86_64, stage / 'web/downloads/achuppori-x86_64.apk')
             android = stage / 'deploy/android'
             android.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / 'deploy/android/assetlinks.json', android / 'assetlinks.json')

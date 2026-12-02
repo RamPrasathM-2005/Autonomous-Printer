@@ -1,4 +1,4 @@
-> Security candidate prerequisite: read [SECURITY_OPERATIONS.md](SECURITY_OPERATIONS.md) before following deployment commands. Independent private keys, encrypted backups and Linux parser isolation are required. The current candidate has no verified Docker image or new signed APK; historical release artifacts below do not certify it.
+For the current NEC update, follow the server-room guide (`docs/MANUAL_PRODUCTION_DEPLOYMENT.md` in GitHub, `MANUAL_DEPLOYMENT.md` in the release ZIP). This archived procedure applies to the November 17 release.
 
 # Update the running Achuppori installation: release-20261117-r1
 

@@ -1,5 +1,7 @@
 # Deploy Achuppori at https://erp.nec.edu.in/achuppori/
 
+For the running installation at `nec.edu.in/achuppori/`, use the [NEC server-room guide](MANUAL_PRODUCTION_DEPLOYMENT.md). The instructions below cover the ERP-host installation.
+
 This runbook is based on the current source. The college server, its web-server configuration, TLS, MySQL version, SMTP, payment account, and physical printer have not been inspected or tested here. Run Ubuntu commands in the remote Ubuntu terminal opened through AnyDesk, except where marked laptop or Pi. Do not share AnyDesk credentials, database passwords, or `.env` contents in chat.
 
 ## 1. Understand what runs where

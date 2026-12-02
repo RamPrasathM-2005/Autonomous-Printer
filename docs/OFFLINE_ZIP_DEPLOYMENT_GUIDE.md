@@ -1,5 +1,7 @@
 # Offline ZIP Deployment Guide (No Git Required)
 
+For the running installation at `nec.edu.in/achuppori/`, use the [NEC server-room guide](MANUAL_PRODUCTION_DEPLOYMENT.md). The instructions below cover the offline source installation.
+
 **Author:** Hermionee  
 **Target Environment:** Institutional / College Ubuntu Server (Restricted Internet, No Git Access)  
 **Target User on Server:** `achuppori`  

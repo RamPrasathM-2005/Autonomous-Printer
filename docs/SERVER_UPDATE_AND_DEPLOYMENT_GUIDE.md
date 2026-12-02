@@ -1,6 +1,8 @@
 # College Server Update and Deployment Runbook
 
-This runbook outlines the exact step-by-step procedure for packaging, transferring, updating, and deploying code changes to the live college Ubuntu server hosting `https://nec.edu.in/achuppori`.
+For the running installation at `nec.edu.in/achuppori/`, use the [NEC server-room guide](MANUAL_PRODUCTION_DEPLOYMENT.md). The instructions below cover the historical college update.
+
+This guide records the earlier workstation and server procedure.
 
 ---
 

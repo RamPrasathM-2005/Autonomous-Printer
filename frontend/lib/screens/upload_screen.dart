@@ -474,13 +474,13 @@ class _UploadScreenState extends State<UploadScreen>
     }
   }
 
-  Future<void> _chooseDocument() async {
+  Future<void> _chooseDocument({bool scanOnAndroid = false}) async {
     if (_isChoosingDocument || _isUploading) return;
     if (_selectedFiles.length >= maxOrderFiles) {
       setState(() => _uploadError = orderFileLimitMessage);
       return;
     }
-    if (!kIsWeb) {
+    if (!kIsWeb && !scanOnAndroid) {
       await _pickFiles();
       return;
     }
@@ -488,7 +488,9 @@ class _UploadScreenState extends State<UploadScreen>
     _isChoosingDocument = true;
     try {
       final compact = MediaQuery.sizeOf(context).width < 600;
-      final choice = compact
+      final choice = scanOnAndroid
+          ? _DocumentSource.scan
+          : compact
           ? await showModalBottomSheet<_DocumentSource>(
               context: context,
               useSafeArea: true,
@@ -1076,6 +1078,15 @@ class _UploadScreenState extends State<UploadScreen>
                         color: AppTheme.textSecondary,
                       ),
                     ),
+                    if (!kIsWeb &&
+                        defaultTargetPlatform == TargetPlatform.android)
+                      TextButton.icon(
+                        onPressed: _isUploading
+                            ? null
+                            : () => _chooseDocument(scanOnAndroid: true),
+                        icon: const Icon(Icons.document_scanner_outlined),
+                        label: const Text('Scan & print'),
+                      ),
                     if (!kIsWeb) ...[
                       const SizedBox(height: 12),
                       const Text(

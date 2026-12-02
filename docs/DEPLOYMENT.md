@@ -1,5 +1,7 @@
 # Deploy the central server and department Pi
 
+For the running installation at `nec.edu.in/achuppori/`, use the [NEC server-room guide](MANUAL_PRODUCTION_DEPLOYMENT.md). The instructions below cover the generic systemd installation.
+
 These commands assume Ubuntu 24.04 on the server and Raspberry Pi OS with a desktop on the Pi. Replace `print.example.edu` with your DNS hostname, point DNS to the server and allow ports 80/443. Each machine keeps its own private `.env`.
 
 Publish the reviewed commit to your repository before using the clone commands; otherwise the remote checkout still contains the previous scripts. Existing installations should fetch the updated revision and back up database/uploads before upgrading.

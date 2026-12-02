@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/screens/upload_screen.dart';
 
@@ -24,6 +25,36 @@ final class LimitFile extends PlatformFile {
 }
 
 void main() {
+  testWidgets('Android scan adds a PDF and cancellation leaves it selected', (
+    tester,
+  ) async {
+    const channel = MethodChannel('achuppori/document_scanner');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var requests = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'scan');
+      if (++requests > 1) return null;
+      return {'pages': 2, 'bytes': Uint8List.fromList('%PDF-1.4'.codeUnits)};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: UploadScreen(
+          loadDepartments: () async => [],
+          loadStations: () async => [readyStation()],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      await tester.ensureVisible(find.text('Scan & print'));
+      await tester.tap(find.text('Scan & print'));
+      await tester.pumpAndSettle();
+      expect(find.text('Scan 1.pdf'), findsOneWidget);
+    }
+    expect(requests, 2);
+  });
+
   testWidgets('Oversized selection is rejected before reading or uploading', (
     tester,
   ) async {

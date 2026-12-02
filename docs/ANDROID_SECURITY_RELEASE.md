@@ -1,10 +1,27 @@
-# Android release 1.0.5
+# Android release 1.0.7
 
-The signed universal APK uses version code 15006 and package `com.autonomous.printer.frontend`. The student app reads both per-page rates and the base fee from the server. If the order total changes before checkout, it shows the new amount for confirmation.
+Both downloads use package `com.autonomous.printer.frontend`, version code 15008 and the 1.0.5 signing certificate. The website's `downloads/achuppori.apk` serves 32-bit and 64-bit ARM phones (19,488,883 bytes). Intel Android devices use `downloads/achuppori-x86_64.apk` (11,815,730 bytes). The student app reads both per-page rates and the base fee from the server and asks for confirmation when a checkout total changes.
 
-This version starts a new signing identity. A phone with 1.0.4 must uninstall it once and sign in after installing 1.0.5. The deployment guide covers the college's Android App Links association. [Server-room deployment](MANUAL_PRODUCTION_DEPLOYMENT.md)
+Phones running 1.0.5 or 1.0.6 can update in place. Version 1.0.4 used the previous key and requires a one-time uninstall. The deployment guide covers the college's Android App Links association. [Server-room deployment](MANUAL_PRODUCTION_DEPLOYMENT.md)
 
-For subsequent APK releases, point `ACHUPPORI_ANDROID_SIGNING_PROPERTIES` at this release's private properties file, or use the project's private `android/key.properties` on the signing workstation. Back up the properties and encrypted keystore together in the operator's restricted recovery store. Check the APK with `apksigner verify --verbose --print-certs` and compare its signing fingerprint with the public association. [Public certificate fingerprint](../deploy/android/assetlinks.json)
+For subsequent APK releases, point `ACHUPPORI_ANDROID_SIGNING_PROPERTIES` at this release's private properties file, or use the project's private `frontend/android/key.properties` on the signing workstation. Back up the properties and encrypted keystore together in the operator's restricted recovery store. Check the APK with `apksigner verify --verbose --print-certs` and compare its signing fingerprint with the public association. [Public certificate fingerprint](../deploy/android/assetlinks.json)
+
+Build from `frontend` in PowerShell. Save the ARM APK before the second build writes the same output path. Keep the Dart symbols with the release on the build workstation.
+
+```powershell
+$artifacts = (New-Item -ItemType Directory -Force -Path ..\release-artifacts -ErrorAction Stop).FullName
+$symbols = Join-Path $artifacts 'android-symbols-1.0.7+15008'
+flutter build apk --release --target-platform=android-arm,android-arm64 --split-debug-info="$symbols" --dart-define=BACKEND_URL=https://nec.edu.in/achuppori
+if ($LASTEXITCODE -ne 0) { throw 'ARM build failed' }
+Copy-Item build\app\outputs\flutter-apk\app-release.apk (Join-Path $artifacts 'achuppori-1.0.7+15008.apk')
+flutter build apk --release --target-platform=android-x64 --split-debug-info="$symbols" --dart-define=BACKEND_URL=https://nec.edu.in/achuppori
+if ($LASTEXITCODE -ne 0) { throw 'Intel build failed' }
+Copy-Item build\app\outputs\flutter-apk\app-release.apk (Join-Path $artifacts 'achuppori-1.0.7+15008-x86_64.apk')
+```
+
+From the repository root, package both APKs with the existing-server options in the [workstation handoff instructions](../README.md#prepare-the-existing-server-handoff). The packager enforces a 25,000,000-byte limit per download. Android verifies the signer and the integrity of each APK. Website installations can still show browser warnings, an install-source permission and a Play Protect scan. Google Play distribution gives students the store installation flow with Play Protect enabled. For in-place updates across distribution channels, enroll the existing release key as the Play app signing key. [Android signing](https://developer.android.com/studio/publish/app-signing) · [Play Protect](https://support.google.com/googleplay/answer/2812853)
+
+Android Scan & print uses the Google Play services document scanner. The first use can require an internet connection to obtain the scanner module. The resulting PDF and page count enter the standard upload flow.
 
 ## Previous Android release 1.0.4
 

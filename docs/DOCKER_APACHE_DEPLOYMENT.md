@@ -1,10 +1,6 @@
-> Security candidate prerequisite: read [SECURITY_OPERATIONS.md](SECURITY_OPERATIONS.md) before following deployment commands. Independent private keys, encrypted backups and Linux parser isolation are required. The current candidate has no verified Docker image or new signed APK; historical release artifacts below do not certify it.
-
-> Updating the existing college installation? Use [UPGRADE_EXISTING_SERVER.md](UPGRADE_EXISTING_SERVER.md) for release-20261117-r1. Do not repeat first-install database or secret preparation.
-
 # Docker deployment: Apache, existing MySQL, and a remote print agent
 
-For a server already running Achuppori, follow [UPGRADE_EXISTING_SERVER.md](UPGRADE_EXISTING_SERVER.md). Keep its existing environment file, MySQL database, storage, Apache configuration and port 8010. Do not rerun first-install SQL or the preparation script during an update.
+For the running NEC installation, use the server-room guide (`docs/MANUAL_PRODUCTION_DEPLOYMENT.md` in GitHub, `MANUAL_DEPLOYMENT.md` in the release ZIP). The setup below is for a first installation. See the [security operations guide](SECURITY_OPERATIONS.md) for key initialization and encrypted backups.
 
 This is the current Docker runbook. The older ERP/systemd and offline ZIP guides describe a different installation method; do not mix them with this one. Local checks are not proof of the college's TLS, SMTP, payment provider, MySQL, or printer.
 

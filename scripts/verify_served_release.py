@@ -71,7 +71,10 @@ def verify(web, release, route):
         page.feed(fetch('').read_text(encoding='utf-8'))
         if page.base != '/achuppori/' or bootstrap not in page.scripts:
             raise ValueError(f'{route}: the page does not load the staged Flutter bootstrap.')
-        for name in (bootstrap, assets + '/main.dart.js', 'downloads/achuppori.apk'):
+        downloads = ['downloads/achuppori.apk']
+        if (web / 'downloads/achuppori-x86_64.apk').is_file():
+            downloads.append('downloads/achuppori-x86_64.apk')
+        for name in (bootstrap, assets + '/main.dart.js', *downloads):
             if digest(fetch(name)) != digest(web / name):
                 raise ValueError(f'{route}: the served bytes differ for {name}.')
         health = json.loads(fetch('health').read_bytes())

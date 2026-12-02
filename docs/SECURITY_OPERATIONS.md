@@ -1,13 +1,13 @@
 # Security upgrade operations
 
-This procedure is prepared for review. No production action has been performed. Complete staging gates in `SECURITY_REMEDIATION_IMPLEMENTATION_REPORT.md` before activating this release. Keep the existing Apache vhost, MySQL database, `/achuppori/` release symlink, storage and signed APK.
+For the existing NEC server, follow the release's manual deployment guide for the cutover sequence. Apache serves `/achuppori/` from `/var/www/html/nec.edu.in/achuppori/current`. The private environment and persistent storage are shared across releases.
 
 ## Keys before startup
 
-The new API and worker require `/etc/achuppori/keys/otp-keys.json`. Missing keys prevent startup. The existing JWT signing key must remain unchanged during migration. Use a Python environment with the release's locked `cryptography` and `python-dotenv` dependencies. On an existing installation, from the extracted candidate release:
+The API and worker require `/etc/achuppori/keys/otp-keys.json`. Keep the existing JWT signing key during migration. For first-time key initialization on the existing NEC installation, run the following from the root of the staged release after installing its offline host tools. Recover previously used keys from the operator store if they are missing.
 
 ```bash
-sudo /opt/achuppori/tools-venv/bin/python scripts/initialize_security_keys.py \
+sudo ./ops-venv/bin/python scripts/initialize_security_keys.py \
   --directory /etc/achuppori/keys --legacy-env /etc/achuppori/backend.env
 sudo chown 10001:10001 /etc/achuppori/keys/otp-keys.json
 sudo chmod 600 /etc/achuppori/keys/otp-keys.json
@@ -24,6 +24,8 @@ For rotation, pause order/code mutations and stop API/worker; take and verify an
 ## Backup, retention and restore
 
 Full backups publish `backup.aes` plus a non-sensitive envelope manifest. AES-256-GCM authenticates the complete database/storage archive. Monthly database snapshots also use authenticated encryption. Set `ACHUPPORI_BACKUP_KEY_FILE` when using a non-default location; the default is `/etc/achuppori/keys/backup.key`. Install `backup_crypto.py` alongside all copied backup tools; older standalone backup tool copies must be updated together. The tools environment needs `cryptography` from the backend lock.
+
+The optional monthly systemd service uses its own installation at `/opt/achuppori/tools-venv/bin/python` and `/opt/achuppori/backup-tools/monthly_backup.py`. If that timer is enabled, inspect `systemctl cat achuppori-monthly-backup.service` and update the scripts and locked dependencies at its configured paths. The release-local `ops-venv` is used by the manual cutover.
 
 Run backup and `restore_production.py --dry-run` before migration; rehearse an actual restore only into an isolated database and storage directory. Decryption/authentication finishes before the restore utility changes the target database. A reviewed legacy backup requires explicit `--allow-legacy`; no historical backup is deleted by this code update. Full backups default to seven days of retention; retain monthly snapshots for twelve months unless the institution explicitly requires a different period. Review and expire older monthly snapshots before enabling its timer; the monthly script does not automatically delete historical archives.
 
@@ -47,7 +49,7 @@ Five-minute thresholds: 20 authentication failures or invalid OTPs, 10 request-l
 
 Drain physical jobs, pause new orders, plan payment webhook retries, back up and stop old workers before migration. Rehearse additive columns/tables/indexes and code/quota backfills on an isolated MySQL copy. The release refuses ambiguous legacy station-code collisions; reconcile affected paid orders before retrying, without losing payment history. Check row counts and code recovery before reopening orders.
 
-Existing browser account sessions require sign-in after migration from stored JWTs. Existing guest capabilities are accepted only if present in migrated ownership records, then used through scoped cookies; arbitrary supplied capabilities cannot enroll or transfer ownership. Browser refresh calls use Web Locks to serialize tabs; native calls coalesce in-process. A lost refresh response can require sign-in because consumed refresh tokens are never replayed. Account password, role and activation changes invalidate issued account sessions. Existing signed Android clients must support saving rotated refresh tokens; verify the distributed APK before enforcing the cutover. No replacement signed APK has been built here.
+Existing browser account sessions require sign-in after migration from stored JWTs. Existing guest capabilities are accepted only if present in migrated ownership records, then used through scoped cookies; arbitrary supplied capabilities cannot enroll or transfer ownership. Browser refresh calls use Web Locks to serialize tabs; native calls coalesce in-process. A lost refresh response can require sign-in because consumed refresh tokens are never replayed. Account password, role and activation changes invalidate issued account sessions. Existing signed Android clients must support saving rotated refresh tokens; verify the distributed APK before enforcing the cutover. The release guide lists the signed APKs for this cutover.
 
 Rollback cannot blindly start the old binary against migrated encrypted OTP JSON or restore a stale database over new payments. Preserve additive schema, keys and new session records. Prefer a compatible forward fix or maintenance mode; restore only with payment reconciliation and explicit operator approval. Keep the prior signed APK and frontend release available. Never run old and new schedulers concurrently against production.
 
@@ -57,4 +59,4 @@ Before switching releases, configure a dedicated Cloudflare Access application f
 
 Set `STAFF_ACCESS_TEAM` to the team subdomain label and `STAFF_ACCESS_AUDIENCE` to the staff application's audience tag in the private backend environment. Have staff open `https://nec.edu.in/achuppori/api/auth/admin/login` in their browser. Access authenticates the user, then the origin redirects to the admin form. Test the browser redirect and the college edge rules in staging, including any native staff client. Missing configuration disables production staff sign-in. Existing staff sessions must sign in again. General password login requires the same signed staff identity for privileged accounts. Student accounts use the existing flow. Remove the bootstrap password after first provisioning. Use an audited recovery procedure at the college identity provider. Rotate any previously disclosed active credentials, coordinating shared Razorpay keys with the fee portal owner.
 
-Monitor public `/health` for HTTP 503 when a worker pass fails or its heartbeat becomes stale. Use the local command `bash deploy/docker/achuppori exec -T worker python -m app.services.worker_health` or the authenticated `/api/admin/worker-status` endpoint for unresolved payment and refund ages. Investigate failed or uncertain refunds in Razorpay against the stored payment and refund records before any manual retry.
+Monitor public `/achuppori/health` for HTTP 503 when a worker pass fails or its heartbeat becomes stale. From the active backend release directory, use `sudo bash deploy/docker/achuppori exec -T worker python -m app.services.worker_health` or the authenticated public path `/achuppori/api/admin/worker-status` for unresolved payment and refund ages. Investigate failed or uncertain refunds in Razorpay against the stored payment and refund records before any manual retry.

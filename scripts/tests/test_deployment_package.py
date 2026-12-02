@@ -1,4 +1,5 @@
 """Ensure packaging never carries development secrets or persistent data."""
+import argparse
 import importlib.util
 import tempfile
 import unittest
@@ -11,6 +12,19 @@ spec.loader.exec_module(packager)
 
 
 class DeploymentPackageTests(unittest.TestCase):
+    def test_apk_size_limit_uses_decimal_megabytes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            apk = Path(folder) / 'achuppori.apk'
+            for size in (0, 25_000_000, 25_000_001):
+                with self.subTest(size=size):
+                    with apk.open('wb') as stream:
+                        stream.truncate(size)
+                    if size == 25_000_000:
+                        self.assertEqual(packager.release_apk(str(apk)), apk)
+                    else:
+                        with self.assertRaises(argparse.ArgumentTypeError):
+                            packager.release_apk(str(apk))
+
     def test_versioned_assets_include_bootstrap_engine_and_pdf_worker(self):
         with tempfile.TemporaryDirectory() as folder:
             web = Path(folder)

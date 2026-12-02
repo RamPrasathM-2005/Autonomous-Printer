@@ -65,8 +65,22 @@ android {
     }
 
     packaging {
+        // Keep the direct-download APK small. Android extracts the device's native libraries at install time.
+        jniLibs.useLegacyPackaging = true
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+androidComponents.finalizeDsl { config ->
+    val targets = providers.gradleProperty("target-platform").orNull ?: return@finalizeDsl
+    if (!config.splits.abi.isEnable) {
+        // Prevent plugin libraries from advertising ABIs that have no Flutter engine in this APK.
+        val abiByTarget = mapOf("android-arm" to "armeabi-v7a", "android-arm64" to "arm64-v8a", "android-x64" to "x86_64")
+        config.defaultConfig.ndk.abiFilters.apply {
+            clear()
+            addAll(targets.split(",").map(abiByTarget::getValue))
         }
     }
 }
@@ -79,4 +93,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
 }
