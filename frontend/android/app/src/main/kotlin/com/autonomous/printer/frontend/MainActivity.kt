@@ -31,7 +31,7 @@ class MainActivity : FlutterActivity() {
             .setGalleryImportAllowed(true)
             .setPageLimit(12)
             .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
-            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_BASE)
             .build()
         GmsDocumentScanning.getClient(options).getStartScanIntent(this)
             .addOnSuccessListener { sender ->
@@ -44,6 +44,8 @@ class MainActivity : FlutterActivity() {
             }
             .addOnFailureListener { failScan() }
     }
+
+    private class ScanTooLarge : Exception()
 
     private fun failScan() {
         pending?.error("scan_failed", "The document scanner is unavailable.", null)
@@ -73,7 +75,7 @@ class MainActivity : FlutterActivity() {
                     while (true) {
                         val count = input.read(buffer)
                         if (count == -1) break
-                        require(output.size() + count <= 15 * 1024 * 1024)
+                        if (output.size() + count > 15 * 1024 * 1024) throw ScanTooLarge()
                         output.write(buffer, 0, count)
                     }
                     output.toByteArray()
@@ -83,6 +85,13 @@ class MainActivity : FlutterActivity() {
                     if (pending === result) {
                         pending = null
                         result.success(mapOf("bytes" to bytes, "pages" to pdf.pageCount))
+                    }
+                }
+            } catch (_: ScanTooLarge) {
+                runOnUiThread {
+                    if (pending === result) {
+                        pending = null
+                        result.error("scan_size", "Scan exceeds 15 MB.", null)
                     }
                 }
             } catch (e: Exception) {

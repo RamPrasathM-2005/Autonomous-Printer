@@ -169,6 +169,12 @@
 
       function setStage(next) {
         stage = next;
+        dialog.dataset.stage = next;
+        dialog.querySelector('h2').textContent = ({
+          capture: replacing === null ? 'Scan a page' : 'Retake page ' + (replacing + 1),
+          crop: 'Adjust corners', preview: 'Page preview', review: 'Scanned pages',
+          processing: 'Preparing page', export: 'Creating PDF',
+        })[next];
         stopCamera();
         body.replaceChildren();
         footer.replaceChildren();
@@ -242,10 +248,11 @@
             message('Unable to capture page. Try again.');
           }
         }, true);
+        shutter.classList.add('ap-shutter');
         shutter.hidden = true;
         const retry = button(resuming ? 'Resume camera' : 'Open camera', openCamera);
         button('Choose photo', choosePhoto);
-        if (pages.length) button('Back to pages', review);
+        if (pages.length) button('Back to pages', () => review(replacing ?? pages.length - 1));
 
         async function openCamera() {
           if (cameraRequest || document.hidden || stage !== 'capture' || busy) return;
@@ -404,7 +411,7 @@
         }
 
         render();
-        message('Adjust corners');
+
         button('Preview page', rectifyPage, true);
         button('Retake', () => captureScreen(true));
       }
@@ -466,15 +473,13 @@
               message('Scan is too large. Use a tighter crop or scan fewer pages.');
               return;
             }
-            const thumb = await encode(copyImage(page, page.width, page.height, 180));
-            if (closed || stage !== 'preview') return;
-            const entry = { blob, thumbnail: URL.createObjectURL(thumb) };
+            const entry = { blob, thumbnail: URL.createObjectURL(blob) };
             if (replacing === null) pages.push(entry);
             else {
               URL.revokeObjectURL(pages[replacing].thumbnail);
               pages[replacing] = entry;
             }
-            review(pages.length - 1, true);
+            review(replacing ?? pages.length - 1, true);
           } catch {
             if (!closed && stage === 'preview') message('Unable to save page. Try again.');
           } finally {
@@ -493,47 +498,45 @@
       }
 
       function review(focusIndex, added = false) {
-        const latest = replacing ?? pages.length - 1;
+        const index = Number.isInteger(focusIndex) ? focusIndex : pages.length - 1;
         setStage('review');
         replacing = null;
         source = corrected = null;
-        const list = document.createElement('ol');
-        list.className = 'ap-pages';
+        const sheet = document.createElement('img');
+        sheet.className = 'ap-sheet';
+        sheet.src = pages[index].thumbnail;
+        sheet.alt = 'Page ' + (index + 1) + ' of ' + pages.length;
+        const rail = document.createElement('div');
+        rail.className = 'ap-rail';
+        rail.setAttribute('role', 'group');
+        rail.setAttribute('aria-label', 'Scanned pages');
         pages.forEach((page, i) => {
-          const row = document.createElement('li');
-          if (added && i === latest) row.classList.add('ap-added');
-          const image = document.createElement('img');
-          image.src = page.thumbnail;
-          image.alt = '';
-          const label = document.createElement('strong');
-          label.textContent = 'Page ' + (i + 1);
-          label.tabIndex = -1;
-          const actions = document.createElement('div');
-          const move = step => {
-            const target = i + step;
-            [pages[i], pages[target]] = [pages[target], pages[i]];
-            review(target);
-          };
-          const earlier = button('Move up', () => move(-1), false, actions);
-          const later = button('Move down', () => move(1), false, actions);
-          earlier.disabled = i === 0;
-          later.disabled = i === pages.length - 1;
-          button('Replace', () => { replacing = i; captureScreen(true); }, false, actions);
-          button('Remove', () => {
-            URL.revokeObjectURL(pages.splice(i, 1)[0].thumbnail);
-            if (pages.length) review(Math.min(i, pages.length - 1));
-            else captureScreen(false);
-          }, false, actions);
-          actions.querySelectorAll('button').forEach(control =>
-            control.setAttribute('aria-label', control.textContent + ' page ' + (i + 1)));
-          row.append(image, label, actions);
-          list.append(row);
+          const tab = button(String(i + 1), () => review(i), false, rail);
+          tab.setAttribute('aria-label', 'Page ' + (i + 1));
+          tab.setAttribute('aria-pressed', String(index === i));
         });
-        body.append(list);
+        const actions = document.createElement('div');
+        actions.className = 'ap-tools';
+        const move = step => {
+          const target = index + step;
+          [pages[index], pages[target]] = [pages[target], pages[index]];
+          review(target);
+        };
+        if (pages.length > 1) {
+          button('Move earlier', () => move(-1), false, actions).disabled = index === 0;
+          button('Move later', () => move(1), false, actions).disabled = index === pages.length - 1;
+        }
+        button('Retake', () => { replacing = index; captureScreen(true); }, false, actions);
+        button('Remove', () => {
+          URL.revokeObjectURL(pages.splice(index, 1)[0].thumbnail);
+          if (pages.length) review(Math.min(index, pages.length - 1));
+          else captureScreen(true);
+        }, false, actions);
+        body.append(sheet, rail, actions);
         const next = button('Add page', () => captureScreen(true));
         next.disabled = pages.length >= pageLimit;
         if (next.disabled) message('12-page limit reached.');
-        const finish = button('Add to documents', async () => {
+        const finish = button('Create PDF', async () => {
           if (busy) return;
           busy = true;
           setStage('export');
@@ -551,7 +554,7 @@
             busy = false;
           }
         }, true);
-        if (focusIndex !== undefined && !added) list.children[focusIndex]?.querySelector('strong').focus();
+        if (focusIndex !== undefined && !added) rail.children[index].focus();
         else (next.disabled ? finish : next).focus();
       }
 

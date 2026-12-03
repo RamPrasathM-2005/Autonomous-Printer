@@ -103,6 +103,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('No printers are available right now.'), findsOneWidget);
     expect(
       tester
           .widget<FilledButton>(find.widgetWithText(FilledButton, 'Continue'))

@@ -147,7 +147,7 @@ void main() {
       );
       await tester.tap(find.text('Add document'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Upload & print'));
+      await tester.tap(find.text('Choose files'));
       await tester.pumpAndSettle();
       await capture(tester, boundary, 'files-${width.toInt()}');
       await tester.tap(find.byTooltip('Remove Semester report.pdf'));
@@ -155,14 +155,14 @@ void main() {
       expect(find.text('Semester report.pdf'), findsNothing);
       await tester.tap(find.text('Add document'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Upload & print'));
+      await tester.tap(find.text('Choose files'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Clear'));
       await tester.pumpAndSettle();
       expect(find.text('Semester report.pdf'), findsNothing);
       await tester.tap(find.text('Add document'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Upload & print'));
+      await tester.tap(find.text('Choose files'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
       await tester.pump();

@@ -47,14 +47,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     for (var i = 0; i < 2; i++) {
-      expect(find.text('Scan & print'), findsNothing);
+      expect(find.text('Scan pages'), findsNothing);
       await tester.ensureVisible(find.text('Add document'));
       await tester.tap(find.text('Add document'));
       await tester.pumpAndSettle();
-      expect(find.text('Upload & print'), findsOneWidget);
-      await tester.tap(find.text('Scan & print'));
+      expect(find.text('Choose files'), findsOneWidget);
+      await tester.tap(find.text('Scan pages'));
       await tester.pumpAndSettle();
       expect(find.text('Scan 1.pdf'), findsOneWidget);
+      expect(find.byTooltip('Save PDF'), findsOneWidget);
     }
     expect(requests, 2);
   });
@@ -79,7 +80,7 @@ void main() {
     expect(find.text('Up to 10 files per order'), findsOneWidget);
     await tester.tap(find.text('Add document'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Upload & print'));
+    await tester.tap(find.text('Choose files'));
     await tester.pumpAndSettle();
     expect(reads, 0);
     expect(
@@ -91,14 +92,14 @@ void main() {
     selection = List.generate(8, (i) => LimitFile(i, () => reads++));
     await tester.tap(find.text('Add document'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Upload & print'));
+    await tester.tap(find.text('Choose files'));
     await tester.pumpAndSettle();
     expect(reads, 8);
     selection = List.generate(3, (i) => LimitFile(i + 8, () => reads++));
     await tester.ensureVisible(find.text('Add document'));
     await tester.tap(find.text('Add document'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Upload & print'));
+    await tester.tap(find.text('Choose files'));
     await tester.pumpAndSettle();
     expect(reads, 8);
     expect(

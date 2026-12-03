@@ -6,6 +6,11 @@ import '../widgets/user_orders_dock.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException, rootBundle;
+
+import '../utils/download_helper.dart';
+import '../services/word_document.dart';
+
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/api_error.dart';
@@ -62,10 +67,13 @@ String? _validateFileBytes(String filename, List<int> bytes) {
 
   const allowed = ['pdf', 'jpg', 'jpeg', 'png'];
   if (!allowed.contains(ext)) {
+    if (ext == 'doc' || ext == 'docm') {
+      return 'Save this Word document as .docx or PDF, then choose it again.';
+    }
     if (_kDangerousExtensions.contains(ext)) {
       return '"$filename" is not allowed: potentially dangerous file type.';
     }
-    return '"$filename" must be a PDF, JPG, or PNG file.';
+    return '"$filename" must be a PDF, DOCX, JPG, or PNG file.';
   }
 
   if (bytes.length < 4) {
@@ -103,6 +111,7 @@ class SelectedDocItem {
   final List<int> bytes;
   final int? pageCount;
   final bool scanned;
+  final bool converted;
   bool isCompleted;
   String? error;
 
@@ -112,6 +121,7 @@ class SelectedDocItem {
     required this.bytes,
     this.pageCount,
     this.scanned = false,
+    this.converted = false,
     this.isCompleted = false,
     this.error,
   });
@@ -162,6 +172,9 @@ class _UploadScreenState extends State<UploadScreen>
   List<Map<String, dynamic>> _departments = [];
   Map<String, dynamic>? _selectedDepartment;
   bool _isLoadingStations = true;
+  bool _stationLoadFailed = false;
+  int _stationRequest = 0;
+  int _converting = 0;
 
   @override
   void initState() {
@@ -180,8 +193,7 @@ class _UploadScreenState extends State<UploadScreen>
       },
       onFileDropped: (name, bytes) {
         if (mounted && !_isUploading && !_isChoosingDocument) {
-          _processRawFile(name: name, rawBytes: bytes);
-          setState(() {});
+          _addFile(name, bytes);
         }
       },
     );
@@ -194,102 +206,46 @@ class _UploadScreenState extends State<UploadScreen>
   }
 
   Future<void> _loadDepartmentsAndStations() async {
-    setState(() => _isLoadingStations = true);
+    final request = ++_stationRequest;
+    setState(() {
+      _isLoadingStations = true;
+      _stationLoadFailed = false;
+    });
     try {
       final depts =
           await (widget.loadDepartments?.call() ??
               _apiService.fetchDepartments());
-      final deptId = _selectedDepartment != null
-          ? _selectedDepartment!['id'] as int?
-          : null;
       final stations =
           await (widget.loadStations?.call() ??
-              _apiService.fetchPrintServers(departmentId: deptId));
-      if (!mounted) return;
+              _apiService.fetchPrintServers(
+                departmentId: _selectedDepartment?['id'] as int?,
+              ));
+      if (!mounted || request != _stationRequest) return;
+      final ready = stations.where((s) => s.canAcceptJobs);
       setState(() {
         _departments = depts;
         _stations = stations;
-        _selectedStation = null;
-        if (stations.isNotEmpty) {
-          _selectedStation = stations.firstWhere(
-            (s) => s.id == ApiConfig.selectedStationId && s.canAcceptJobs,
-            orElse: () => stations.firstWhere(
-              (s) => s.canAcceptJobs,
-              orElse: () => stations.first,
-            ),
-          );
-        }
+        _selectedStation =
+            ready
+                .where((s) => s.id == ApiConfig.selectedStationId)
+                .firstOrNull ??
+            ready.firstOrNull;
         _isLoadingStations = false;
-        _uploadError = null;
       });
-    } catch (e) {
-      final recovered = await _apiService.checkHealth();
-      if (recovered) {
-        try {
-          final depts =
-              await (widget.loadDepartments?.call() ??
-                  _apiService.fetchDepartments());
-          final stations =
-              await (widget.loadStations?.call() ??
-                  _apiService.fetchPrintServers());
-          if (!mounted) return;
-          setState(() {
-            _departments = depts;
-            _stations = stations;
-            _selectedStation = null;
-            if (stations.isNotEmpty) {
-              _selectedStation = stations.firstWhere(
-                (s) => s.id == ApiConfig.selectedStationId && s.canAcceptJobs,
-                orElse: () => stations.firstWhere(
-                  (s) => s.canAcceptJobs,
-                  orElse: () => stations.first,
-                ),
-              );
-            }
-            _isLoadingStations = false;
-            _uploadError = null;
-          });
-          return;
-        } catch (_) {}
-      }
-
-      if (!mounted) return;
+    } catch (_) {
+      if (!mounted || request != _stationRequest) return;
       setState(() {
+        _stationLoadFailed = true;
         _isLoadingStations = false;
-        _uploadError = userError(e, fallback: 'Unable to reach print server.');
+        _stations = [];
+        _selectedStation = null;
       });
     }
   }
 
-  Future<void> _onDepartmentSelected(Map<String, dynamic>? dept) async {
-    setState(() {
-      _selectedDepartment = dept;
-      _isLoadingStations = true;
-    });
-    try {
-      final deptId = dept != null ? dept['id'] as int? : null;
-      final stations = await _apiService.fetchPrintServers(
-        departmentId: deptId,
-      );
-      if (!mounted) return;
-      setState(() {
-        _stations = stations;
-        _selectedStation = null;
-        if (stations.isNotEmpty) {
-          _selectedStation = stations.firstWhere(
-            (s) => s.id == ApiConfig.selectedStationId && s.canAcceptJobs,
-            orElse: () => stations.firstWhere(
-              (s) => s.canAcceptJobs,
-              orElse: () => stations.first,
-            ),
-          );
-        }
-        _isLoadingStations = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _isLoadingStations = false);
-    }
+  Future<void> _onDepartmentSelected(Map<String, dynamic> dept) async {
+    _selectedDepartment = dept.isEmpty ? null : dept;
+    await _loadDepartmentsAndStations();
   }
 
   Future<void> _openMobileApp() async {
@@ -435,11 +391,63 @@ class _UploadScreenState extends State<UploadScreen>
 
   int get _totalSizeBytes => _selectedFiles.fold(0, (sum, f) => sum + f.size);
 
+  Future<void> _savePdf(SelectedDocItem file) async {
+    try {
+      await downloadFile(Uint8List.fromList(file.bytes), file.name);
+    } on DownloadCancelled {
+      return;
+    } catch (_) {
+      if (mounted) {
+        setState(() => _uploadError = 'Could not save the PDF. Try again.');
+      }
+    }
+  }
+
+  Future<void> _addFile(String name, Uint8List bytes) async {
+    if (!name.toLowerCase().endsWith('.docx')) {
+      setState(() => _processRawFile(name: name, rawBytes: bytes));
+      return;
+    }
+    if (_selectedFiles.length + _converting >= maxOrderFiles) {
+      setState(() => _uploadError = orderFileLimitMessage);
+      return;
+    }
+    setState(() => _converting++);
+    try {
+      final font = await rootBundle.load('assets/fonts/Manrope-Regular.ttf');
+      final pdf = await wordToPdf(bytes, font);
+      if (!mounted) return;
+      setState(
+        () => _processRawFile(
+          name: '${name.substring(0, name.length - 5)}.pdf',
+          rawBytes: pdf,
+          converted: true,
+        ),
+      );
+    } on FormatException catch (e) {
+      if (mounted) {
+        setState(
+          () => _uploadError =
+              e.message.startsWith('Word') ||
+                  e.message.startsWith('For this ') ||
+                  e.message.startsWith('Choose')
+              ? e.message
+              : 'Unable to read the Word file. Export a PDF from Word.',
+        );
+      }
+    } catch (_) {
+      if (mounted) setState(() => _uploadError = wordLayoutMessage);
+    } finally {
+      if (mounted) setState(() => _converting--);
+    }
+  }
+
   void _processRawFile({
     required String name,
     required Uint8List rawBytes,
     int? pageCount,
     bool scanned = false,
+    bool converted = false,
   }) {
     if (_selectedFiles.length >= maxOrderFiles) {
       setState(() => _uploadError = orderFileLimitMessage);
@@ -461,11 +469,11 @@ class _UploadScreenState extends State<UploadScreen>
     if (!_selectedFiles.any(
       (f) => f.name == name && f.size == fileBytes.length,
     )) {
-      _uploadError = null;
       _selectedFiles.add(
         SelectedDocItem(
           name: name,
           scanned: scanned,
+          converted: converted,
           size: fileBytes.length,
           bytes: fileBytes,
           pageCount: pageCount,
@@ -505,6 +513,7 @@ class _UploadScreenState extends State<UploadScreen>
         await _pickFiles();
         return;
       }
+      setState(() => _uploadError = null);
       final scan = await scanDocument();
       if (!mounted || scan == null) return;
       String name;
@@ -519,10 +528,18 @@ class _UploadScreenState extends State<UploadScreen>
           scanned: true,
         );
       });
+    } on PlatformException catch (e) {
+      if (mounted) {
+        setState(
+          () => _uploadError = e.code == 'scan_size'
+              ? 'Scan exceeds 15 MB. Scan fewer pages.'
+              : 'Camera scanner unavailable. Choose a photo or PDF from Files.',
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(
-          () => _uploadError = 'Unable to open or prepare the scan. Try again.',
+          () => _uploadError = 'Scanner unavailable. Reopen the camera or choose a photo from Files.',
         );
       }
     } finally {
@@ -543,7 +560,7 @@ class _UploadScreenState extends State<UploadScreen>
           await (widget.pickFiles?.call() ??
               FilePicker.pickFiles(
                 type: FileType.custom,
-                allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+                allowedExtensions: ['pdf', 'docx', 'jpg', 'jpeg', 'png'],
               ));
 
       // User cancelled the picker: nothing to do.
@@ -561,7 +578,8 @@ class _UploadScreenState extends State<UploadScreen>
       for (final file in additions) {
         final Uint8List rawBytes = await file.readAsBytes();
         if (!mounted) return;
-        _processRawFile(name: file.name, rawBytes: rawBytes);
+        await _addFile(file.name, rawBytes);
+        if (!mounted) return;
       }
       setState(() {});
     } catch (e) {
@@ -588,7 +606,7 @@ class _UploadScreenState extends State<UploadScreen>
   }
 
   Future<void> _handleNext() async {
-    if (_isUploading || _isChoosingDocument) return;
+    if (_isUploading || _isChoosingDocument || _converting > 0) return;
     if (_selectedFiles.length > maxOrderFiles) {
       setState(() => _uploadError = orderFileLimitMessage);
       return;
@@ -706,6 +724,37 @@ class _UploadScreenState extends State<UploadScreen>
                           const SizedBox(height: 16),
                         ],
 
+                        if (!_isLoadingStations &&
+                            _selectedStation == null) ...[
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.print_disabled_outlined,
+                                size: 20,
+                                color: AppTheme.textSecondary,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  _stationLoadFailed
+                                      ? 'Could not check printer availability.'
+                                      : _selectedDepartment == null
+                                      ? 'No printers are available right now.'
+                                      : 'No printers available in this department. Choose another department.',
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _loadDepartmentsAndStations,
+                                child: const Text('Refresh'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        if (_converting > 0)
+                          const LinearProgressIndicator(
+                            semanticsLabel: 'Preparing Word document',
+                          ),
                         // Upload zone
                         _buildDropzone(),
                         const SizedBox(height: 20),
@@ -829,13 +878,13 @@ class _UploadScreenState extends State<UploadScreen>
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Flexible(
-            child: PopupMenuButton<Map<String, dynamic>?>(
+            child: PopupMenuButton<Map<String, dynamic>>(
               tooltip: 'Select Department',
               enabled: !_isLoadingStations,
               onSelected: (dept) => _onDepartmentSelected(dept),
               itemBuilder: (_) => [
-                const PopupMenuItem<Map<String, dynamic>?>(
-                  value: null,
+                const PopupMenuItem<Map<String, dynamic>>(
+                  value: <String, dynamic>{},
                   child: ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(
@@ -853,7 +902,7 @@ class _UploadScreenState extends State<UploadScreen>
                       .expand((s) => s.printers)
                       .where((p) => p.isAvailable)
                       .length;
-                  return PopupMenuItem<Map<String, dynamic>?>(
+                  return PopupMenuItem<Map<String, dynamic>>(
                     value: d,
                     child: ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -960,44 +1009,10 @@ class _UploadScreenState extends State<UploadScreen>
             ),
           ),
           const SizedBox(width: 8),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              GestureDetector(
-                onTap: () async {
-                  setState(() => _uploadError = null);
-                  await _loadDepartmentsAndStations();
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.danger.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: AppTheme.dangerBorder),
-                  ),
-                  child: const Text(
-                    'Retry',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.danger,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              GestureDetector(
-                onTap: () => setState(() => _uploadError = null),
-                child: const Icon(
-                  Icons.close_rounded,
-                  size: 16,
-                  color: AppTheme.danger,
-                ),
-              ),
-            ],
+          IconButton(
+            tooltip: 'Dismiss',
+            onPressed: () => setState(() => _uploadError = null),
+            icon: const Icon(Icons.close, size: 18),
           ),
         ],
       ),
@@ -1053,8 +1068,8 @@ class _UploadScreenState extends State<UploadScreen>
                     const SizedBox(height: 6),
                     Text(
                       kIsWeb
-                          ? 'Drop PDF, JPG, or PNG files here'
-                          : 'PDF, JPG, or PNG',
+                          ? 'Drop PDF, DOCX, JPG, or PNG files here'
+                          : 'PDF, DOCX, JPG, or PNG',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 13,
@@ -1143,6 +1158,8 @@ class _UploadScreenState extends State<UploadScreen>
         ? 'Uploaded'
         : _isUploading
         ? 'Uploading'
+        : file.converted
+        ? 'Word / reflowed PDF'
         : 'Ready';
     return Container(
       padding: const EdgeInsets.all(12),
@@ -1213,6 +1230,12 @@ class _UploadScreenState extends State<UploadScreen>
                   ],
                 ),
               ),
+              if (file.scanned || file.converted)
+                IconButton(
+                  tooltip: 'Save PDF',
+                  onPressed: () => _savePdf(file),
+                  icon: const Icon(Icons.download_outlined),
+                ),
               if (file.isCompleted)
                 const Padding(
                   padding: EdgeInsets.only(left: 6),
@@ -1293,6 +1316,7 @@ class _UploadScreenState extends State<UploadScreen>
                   FilledButton(
                     onPressed:
                         !hasFiles ||
+                            _converting > 0 ||
                             _isUploading ||
                             _isLoadingStations ||
                             _selectedStation?.canAcceptJobs != true
@@ -1371,12 +1395,12 @@ class _DocumentSourceOptions extends StatelessWidget {
           ),
           ListTile(
             leading: const Icon(Icons.document_scanner_outlined),
-            title: const Text('Scan & print'),
+            title: const Text('Scan pages'),
             onTap: () => Navigator.pop(context, _DocumentSource.scan),
           ),
           ListTile(
             leading: const Icon(Icons.file_upload_outlined),
-            title: const Text('Upload & print'),
+            title: const Text('Choose files'),
             onTap: () => Navigator.pop(context, _DocumentSource.upload),
           ),
         ],

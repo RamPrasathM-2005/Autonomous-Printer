@@ -36,10 +36,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Question Bank.pdf'), findsOneWidget);
         expect(find.text('Print Document Order'), findsNothing);
+        expect(find.text('Category'), findsOneWidget);
         expect(
-          find.text(
-            'Category: ${category == 'scan' ? 'Scan & Print' : 'Upload & Print'}',
-          ),
+          find.text(category == 'scan' ? 'Scan & Print' : 'Upload & Print'),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);
