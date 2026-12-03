@@ -225,7 +225,7 @@ class InvoiceService {
       'Department': userDept ?? order.department ?? customer?.department ?? '',
       'Location': location ?? '',
       'Pages': '${order.totalPages}',
-      'Pickup code': otp ?? '',
+      'Pickup code': order.isWaitingOtp ? otp ?? '' : '',
     }..removeWhere((key, value) => value.trim().isEmpty);
   }
 
@@ -254,8 +254,8 @@ class InvoiceService {
       location: location,
     );
 
-    final filename =
-        'Invoice_${order.id.substring(0, order.id.length.clamp(0, 8))}.pdf';
+    final safeId = order.id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+    final filename = 'Invoice_$safeId.pdf';
     await downloadFile(bytes, filename);
   }
 }

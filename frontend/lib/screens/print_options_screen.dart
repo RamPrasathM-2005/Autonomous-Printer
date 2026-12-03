@@ -10,6 +10,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../config/order_limits.dart';
+import '../services/print_file.dart';
 import '../models/document.dart';
 import '../services/api_error.dart';
 import '../services/api_service.dart';
@@ -62,35 +64,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
   bool _isDragging = false;
   String? _errorMessage;
 
-  static const List<String> _blockedExtensions = [
-    'exe',
-    'bat',
-    'sh',
-    'js',
-    'vbs',
-    'ps1',
-    'jar',
-    'html',
-    'htm',
-    'php',
-    'py',
-    'rb',
-    'pl',
-    'cmd',
-    'com',
-    'msi',
-    'scr',
-    'hta',
-    'cpl',
-    'msc',
-    'gadget',
-    'inf',
-    'reg',
-    'scf',
-    'vbe',
-    'wsf',
-    'wsh',
-  ];
+  late final VoidCallback _unregisterDrop;
 
   @override
   void initState() {
@@ -114,15 +88,17 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
 
     _loadPricing();
 
-    WebDragDropService.register(
+    _unregisterDrop = WebDragDropService.register(
       onDragStateChange: (dragging) {
-        if (mounted && _isDragging != dragging) {
+        if (mounted &&
+            ModalRoute.of(context)?.isCurrent == true &&
+            _isDragging != dragging) {
           setState(() => _isDragging = dragging);
         }
       },
-      onFileDropped: (name, bytes) {
-        if (mounted) {
-          _handleDroppedFile(name, bytes);
+      onFileDropped: (name, bytes) async {
+        if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+          await _handleDroppedFile(name, bytes);
         }
       },
     );
@@ -147,7 +123,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
 
   @override
   void dispose() {
-    WebDragDropService.unregister();
+    _unregisterDrop();
     super.dispose();
   }
 
@@ -238,133 +214,19 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
     });
   }
 
-  bool _isMagicBytesValid(Uint8List bytes, String filename) {
-    if (bytes.length < 4) return false;
-    final ext = filename.split('.').last.toLowerCase();
-    if (ext == 'pdf') {
-      return bytes[0] == 0x25 &&
-          bytes[1] == 0x50 &&
-          bytes[2] == 0x44 &&
-          bytes[3] == 0x46;
-    }
-    if (ext == 'jpg' || ext == 'jpeg') {
-      return bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
-    }
-    if (ext == 'png') {
-      return bytes[0] == 0x89 &&
-          bytes[1] == 0x50 &&
-          bytes[2] == 0x4E &&
-          bytes[3] == 0x47;
-    }
-    return true;
-  }
-
-  Future<void> _pickMoreFiles() async {
-    if (_isUploadingMore) return;
-
-    try {
-      final List<PlatformFile> files = await FilePicker.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
-      );
-
-      if (files.isEmpty) return;
-
-      setState(() {
-        _isUploadingMore = true;
-        _errorMessage = null;
-      });
-
-      for (final file in files) {
-        final Uint8List rawBytes = await file.readAsBytes();
-
-        if (rawBytes.isEmpty) {
-          throw Exception('File "${file.name}" is empty or unreadable.');
-        }
-
-        final filename = file.name;
-        final ext = filename.split('.').last.toLowerCase();
-
-        if (_blockedExtensions.contains(ext)) {
-          throw Exception('Executable or script files are strictly blocked.');
-        }
-
-        if (!_isMagicBytesValid(rawBytes, filename)) {
-          throw Exception(
-            'File content for "$filename" does not match its format header.',
-          );
-        }
-
-        final uploadedDoc = await _apiService.uploadDocumentBytes(
-          bytes: rawBytes,
-          filename: filename,
-        );
-        DocumentBytesCache.put(uploadedDoc.id, rawBytes);
-
-        _configs.add(
-          DocumentPrintConfig(
-            document: uploadedDoc,
-            pricing: _pricing,
-            copies: _globalCopies,
-            isColor: _globalIsColor,
-            paperSize: _globalPaperSize,
-            orientation: _globalOrientation,
-            sides: _globalSides,
-            hasCustomSettings: false,
-          ),
-        );
-      }
-
-      if (mounted) {
-        setState(() {});
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = userError(e, fallback: 'Failed to add more files.');
-        });
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isUploadingMore = false);
-      }
-    }
-  }
-
-  Future<void> _handleDroppedFile(String filename, Uint8List rawBytes) async {
-    if (_isUploadingMore) return;
-
-    setState(() {
-      _isUploadingMore = true;
-      _errorMessage = null;
-    });
-
-    try {
-      if (rawBytes.isEmpty) {
-        throw Exception('File "$filename" is empty or unreadable.');
-      }
-
-      final ext = filename.split('.').last.toLowerCase();
-
-      if (_blockedExtensions.contains(ext)) {
-        throw Exception('Executable or script files are strictly blocked.');
-      }
-
-      if (!_isMagicBytesValid(rawBytes, filename)) {
-        throw Exception(
-          'File content for "$filename" does not match its format header.',
-        );
-      }
-
-      final uploadedDoc = await _apiService.uploadDocumentBytes(
-        bytes: rawBytes,
-        filename: filename,
-      );
-      DocumentBytesCache.put(uploadedDoc.id, rawBytes);
-
-      _configs.add(
+  Future<void> _appendFile(String name, Uint8List bytes) async {
+    final file = await preparePrintFile(name, bytes);
+    if (!mounted) return;
+    final doc = await _apiService.uploadDocumentBytes(
+      bytes: file.bytes,
+      filename: file.name,
+    );
+    if (!mounted) return;
+    DocumentBytesCache.put(doc.id, file.bytes);
+    setState(
+      () => _configs.add(
         DocumentPrintConfig(
-          document: uploadedDoc,
+          document: doc,
           pricing: _pricing,
           copies: _globalCopies,
           isColor: _globalIsColor,
@@ -373,19 +235,56 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
           sides: _globalSides,
           hasCustomSettings: false,
         ),
-      );
+      ),
+    );
+  }
 
-      if (mounted) setState(() {});
-    } catch (e) {
+  Future<void> _addDocuments(Future<void> Function() operation) async {
+    if (_isUploadingMore) return;
+    if (_configs.length >= maxOrderFiles) {
+      setState(() => _errorMessage = orderFileLimitMessage);
+      return;
+    }
+    setState(() {
+      _isUploadingMore = true;
+      _errorMessage = null;
+    });
+    try {
+      await operation();
+    } on PrintFileError catch (error) {
+      if (mounted) setState(() => _errorMessage = error.message);
+    } catch (error) {
       if (mounted) {
-        setState(() {
-          _errorMessage = userError(e, fallback: 'Failed to add dropped file.');
-        });
+        setState(
+          () => _errorMessage = userError(
+            error,
+            fallback: 'Unable to add the file.',
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _isUploadingMore = false);
     }
   }
+
+  Future<void> _pickMoreFiles() => _addDocuments(() async {
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: printFileExtensions,
+    );
+    if (!mounted) return;
+    if (_configs.length + files.length > maxOrderFiles) {
+      throw const PrintFileError(orderFileLimitMessage);
+    }
+    for (final file in files) {
+      final bytes = await readPrintFile(file);
+      if (!mounted) return;
+      await _appendFile(file.name, bytes);
+    }
+  });
+
+  Future<void> _handleDroppedFile(String filename, Uint8List bytes) =>
+      _addDocuments(() => _appendFile(filename, bytes));
 
   void _continueToSummary() {
     if (_pricing == null || _configs.any((c) => c.calculatedPages == 0)) return;

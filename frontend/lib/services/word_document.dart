@@ -273,6 +273,15 @@ Future<Uint8List> wordToPdf(Uint8List bytes, ByteData font) async {
     pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
       maxPages: 150,
+      // MultiPage's own maxPages only checks repeated layouts in debug builds.
+      header: (context) {
+        if (context.pageNumber > 150) {
+          throw const FormatException(
+            'Word document exceeds 150 pages. Split it before printing.',
+          );
+        }
+        return pw.SizedBox();
+      },
       build: (_) => blocks,
     ),
   );

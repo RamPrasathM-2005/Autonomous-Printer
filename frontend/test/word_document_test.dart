@@ -32,6 +32,25 @@ void main() {
     );
     await expectLater(wordToPdf(data, ByteData(0)), throwsFormatException);
   });
+  test(
+    'Very long Word documents stop at the print import page limit',
+    () async {
+      const page = '<w:p><w:r><w:t>Page</w:t><w:br w:type="page"/></w:r></w:p>';
+      await expectLater(
+        wordToPdf(
+          wordFile(page * 151),
+          await rootBundle.load('assets/fonts/Manrope-Regular.ttf'),
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('150 pages'),
+          ),
+        ),
+      );
+    },
+  );
   test('Malformed and oversized Word files are rejected', () async {
     for (final data in [Uint8List(2), Uint8List(wordSizeLimit + 1)]) {
       await expectLater(wordToPdf(data, ByteData(0)), throwsFormatException);

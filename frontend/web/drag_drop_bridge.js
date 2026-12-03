@@ -1,11 +1,12 @@
 // HTML5 Native Drag & Drop Bridge for Achuppori
 (function() {
-  let activeDropCallback = null;
-  let activeStateCallback = null;
+  const registrations = [];
+  let pending = Promise.resolve();
   let dragCounter = 0;
   let dragTimer = null;
 
   function notifyState(isDragging) {
+    const activeStateCallback = registrations.at(-1)?.onStateChange;
     if (activeStateCallback) {
       try {
         activeStateCallback(isDragging);
@@ -16,13 +17,13 @@
   }
 
   window.initWebDragDrop = function(onStateChange, onFileDrop) {
-    activeStateCallback = onStateChange;
-    activeDropCallback = onFileDrop;
+    registrations.push({onStateChange, onFileDrop});
   };
 
-  window.clearWebDragDrop = function() {
-    activeStateCallback = null;
-    activeDropCallback = null;
+  window.clearWebDragDrop = function(owner) {
+    const index = registrations.findIndex(entry => entry.onFileDrop === owner);
+    if (index < 0) return;
+    registrations.splice(index, 1);
     dragCounter = 0;
     if (dragTimer) {
       clearTimeout(dragTimer);
@@ -119,22 +120,15 @@
 
     if (files.length === 0) return;
 
-    files.forEach(function(file) {
-      const reader = new FileReader();
-      reader.onload = function(evt) {
-        if (evt.target && evt.target.result && activeDropCallback) {
-          try {
-            const uint8 = new Uint8Array(evt.target.result);
-            activeDropCallback(file.name, uint8);
-          } catch (err) {
-            console.error('Error delivering dropped file to Dart:', err);
-          }
-        }
-      };
-      reader.onerror = function(err) {
-        console.error('FileReader error:', err);
-      };
-      reader.readAsArrayBuffer(file);
-    });
+    const owner = registrations.at(-1);
+    if (!owner) return;
+    pending = pending.then(async () => {
+      for (const file of files) {
+        if (registrations.at(-1) !== owner) return;
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (registrations.at(-1) !== owner) return;
+        await owner.onFileDrop(file.name, bytes);
+      }
+    }).catch(() => console.error('Unable to read dropped files.'));
   }, true);
 })();

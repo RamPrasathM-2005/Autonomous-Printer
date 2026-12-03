@@ -5,6 +5,37 @@ import 'package:frontend/widgets/invoice_preview_dialog.dart';
 import 'package:frontend/services/api_error.dart';
 
 void main() {
+  test('Mixed receipts keep individual ranges and sides; missing prices do not become fees', () {
+    final order = PrintOrder.fromJson({
+      'amount': 9,
+      'print_settings': {
+        'sides': 'two-sided-long-edge',
+        'items': [
+          {
+            'filename': 'One.pdf',
+            'pages': 2,
+            'copies': 1,
+            'page_range': '2-3',
+            'sides': 'one-sided',
+            'amount': 4,
+          },
+          {
+            'filename': 'Two.pdf',
+            'pages': 2,
+            'copies': 1,
+            'sides': 'two-sided-short-edge',
+          },
+        ],
+      },
+    });
+    final rows = order.invoiceRows;
+    expect(rows, hasLength(2));
+    expect(rows.first[2], '2-3');
+    expect(rows.first[4], 'Single-Sided');
+    expect(rows.last[2], 'Not recorded');
+    expect(rows.last[4], 'Double-Sided');
+    expect(rows.last.last, 'Not recorded');
+  });
   for (final category in ['upload', 'scan']) {
     testWidgets(
       'Reopened invoice shows filename and $category category without upload cache',

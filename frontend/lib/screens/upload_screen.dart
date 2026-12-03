@@ -6,10 +6,10 @@ import '../widgets/user_orders_dock.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show PlatformException, rootBundle;
+import 'package:flutter/services.dart' show PlatformException;
 
 import '../utils/download_helper.dart';
-import '../services/word_document.dart';
+import '../services/print_file.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
@@ -29,79 +29,6 @@ import 'print_options_screen.dart';
 import '../widgets/ui_state.dart';
 import '../services/web_drag_drop_service.dart';
 import '../services/web_app_prompt_service.dart';
-
-// ---------------------------------------------------------------------------
-// Security: dangerous extensions that must never be uploaded
-// ---------------------------------------------------------------------------
-const _kDangerousExtensions = [
-  'exe',
-  'bat',
-  'sh',
-  'js',
-  'vbs',
-  'ps1',
-  'psm1',
-  'psd1',
-  'jar',
-  'html',
-  'htm',
-  'php',
-  'py',
-  'rb',
-  'pl',
-  'cmd',
-  'com',
-  'msi',
-  'dll',
-  'scr',
-  'hta',
-  'wsf',
-  'wsh',
-];
-
-/// Returns a non-null error string if the file fails security checks.
-String? _validateFileBytes(String filename, List<int> bytes) {
-  final ext = filename.contains('.')
-      ? filename.split('.').last.toLowerCase()
-      : '';
-
-  const allowed = ['pdf', 'jpg', 'jpeg', 'png'];
-  if (!allowed.contains(ext)) {
-    if (ext == 'doc' || ext == 'docm') {
-      return 'Save this Word document as .docx or PDF, then choose it again.';
-    }
-    if (_kDangerousExtensions.contains(ext)) {
-      return '"$filename" is not allowed: potentially dangerous file type.';
-    }
-    return '"$filename" must be a PDF, DOCX, JPG, or PNG file.';
-  }
-
-  if (bytes.length < 4) {
-    return '"$filename" appears to be empty or corrupted.';
-  }
-
-  if (ext == 'pdf') {
-    if (bytes[0] != 0x25 ||
-        bytes[1] != 0x50 ||
-        bytes[2] != 0x44 ||
-        bytes[3] != 0x46) {
-      return '"$filename" does not appear to be a valid PDF : content mismatch.';
-    }
-  } else if (ext == 'jpg' || ext == 'jpeg') {
-    if (bytes[0] != 0xFF || bytes[1] != 0xD8 || bytes[2] != 0xFF) {
-      return '"$filename" does not appear to be a valid JPEG image.';
-    }
-  } else if (ext == 'png') {
-    if (bytes[0] != 0x89 ||
-        bytes[1] != 0x50 ||
-        bytes[2] != 0x4E ||
-        bytes[3] != 0x47) {
-      return '"$filename" does not appear to be a valid PNG image.';
-    }
-  }
-
-  return null;
-}
 
 enum _DocumentSource { scan, upload }
 
@@ -175,6 +102,7 @@ class _UploadScreenState extends State<UploadScreen>
   bool _stationLoadFailed = false;
   int _stationRequest = 0;
   int _converting = 0;
+  late final VoidCallback _unregisterDrop;
 
   @override
   void initState() {
@@ -185,15 +113,20 @@ class _UploadScreenState extends State<UploadScreen>
         _checkAppPrompt();
       });
     }
-    WebDragDropService.register(
+    _unregisterDrop = WebDragDropService.register(
       onDragStateChange: (dragging) {
-        if (mounted && _isDragging != dragging) {
+        if (mounted &&
+            ModalRoute.of(context)?.isCurrent == true &&
+            _isDragging != dragging) {
           setState(() => _isDragging = dragging);
         }
       },
-      onFileDropped: (name, bytes) {
-        if (mounted && !_isUploading && !_isChoosingDocument) {
-          _addFile(name, bytes);
+      onFileDropped: (name, bytes) async {
+        if (mounted &&
+            ModalRoute.of(context)?.isCurrent == true &&
+            !_isUploading &&
+            !_isChoosingDocument) {
+          await _addFile(name, bytes);
         }
       },
     );
@@ -201,7 +134,7 @@ class _UploadScreenState extends State<UploadScreen>
 
   @override
   void dispose() {
-    WebDragDropService.unregister();
+    _unregisterDrop();
     super.dispose();
   }
 
@@ -217,11 +150,14 @@ class _UploadScreenState extends State<UploadScreen>
               _apiService.fetchDepartments());
       final stations =
           await (widget.loadStations?.call() ??
-              _apiService.fetchPrintServers(
-                departmentId: _selectedDepartment?['id'] as int?,
-              ));
+              _apiService.fetchPrintServers());
       if (!mounted || request != _stationRequest) return;
-      final ready = stations.where((s) => s.canAcceptJobs);
+      final ready = stations.where(
+        (s) =>
+            s.canAcceptJobs &&
+            (_selectedDepartment == null ||
+                s.departmentId == _selectedDepartment!['id']),
+      );
       setState(() {
         _departments = depts;
         _stations = stations;
@@ -414,27 +350,17 @@ class _UploadScreenState extends State<UploadScreen>
     }
     setState(() => _converting++);
     try {
-      final font = await rootBundle.load('assets/fonts/Manrope-Regular.ttf');
-      final pdf = await wordToPdf(bytes, font);
+      final converted = await preparePrintFile(name, bytes);
       if (!mounted) return;
       setState(
         () => _processRawFile(
-          name: '${name.substring(0, name.length - 5)}.pdf',
-          rawBytes: pdf,
+          name: converted.name,
+          rawBytes: converted.bytes,
           converted: true,
         ),
       );
-    } on FormatException catch (e) {
-      if (mounted) {
-        setState(
-          () => _uploadError =
-              e.message.startsWith('Word') ||
-                  e.message.startsWith('For this ') ||
-                  e.message.startsWith('Choose')
-              ? e.message
-              : 'Unable to read the Word file. Export a PDF from Word.',
-        );
-      }
+    } on PrintFileError catch (error) {
+      if (mounted) setState(() => _uploadError = error.message);
     } catch (_) {
       if (mounted) setState(() => _uploadError = wordLayoutMessage);
     } finally {
@@ -460,14 +386,17 @@ class _UploadScreenState extends State<UploadScreen>
 
     final List<int> fileBytes = rawBytes;
 
-    final secError = _validateFileBytes(name, fileBytes);
+    final secError = validatePrintFile(name, fileBytes);
     if (secError != null) {
       setState(() => _uploadError = secError);
       return;
     }
 
     if (!_selectedFiles.any(
-      (f) => f.name == name && f.size == fileBytes.length,
+      (f) =>
+          f.name == name &&
+          f.size == fileBytes.length &&
+          listEquals(f.bytes, fileBytes),
     )) {
       _selectedFiles.add(
         SelectedDocItem(
@@ -560,7 +489,7 @@ class _UploadScreenState extends State<UploadScreen>
           await (widget.pickFiles?.call() ??
               FilePicker.pickFiles(
                 type: FileType.custom,
-                allowedExtensions: ['pdf', 'docx', 'jpg', 'jpeg', 'png'],
+                allowedExtensions: printFileExtensions,
               ));
 
       // User cancelled the picker: nothing to do.
@@ -576,12 +505,14 @@ class _UploadScreenState extends State<UploadScreen>
         return;
       }
       for (final file in additions) {
-        final Uint8List rawBytes = await file.readAsBytes();
+        final Uint8List rawBytes = await readPrintFile(file);
         if (!mounted) return;
         await _addFile(file.name, rawBytes);
         if (!mounted) return;
       }
       setState(() {});
+    } on PrintFileError catch (error) {
+      if (mounted) setState(() => _uploadError = error.message);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -862,7 +793,12 @@ class _UploadScreenState extends State<UploadScreen>
   }
 
   int get _readyPrinterCount => _stations
-      .where((s) => s.canAcceptJobs)
+      .where(
+        (s) =>
+            s.canAcceptJobs &&
+            (_selectedDepartment == null ||
+                s.departmentId == _selectedDepartment!['id']),
+      )
       .expand((s) => s.printers)
       .where((p) => p.isAvailable)
       .length;

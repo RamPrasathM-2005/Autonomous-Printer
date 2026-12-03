@@ -1,5 +1,7 @@
 class PrintLineItem {
   final String filename;
+  final String? pageRange;
+  final String? sides;
   final int pages;
   final int copies;
   final bool colour;
@@ -7,6 +9,8 @@ class PrintLineItem {
   final String sourceCategory;
   const PrintLineItem({
     required this.filename,
+    this.pageRange,
+    this.sides,
     required this.pages,
     required this.copies,
     required this.colour,
@@ -14,6 +18,8 @@ class PrintLineItem {
     this.sourceCategory = "upload",
   });
   factory PrintLineItem.fromJson(Map<String, dynamic> json) => PrintLineItem(
+    pageRange: json['page_range'] as String?,
+    sides: json['sides'] as String?,
     sourceCategory: json['source_category'] ?? "upload",
     filename: json['filename'] as String? ?? 'Document',
     pages: (json['pages'] as num?)?.toInt() ?? 0,
@@ -139,6 +145,8 @@ class PrintOrder {
           PrintLineItem(
             filename: printSettings.documentFilename ?? 'Document',
             pages: totalPages,
+            pageRange: pageRange,
+            sides: printSettings.sides,
             copies: copies,
             colour: isColor,
             amount: (amount - printSettings.baseFee).toStringAsFixed(2),
@@ -154,9 +162,15 @@ class PrintOrder {
       rows.add([
         '${rows.length + 1}',
         item.filename,
-        pageRange,
+        item.pageRange ?? 'Not recorded',
         item.colour ? 'Full Color' : 'Black & White',
-        duplex ? 'Double-Sided' : 'Single-Sided',
+        switch (item.sides) {
+          'one-sided' => 'Single-Sided',
+          'two-sided-short-edge' ||
+          'two-sided-long-edge' ||
+          'duplex' => 'Double-Sided',
+          _ => 'Not recorded',
+        },
         '${item.copies}',
         '$quantity',
         subtotal != null &&
@@ -168,13 +182,16 @@ class PrintOrder {
         subtotal == null ? 'Not recorded' : 'Rs ${subtotal.toStringAsFixed(2)}',
       ]);
     }
-    final itemsTotal = receiptItems.fold<double>(
+    final items = receiptItems;
+    final itemsTotal = items.fold<double>(
       0,
       (sum, item) => sum + (double.tryParse(item.amount) ?? 0),
     );
-    final fee = printSettings.items.isNotEmpty
+    final fee = printSettings.hasPricingSnapshot || printSettings.items.isEmpty
+        ? printSettings.baseFee
+        : items.every((item) => double.tryParse(item.amount) != null)
         ? amount - itemsTotal
-        : printSettings.baseFee;
+        : 0.0;
     if (fee > 0.005) {
       rows.add([
         '',

@@ -25,6 +25,40 @@ final class LimitFile extends PlatformFile {
 }
 
 void main() {
+  testWidgets(
+    'Department filter keeps campus-wide readiness for switching back',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: UploadScreen(
+            loadDepartments: () async => [
+              {'id': 1, 'code': 'CSE', 'name': 'Computer Science'},
+              {'id': 2, 'code': 'LIB', 'name': 'Library'},
+            ],
+            loadStations: () async => [readyStation(departmentId: 2)],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Select Department'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('CSE - Computer Science'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('No printers available in this department'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Select Department'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 ready'), findsOneWidget);
+      await tester.tap(find.text('LIB - Library'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('LIB - Library (1 printer ready)'),
+        findsOneWidget,
+      );
+    },
+  );
   testWidgets('Android scan adds a PDF and cancellation leaves it selected', (
     tester,
   ) async {

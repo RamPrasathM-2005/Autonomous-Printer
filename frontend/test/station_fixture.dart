@@ -1,8 +1,9 @@
 import 'package:frontend/models/print_server.dart';
 
-PrintServer readyStation() => PrintServer.fromJson({
+PrintServer readyStation({int? departmentId}) => PrintServer.fromJson({
   'id': 'ready-station',
   'name': 'Library',
+  'department_id': departmentId,
   'status': 'ONLINE',
   'printers': [
     {

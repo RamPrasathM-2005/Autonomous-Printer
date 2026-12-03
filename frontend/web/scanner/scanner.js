@@ -10,16 +10,23 @@
   const cornerNames = ['Top left', 'Top right', 'Bottom right', 'Bottom left'];
   const clamp = value => Math.max(0, Math.min(1, value));
 
-  const stylesheet = document.createElement('link');
-  stylesheet.rel = 'stylesheet';
-  stylesheet.href = new URL('scanner.css', base);
-  const styled = new Promise((resolve, reject) => {
-    stylesheet.onload = resolve;
-    stylesheet.onerror = () => reject(new Error('Scanner styles unavailable'));
-  });
-  // Loading is observed when the scanner opens.
-  styled.catch(() => {});
-  document.head.append(stylesheet);
+  let stylesReady;
+  function loadStyles() {
+    if (stylesReady) return stylesReady;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = new URL('scanner.css', base);
+    stylesReady = new Promise((resolve, reject) => {
+      link.onload = resolve;
+      link.onerror = () => {
+        link.remove();
+        stylesReady = null;
+        reject(new Error('Scanner styles unavailable'));
+      };
+      document.head.append(link);
+    });
+    return stylesReady;
+  }
 
   function canvasFor(width, height) {
     const canvas = document.createElement('canvas');
@@ -112,7 +119,7 @@
     if (active) return null;
     active = true;
     try {
-      await styled;
+      await loadStyles();
       return await openScanner();
     } finally {
       active = false;

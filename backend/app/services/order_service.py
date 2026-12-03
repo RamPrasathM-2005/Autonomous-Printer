@@ -268,6 +268,7 @@ class OrderService:
                 "filename": doc.original_filename,
                 "source_category": item.sourceCategory,
                 "pages": item_pages,
+                "page_range": item.settings.pageRange or "all",
                 "copies": item.settings.copies,
                 "colour": item.settings.colour,
                 "sides": item_sides,

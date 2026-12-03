@@ -364,26 +364,38 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
     );
   }
 
-  void _shareReceipt() {
+  Future<void> _shareReceipt() async {
     final order = _order;
     if (order == null) return;
     final buffer = StringBuffer();
     buffer.writeln('=== ACHUPPORI RECEIPT ===');
     buffer.writeln('Order ID: ${order.id}');
     buffer.writeln('Station ID: ${order.printServerId}');
-    buffer.writeln('Status: PAID (Verified)');
+    buffer.writeln('Order status: ${order.statusLabel}');
     buffer.writeln('Assigned Printer: $_fullPrinterWithHardwareTag');
     if (_canShowReleaseCode) {
       buffer.writeln('Release OTP: ${_getResolvedOtpCode()}');
     }
     buffer.writeln('Total Pages: ${order.totalPages}');
-    buffer.writeln('Total Amount Paid: ${order.formattedAmount}');
+    buffer.writeln('Total amount: ${order.formattedAmount}');
     if (widget.paymentId != null) {
       buffer.writeln('Transaction ID: ${widget.paymentId}');
     }
     buffer.writeln('===================================');
 
-    Clipboard.setData(ClipboardData(text: buffer.toString()));
+    try {
+      await Clipboard.setData(ClipboardData(text: buffer.toString()));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not copy the receipt. Save the PDF instead.'),
+          ),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Receipt copied to clipboard.'),
