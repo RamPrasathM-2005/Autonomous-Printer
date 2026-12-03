@@ -13,6 +13,14 @@ class SlideToPay extends StatefulWidget {
 }
 
 class _SlideToPayState extends State<SlideToPay> with TickerProviderStateMixin {
+  static const _height = 58.0;
+  static const _inset = 5.0;
+  static const _knob = _height - _inset * 2;
+  static const _threshold = .92;
+  static const _track = Color(0xFF0E1629);
+  static const _blue = Color(0xFF2F6BF2);
+  static const _blueLight = Color(0xFF5B8DF6);
+
   late final AnimationController _travel = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 240),
@@ -21,32 +29,22 @@ class _SlideToPayState extends State<SlideToPay> with TickerProviderStateMixin {
     vsync: this,
     duration: const Duration(milliseconds: 380),
   );
-  late final AnimationController _shine = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1200),
-  );
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _shine.value = 1;
-    } else if (!_shine.isAnimating && _shine.value == 0) {
-      _shine.forward();
-    }
-  }
 
   bool _submitting = false;
   bool _focused = false;
   bool _hovered = false;
   bool _dragging = false;
+  bool _armed = false;
   bool get _enabled => widget.enabled && !_submitting;
   bool get _reduce => MediaQuery.disableAnimationsOf(context);
 
   Future<void> _confirm() async {
     if (!_enabled) return;
+    HapticFeedback.mediumImpact();
     setState(() {
       _submitting = true;
       _dragging = false;
+      _armed = true;
     });
     try {
       if (_reduce) {
@@ -64,20 +62,26 @@ class _SlideToPayState extends State<SlideToPay> with TickerProviderStateMixin {
       if (mounted) {
         _travel.value = 0;
         _unfurl.value = 0;
-        setState(() => _submitting = false);
+        setState(() {
+          _submitting = false;
+          _armed = false;
+        });
       }
     }
   }
 
   void _reset() {
-    setState(() => _dragging = false);
+    setState(() {
+      _dragging = false;
+      _armed = false;
+    });
     if (_reduce) {
       _travel.value = 0;
     } else {
       _travel.animateTo(
         0,
-        duration: const Duration(milliseconds: 320),
-        curve: Curves.easeOutCubic,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutBack,
       );
     }
   }
@@ -88,12 +92,12 @@ class _SlideToPayState extends State<SlideToPay> with TickerProviderStateMixin {
     if (!widget.enabled && !_submitting) {
       _travel.value = 0;
       _dragging = false;
+      _armed = false;
     }
   }
 
   @override
   void dispose() {
-    _shine.dispose();
     _travel.dispose();
     _unfurl.dispose();
     super.dispose();
@@ -103,7 +107,7 @@ class _SlideToPayState extends State<SlideToPay> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 380),
+        constraints: const BoxConstraints(maxWidth: 400),
         child: FocusableActionDetector(
           enabled: _enabled,
           onShowFocusHighlight: (value) => setState(() => _focused = value),
@@ -128,250 +132,260 @@ class _SlideToPayState extends State<SlideToPay> with TickerProviderStateMixin {
             child: ExcludeSemantics(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final distance = (constraints.maxWidth - 56).clamp(
-                    1.0,
-                    double.infinity,
-                  );
+                  final distance = (constraints.maxWidth - _knob - _inset * 2)
+                      .clamp(1.0, double.infinity);
                   final rtl = Directionality.of(context) == TextDirection.rtl;
                   return AnimatedBuilder(
-                    animation: Listenable.merge([_travel, _unfurl, _shine]),
-                    builder: (context, _) {
-                      final morph = Curves.easeOutCubic.transform(
-                        _unfurl.value,
-                      );
-                      // One value controls offset and width: the far edge stays fixed.
-                      final x = distance * _travel.value * (1 - morph);
-                      final width = 48 + distance * morph;
-                      final ink = !_enabled && !_submitting
-                          ? const Color(0xFF8491AA)
-                          : Color.lerp(
-                              const Color(0xFF24488D),
-                              const Color(0xFF166D83),
-                              _travel.value,
-                            )!;
-                      return Transform.scale(
-                        scale: 1 - .018 * (1 - (2 * _unfurl.value - 1).abs()),
-                        child: Container(
-                          height: 56,
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFFEFF3FF), Color(0xFFE8F2F4)],
-                            ),
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(
-                              color: _focused
-                                  ? const Color(0xFF4976CA)
-                                  : const Color(0xFFDCE5F4),
-                            ),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x080F2854),
-                                blurRadius: 8,
-                                offset: Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Stack(
-                            clipBehavior: Clip.hardEdge,
-                            children: [
-                              Positioned.fill(
-                                child: Center(
-                                  child: Opacity(
-                                    opacity: (1 - _travel.value / .55).clamp(
-                                      0.0,
-                                      1.0,
-                                    ),
-                                    child: const Text(
-                                      'Slide to pay',
-                                      style: TextStyle(
-                                        color: Color(0xFF526789),
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              PositionedDirectional(
-                                end: 13,
-                                top: 0,
-                                bottom: 0,
-                                child: Opacity(
-                                  opacity: (1 - _travel.value).clamp(0.0, 1.0),
-                                  child: Icon(
-                                    rtl
-                                        ? Icons
-                                              .keyboard_double_arrow_left_rounded
-                                        : Icons
-                                              .keyboard_double_arrow_right_rounded,
-                                    size: 18,
-                                    color: const Color(0xFF53768A),
-                                  ),
-                                ),
-                              ),
-                              PositionedDirectional(
-                                start: 3,
-                                top: 3,
-                                bottom: 3,
-                                width: 48 + distance * _travel.value,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: AlignmentDirectional.centerStart,
-                                      end: AlignmentDirectional.centerEnd,
-                                      colors: [const Color(0xFF27478B), ink],
-                                    ),
-                                    borderRadius: BorderRadius.circular(24),
-                                  ),
-                                ),
-                              ),
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(28),
-                                    child: FractionalTranslation(
-                                      translation: Offset(
-                                        (rtl ? -1 : 1) *
-                                            (-1.2 +
-                                                2.4 *
-                                                    (_dragging && !_reduce
-                                                        ? _travel.value
-                                                        : _shine.value)),
-                                        0,
-                                      ),
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          gradient: LinearGradient(
-                                            colors: [
-                                              Colors.white.withValues(alpha: 0),
-                                              Colors.white.withValues(
-                                                alpha: .22,
-                                              ),
-                                              Colors.white.withValues(alpha: 0),
-                                            ],
-                                            stops: const [.2, .5, .8],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              PositionedDirectional(
-                                start: 3 + x,
-                                top: 3,
-                                width: width,
-                                height: 48,
-                                child: MouseRegion(
-                                  onEnter: (_) =>
-                                      setState(() => _hovered = true),
-                                  onExit: (_) =>
-                                      setState(() => _hovered = false),
-                                  cursor: _enabled
-                                      ? (_dragging
-                                            ? SystemMouseCursors.grabbing
-                                            : SystemMouseCursors.grab)
-                                      : SystemMouseCursors.basic,
-                                  child: GestureDetector(
-                                    key: const ValueKey('pay-slide-handle'),
-                                    onHorizontalDragStart: _enabled
-                                        ? (_) {
-                                            _travel.stop();
-                                            setState(() => _dragging = true);
-                                          }
-                                        : null,
-                                    onHorizontalDragUpdate: _enabled
-                                        ? (details) {
-                                            _travel.value =
-                                                (_travel.value +
-                                                        details.delta.dx *
-                                                            (rtl ? -1 : 1) /
-                                                            distance)
-                                                    .clamp(0.0, 1.0);
-                                          }
-                                        : null,
-                                    onHorizontalDragCancel: _enabled
-                                        ? _reset
-                                        : null,
-                                    onHorizontalDragEnd: _enabled
-                                        ? (_) {
-                                            if (_travel.value >= .92) {
-                                              _confirm();
-                                            } else {
-                                              _reset();
-                                            }
-                                          }
-                                        : null,
-                                    child: AnimatedScale(
-                                      scale:
-                                          _hovered && !_submitting && !_dragging
-                                          ? 1.025
-                                          : 1,
-                                      duration: _reduce
-                                          ? Duration.zero
-                                          : const Duration(milliseconds: 160),
-                                      child: Container(
-                                        decoration: BoxDecoration(
-                                          color: ink,
-                                          borderRadius: BorderRadius.circular(
-                                            24,
-                                          ),
-                                        ),
-                                        child: Stack(
-                                          alignment: Alignment.center,
-                                          children: [
-                                            Opacity(
-                                              opacity: 1 - morph,
-                                              child: Icon(
-                                                rtl
-                                                    ? Icons.arrow_back_rounded
-                                                    : Icons
-                                                          .arrow_forward_rounded,
-                                                color: Colors.white,
-                                                size: 21,
-                                              ),
-                                            ),
-                                            if (morph > .55)
-                                              Opacity(
-                                                opacity: ((morph - .55) / .45)
-                                                    .clamp(0.0, 1.0),
-                                                child: const FittedBox(
-                                                  fit: BoxFit.scaleDown,
-                                                  child: Padding(
-                                                    padding:
-                                                        EdgeInsets.symmetric(
-                                                          horizontal: 20,
-                                                        ),
-                                                    child: Text(
-                                                      'Opening checkout',
-                                                      style: TextStyle(
-                                                        color: Colors.white,
-                                                        fontSize: 14,
-                                                        fontWeight:
-                                                            FontWeight.w500,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
+                    animation: Listenable.merge([_travel, _unfurl]),
+                    builder: (context, _) => AnimatedOpacity(
+                      opacity: _enabled || _submitting ? 1 : .45,
+                      duration: _reduce
+                          ? Duration.zero
+                          : const Duration(milliseconds: 200),
+                      child: _buildTrack(distance, rtl),
+                    ),
                   );
                 },
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildTrack(double distance, bool rtl) {
+    final travel = _travel.value;
+    final morph = Curves.easeOutCubic.transform(_unfurl.value);
+    // One value controls offset and width: the far edge stays fixed.
+    final x = distance * travel * (1 - morph);
+    final width = _knob + distance * morph;
+    final radius = BorderRadius.circular(_height / 2);
+    // The handle turns blue over the last stretch of the slide.
+    final tint = Curves.easeIn.transform(
+      ((travel - .55) / .45).clamp(0.0, 1.0),
+    );
+    final done = _armed || _submitting;
+
+    return Container(
+      height: _height,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF162036), _track],
+        ),
+        boxShadow: [
+          if (_focused)
+            const BoxShadow(color: Color(0xFF93B4F5), spreadRadius: 3),
+          const BoxShadow(
+            color: Color(0x290B1220),
+            blurRadius: 14,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(color: Colors.white.withValues(alpha: .07)),
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Stack(
+          children: [
+            PositionedDirectional(
+              start: _knob + _inset,
+              end: 12,
+              top: 0,
+              bottom: 0,
+              child: Opacity(
+                opacity: (1 - travel / .45).clamp(0.0, 1.0),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Slide to pay',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: .7),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      rtl
+                          ? Icons.keyboard_double_arrow_left_rounded
+                          : Icons.keyboard_double_arrow_right_rounded,
+                      size: 16,
+                      color: Colors.white.withValues(alpha: .38),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // Blue trail that fills behind the handle.
+            PositionedDirectional(
+              start: 0,
+              top: 0,
+              bottom: 0,
+              width: _inset + _knob + distance * travel,
+              child: Opacity(
+                opacity: (travel * 6).clamp(0.0, 1.0) * (1 - morph),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    gradient: LinearGradient(
+                      begin: AlignmentDirectional.centerStart,
+                      end: AlignmentDirectional.centerEnd,
+                      colors: [
+                        _blue.withValues(alpha: .14),
+                        _blue.withValues(alpha: .38),
+                        _blueLight.withValues(alpha: .62),
+                      ],
+                      stops: const [0, .6, 1],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            PositionedDirectional(
+              start: _inset + x,
+              top: _inset,
+              width: width,
+              height: _knob,
+              child: MouseRegion(
+                onEnter: (_) => setState(() => _hovered = true),
+                onExit: (_) => setState(() => _hovered = false),
+                cursor: _enabled
+                    ? (_dragging
+                          ? SystemMouseCursors.grabbing
+                          : SystemMouseCursors.grab)
+                    : SystemMouseCursors.basic,
+                child: GestureDetector(
+                  key: const ValueKey('pay-slide-handle'),
+                  onHorizontalDragStart: _enabled
+                      ? (_) {
+                          _travel.stop();
+                          setState(() => _dragging = true);
+                        }
+                      : null,
+                  onHorizontalDragUpdate: _enabled
+                      ? (details) {
+                          _travel.value =
+                              (_travel.value +
+                                      details.delta.dx *
+                                          (rtl ? -1 : 1) /
+                                          distance)
+                                  .clamp(0.0, 1.0);
+                          final armed = _travel.value >= _threshold;
+                          if (armed != _armed) {
+                            if (armed) HapticFeedback.selectionClick();
+                            setState(() => _armed = armed);
+                          }
+                        }
+                      : null,
+                  onHorizontalDragCancel: _enabled ? _reset : null,
+                  onHorizontalDragEnd: _enabled
+                      ? (_) {
+                          if (_travel.value >= _threshold) {
+                            _confirm();
+                          } else {
+                            _reset();
+                          }
+                        }
+                      : null,
+                  child: AnimatedScale(
+                    scale: _hovered && !_dragging && !_submitting ? 1.05 : 1,
+                    duration: _reduce
+                        ? Duration.zero
+                        : const Duration(milliseconds: 160),
+                    curve: Curves.easeOut,
+                    child: _handle(tint, morph, done, rtl),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _handle(double tint, double morph, bool done, bool rtl) {
+    final fill = Color.lerp(Colors.white, _blueLight, tint)!;
+    final ink = Color.lerp(_track, Colors.white, tint)!;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(_knob / 2),
+        boxShadow: [
+          BoxShadow(
+            color: Color.lerp(
+              const Color(0x66000000),
+              _blue.withValues(alpha: .55),
+              tint,
+            )!,
+            blurRadius: 10 + 8 * tint,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Opacity(
+            opacity: 1 - morph,
+            child: AnimatedSwitcher(
+              duration: _reduce
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              transitionBuilder: (child, animation) => ScaleTransition(
+                scale: animation,
+                child: FadeTransition(opacity: animation, child: child),
+              ),
+              child: Icon(
+                done
+                    ? Icons.check_rounded
+                    : rtl
+                    ? Icons.arrow_back_rounded
+                    : Icons.arrow_forward_rounded,
+                key: ValueKey(done),
+                color: ink,
+                size: 22,
+              ),
+            ),
+          ),
+          if (morph > .55)
+            Opacity(
+              opacity: ((morph - .55) / .45).clamp(0.0, 1.0),
+              child: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.check_rounded, color: Colors.white, size: 18),
+                      SizedBox(width: 8),
+                      Text(
+                        'Opening checkout',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

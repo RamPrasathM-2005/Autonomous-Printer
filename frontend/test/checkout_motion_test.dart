@@ -98,6 +98,30 @@ void main() {
     expect(calls, 1);
   });
 
+  testWidgets('A drag made of many small moves reaches the end and submits', (
+    tester,
+  ) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      host(
+        SlideToPay(
+          onConfirm: () async {
+            calls++;
+          },
+        ),
+      ),
+    );
+    final handle = find.byKey(const ValueKey('pay-slide-handle'));
+    final gesture = await tester.startGesture(tester.getCenter(handle));
+    for (var i = 0; i < 40; i++) {
+      await gesture.moveBy(const Offset(10, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+  });
+
   testWidgets('Keyboard activation works and disabled control cannot submit', (
     tester,
   ) async {
