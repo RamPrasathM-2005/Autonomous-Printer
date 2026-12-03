@@ -6,9 +6,40 @@
   const inputLimit = 20 * 1024 * 1024;
   const pixelLimit = 30_000_000;
   const outputLimit = 15 * 1024 * 1024;
-  const cornersFor = () => [[0, 0], [1, 0], [1, 1], [0, 1]];
+  const fullFrame = () => [[0, 0], [1, 0], [1, 1], [0, 1]];
   const cornerNames = ['Top left', 'Top right', 'Bottom right', 'Bottom left'];
   const clamp = value => Math.max(0, Math.min(1, value));
+  const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
+
+  // Static icon paths (24px grid, stroked).
+  const icons = {
+    close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    back: '<path d="m15 18-6-6 6-6"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
+    cameraOff: '<path d="m2 2 20 20"/><path d="M7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16"/><path d="M9.5 4h5L17 7h3a2 2 0 0 1 2 2v7.5"/><path d="M14.12 15.12A3 3 0 1 1 9.88 10.88"/>',
+    rotate: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    left: '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
+    right: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+  };
+
+  function icon(name) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML = icons[name];
+    return svg;
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
 
   let stylesReady;
   function loadStyles() {
@@ -35,22 +66,42 @@
     return canvas;
   }
 
-  function copyImage(image, width, height, limit) {
+  function drawRotated(image, width, height, rotation, limit = Infinity) {
     const scale = Math.min(1, limit / Math.max(width, height));
-    const canvas = canvasFor(Math.max(1, Math.round(width * scale)),
-      Math.max(1, Math.round(height * scale)));
+    const w = Math.max(1, Math.round(width * scale));
+    const h = Math.max(1, Math.round(height * scale));
+    const sideways = rotation % 2 === 1;
+    const canvas = canvasFor(sideways ? h : w, sideways ? w : h);
     const context = canvas.getContext('2d', { alpha: false });
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    context.translate(canvas.width / 2, canvas.height / 2);
+    context.rotate(rotation * Math.PI / 2);
+    context.drawImage(image, -w / 2, -h / 2, w, h);
     return canvas;
   }
 
-  function encode(canvas) {
+  const copyImage = (image, width, height, limit) => drawRotated(image, width, height, 0, limit);
+
+  function encode(canvas, quality = .92) {
     return new Promise((resolve, reject) => {
       canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Unable to encode page')),
-        'image/jpeg', .92);
+        'image/jpeg', quality);
     });
+  }
+
+  async function renderPage(page, limit) {
+    const bitmap = await createImageBitmap(page.blob);
+    try {
+      return drawRotated(bitmap, bitmap.width, bitmap.height, page.rotation, limit);
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  async function thumbnailFor(canvas) {
+    const blob = await encode(copyImage(canvas, canvas.width, canvas.height, 520), .82);
+    return URL.createObjectURL(blob);
   }
 
   function imageDimensions(bytes) {
@@ -129,43 +180,59 @@
   function openScanner() {
     return new Promise((resolve, reject) => {
       const focusBefore = document.activeElement;
-      const dialog = document.createElement('dialog');
-      dialog.className = 'ap-scanner';
-      dialog.setAttribute('aria-label', 'Scan document');
+      const dialog = el('dialog', 'ap-scanner');
+      dialog.setAttribute('aria-labelledby', 'ap-scanner-title');
       dialog.innerHTML = [
-        '<header><h2>Scan document</h2><button type="button" class="ap-close" aria-label="Close scanner">×</button></header>',
-        '<div class="ap-body"></div>',
-        '<p class="ap-status" role="status"></p>',
-        '<footer></footer>',
-        '<input type="file" accept="image/jpeg,image/png" hidden>',
+        '<header class="ap-bar"><div class="ap-bar-start"></div>',
+        '<h2 id="ap-scanner-title"></h2><div class="ap-bar-end"></div></header>',
+        '<main class="ap-body"></main>',
+        '<div class="ap-status-anchor"><p class="ap-status" role="status" aria-live="polite"></p></div>',
+        '<footer class="ap-dock"></footer>',
+        '<input class="ap-gallery" type="file" accept="image/jpeg,image/png" hidden>',
+        '<input class="ap-photo" type="file" accept="image/jpeg,image/png" capture="environment" hidden>',
       ].join('');
-      const body = dialog.querySelector('.ap-body');
-      const footer = dialog.querySelector('footer');
-      const status = dialog.querySelector('.ap-status');
-      const input = dialog.querySelector('input');
+      const $ = selector => dialog.querySelector(selector);
+      const title = $('h2');
+      const barStart = $('.ap-bar-start');
+      const barEnd = $('.ap-bar-end');
+      const body = $('.ap-body');
+      const dock = $('.ap-dock');
+      const status = $('.ap-status');
+      const gallery = $('.ap-gallery');
+      const photo = $('.ap-photo');
       const pages = [];
       const lifetime = new AbortController();
-      let stream, video, source, corrected;
-      let cameraRequest;
-      let corners = cornersFor();
-      let rotation = 0;
-      let replacing = null;
       let stage;
+      let stream, video, cameraRequest, resumeCamera, pausedByVisibility = false;
+      let source, corners, detected;
+      let replacing = null;
       let busy = false;
       let closed = false;
       let confirmation;
-      let busyImport = false;
+      let toastTimer;
+      let cleanups = [];
 
-      const message = text => { status.textContent = text; };
-      const button = (text, handler, primary = false, parent = footer) => {
-        const control = document.createElement('button');
+      function button(label, onClick, { variant = 'secondary', iconName, parent = dock, ariaLabel } = {}) {
+        const control = el('button', 'ap-btn ap-' + variant);
         control.type = 'button';
-        control.textContent = text;
-        control.classList.toggle('ap-primary', primary);
-        control.onclick = handler;
+        if (iconName) control.append(icon(iconName));
+        if (label) control.append(el('span', null, label));
+        if (ariaLabel) control.setAttribute('aria-label', ariaLabel);
+        control.addEventListener('click', onClick);
         parent.append(control);
         return control;
-      };
+      }
+
+      function message(text, tone = 'error') {
+        clearTimeout(toastTimer);
+        status.textContent = text;
+        status.dataset.tone = tone;
+      }
+
+      function toast(text) {
+        message(text, 'info');
+        toastTimer = setTimeout(() => { status.textContent = ''; }, 1800);
+      }
 
       function stopCamera() {
         cameraRequest = null;
@@ -174,27 +241,87 @@
         if (video) video.srcObject = null;
       }
 
-      function setStage(next) {
+      function setStage(next, heading, start = 'close') {
         stage = next;
         dialog.dataset.stage = next;
-        dialog.querySelector('h2').textContent = ({
-          capture: replacing === null ? 'Scan a page' : 'Retake page ' + (replacing + 1),
-          crop: 'Adjust corners', preview: 'Page preview', review: 'Scanned pages',
-          processing: 'Preparing page', export: 'Creating PDF',
-        })[next];
+        title.textContent = heading;
+        cleanups.splice(0).forEach(cleanup => cleanup());
         stopCamera();
+        resumeCamera = null;
+        pausedByVisibility = false;
         body.replaceChildren();
-        footer.replaceChildren();
+        dock.replaceChildren();
+        barStart.replaceChildren();
+        barEnd.replaceChildren();
+        barEnd.hidden = false;
+        if (start === 'close') {
+          button('', requestClose, { variant: 'icon', iconName: 'close', parent: barStart,
+            ariaLabel: 'Close scanner' });
+        } else if (start === 'back') {
+          button('', () => review(), { variant: 'icon', iconName: 'back', parent: barStart,
+            ariaLabel: 'Back to pages' });
+        }
         message('');
+      }
+
+      // Keeps an element at a fixed aspect ratio inside its stage area.
+      function fit(element, ratio) {
+        const area = element.parentElement;
+        let current = ratio;
+        const apply = () => {
+          const style = getComputedStyle(area);
+          const width = area.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          const height = area.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+          const fitted = Math.max(0, Math.min(width, height * current));
+          element.style.width = fitted + 'px';
+          element.style.height = fitted / current + 'px';
+        };
+        const observer = new ResizeObserver(apply);
+        observer.observe(area);
+        cleanups.push(() => observer.disconnect());
+        apply();
+        return next => { current = next; apply(); };
+      }
+
+      function working(next, heading, label) {
+        setStage(next, heading, next === 'export' ? null : 'close');
+        const panel = el('div', 'ap-working');
+        panel.append(el('span', 'ap-spinner'), el('p', null, label));
+        body.append(panel);
+      }
+
+      function confirmChoice(text, confirmLabel, cancelLabel = 'Cancel') {
+        if (confirmation) return Promise.resolve(false);
+        return new Promise(done => {
+          const box = el('dialog', 'ap-confirm');
+          box.setAttribute('aria-label', text);
+          box.append(el('p', null, text));
+          const actions = el('div', 'ap-confirm-actions');
+          let answer = false;
+          const cancel = button(cancelLabel, () => box.close(), { parent: actions });
+          button(confirmLabel, () => { answer = true; box.close(); }, { variant: 'danger', parent: actions });
+          box.append(actions);
+          box.addEventListener('close', () => {
+            box.remove();
+            confirmation = null;
+            done(answer && !closed);
+          }, { once: true });
+          confirmation = box;
+          document.body.append(box);
+          box.showModal();
+          cancel.focus();
+        });
       }
 
       function close(result = null, error) {
         if (closed) return;
         closed = true;
-        confirmation?.remove();
+        confirmation?.close();
         lifetime.abort();
+        cleanups.splice(0).forEach(cleanup => cleanup());
+        clearTimeout(toastTimer);
         stopCamera();
-        pages.forEach(page => URL.revokeObjectURL(page.thumbnail));
+        pages.forEach(page => URL.revokeObjectURL(page.thumb));
         dialog.close();
         dialog.remove();
         if (focusBefore instanceof HTMLElement) focusBefore.focus();
@@ -202,155 +329,255 @@
         else resolve(result);
       }
 
-      function requestClose() {
+      async function requestClose() {
         if (!pages.length && !source && !busy) {
           close();
           return;
         }
-        if (confirmation) return;
-        confirmation = document.createElement('dialog');
-        confirmation.className = 'ap-scanner ap-confirm';
-        confirmation.setAttribute('aria-label', 'Discard this scan?');
-        const question = document.createElement('p');
-        question.textContent = 'Discard this scan?';
-        const actions = document.createElement('footer');
-        button('Keep editing', () => confirmation.close(), true, actions);
-        button('Discard scan', () => close(), false, actions);
-        confirmation.append(question, actions);
-        confirmation.addEventListener('close', () => {
-          confirmation?.remove();
-          confirmation = null;
-        }, { once: true });
-        document.body.append(confirmation);
-        confirmation.showModal();
+        const text = pages.length
+          ? 'Discard ' + plural(pages.length, 'scanned page') + '?'
+          : 'Discard this scan?';
+        if (await confirmChoice(text, 'Discard', 'Keep scanning')) close();
       }
 
-      function choosePhoto() {
+      function pick(input) {
+        if (busy) return;
         input.value = '';
         input.click();
       }
 
-      function captureScreen(requestAccess, resuming = false) {
-        setStage('capture');
-        source = corrected = null;
-        const frame = document.createElement('div');
-        frame.className = 'ap-camera';
-        video = document.createElement('video');
-        video.autoplay = true;
-        video.playsInline = true;
-        video.muted = true;
-        const guide = document.createElement('div');
-        guide.className = 'ap-guide';
-        guide.setAttribute('aria-hidden', 'true');
-        guide.hidden = true;
-        frame.hidden = true;
-        frame.append(video, guide);
-        body.append(frame);
+      function captureScreen() {
+        setStage('capture', replacing !== null ? 'Retake page ' + (replacing + 1)
+          : pages.length ? 'Page ' + (pages.length + 1) : 'Scan document');
+        source = null;
+        button('', () => pick(gallery), { variant: 'icon', iconName: 'image', parent: barEnd,
+          ariaLabel: 'Choose photo' });
 
-        const shutter = button('Capture page', () => {
-          if (!stream || !video.videoWidth || !video.videoHeight || busy || busyImport) return;
+        const area = el('div', 'ap-stage ap-stage-camera');
+        const finder = el('div', 'ap-finder');
+        video = el('video');
+        video.autoplay = true;
+        video.muted = true;
+        video.playsInline = true;
+        video.setAttribute('playsinline', '');
+        const frame = el('div', 'ap-frame');
+        frame.setAttribute('aria-hidden', 'true');
+        for (let i = 0; i < 4; i++) frame.append(el('span'));
+        const hint = el('p', 'ap-hint', 'Fit the page inside the frame');
+        const flash = el('div', 'ap-flash');
+        const loading = el('div', 'ap-loading');
+        loading.append(el('span', 'ap-spinner'));
+        finder.append(video, frame, hint, flash, loading);
+        const empty = el('div', 'ap-empty');
+        empty.hidden = true;
+        area.append(finder, empty);
+        body.append(area);
+        const resize = fit(finder, 3 / 4);
+
+        const start = el('div', 'ap-dock-start');
+        const end = el('div', 'ap-dock-end');
+        if (replacing !== null) {
+          const index = replacing;
+          button('Cancel', () => openPage(index), { variant: 'ghost', parent: start });
+        } else if (pages.length) {
+          const thumb = el('button', 'ap-thumb');
+          thumb.type = 'button';
+          thumb.setAttribute('aria-label', 'Review ' + plural(pages.length, 'page'));
+          const image = el('img');
+          image.src = pages[pages.length - 1].thumb;
+          image.alt = '';
+          thumb.append(image, el('span', 'ap-badge', String(pages.length)));
+          thumb.onclick = () => review();
+          start.append(thumb);
+          button('Done', () => review(), { variant: 'secondary', parent: end });
+        }
+        const shutter = el('button', 'ap-shutter');
+        shutter.type = 'button';
+        shutter.disabled = true;
+        shutter.setAttribute('aria-label', 'Capture page');
+        dock.append(start, shutter, end);
+
+        shutter.onclick = () => {
+          if (!stream || !video.videoWidth || !video.videoHeight || busy) return;
+          let canvas;
           try {
-            void loadSource(copyImage(video, video.videoWidth, video.videoHeight, 3200), true);
+            canvas = copyImage(video, video.videoWidth, video.videoHeight, 3200);
           } catch {
             message('Unable to capture page. Try again.');
+            return;
           }
-        }, true);
-        shutter.classList.add('ap-shutter');
-        shutter.hidden = true;
-        const retry = button(resuming ? 'Resume camera' : 'Open camera', openCamera);
-        button('Choose photo', choosePhoto);
-        if (pages.length) button('Back to pages', () => review(replacing ?? pages.length - 1));
+          busy = true;
+          shutter.disabled = true;
+          video.pause();
+          flash.classList.add('ap-flashing');
+          setTimeout(() => {
+            busy = false;
+            if (!closed && stage === 'capture') void loadSource(canvas);
+          }, 160);
+        };
+
+        function showEmpty(kind) {
+          stopCamera();
+          finder.hidden = true;
+          shutter.style.visibility = 'hidden';
+          barEnd.hidden = true;
+          empty.hidden = false;
+          empty.replaceChildren();
+          const [heading, detail] = {
+            denied: ['Camera access is off', 'Allow camera access in your browser settings, or take a photo instead.'],
+            missing: ['No camera found', 'Choose a photo of the page.'],
+            unsupported: ['Take a photo of the page', ''],
+            failed: ['Camera unavailable', 'Try again, or take a photo instead.'],
+          }[kind];
+          const badge = el('div', 'ap-empty-icon');
+          badge.append(icon(kind === 'unsupported' ? 'camera' : 'cameraOff'));
+          empty.append(badge, el('h3', null, heading));
+          if (detail) empty.append(el('p', null, detail));
+          const actions = el('div', 'ap-empty-actions');
+          if (kind === 'denied' || kind === 'failed') {
+            button('Try again', openCamera, { variant: 'primary', parent: actions });
+          }
+          if (kind !== 'missing') {
+            button('Take photo', () => pick(photo), {
+              variant: kind === 'unsupported' ? 'primary' : 'secondary', iconName: 'camera', parent: actions });
+          }
+          button('Choose photo', () => pick(gallery), {
+            variant: kind === 'missing' ? 'primary' : 'secondary', iconName: 'image', parent: actions });
+          empty.append(actions);
+          actions.firstChild.focus();
+        }
 
         async function openCamera() {
-          if (cameraRequest || document.hidden || stage !== 'capture' || busy) return;
+          if (cameraRequest || closed || stage !== 'capture' || document.hidden) return;
           if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-            message('Live camera unavailable. Choose a photo.');
+            showEmpty('unsupported');
             return;
           }
           const request = {};
           cameraRequest = request;
-          retry.disabled = true;
-          message('Opening camera…');
+          empty.hidden = true;
+          finder.hidden = false;
+          shutter.style.visibility = '';
+          shutter.disabled = true;
+          barEnd.hidden = false;
+          loading.hidden = false;
           try {
             const opened = await navigator.mediaDevices.getUserMedia({
               video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 },
                 height: { ideal: 1920 } },
               audio: false,
             });
-            if (cameraRequest !== request || closed || document.hidden) {
+            if (cameraRequest !== request || closed || stage !== 'capture' || document.hidden) {
               opened.getTracks().forEach(track => track.stop());
               return;
             }
             stream = opened;
             video.srcObject = stream;
-            frame.hidden = false;
             await video.play();
             if (cameraRequest !== request) return;
-            frame.style.setProperty('--ap-video-ratio', video.videoWidth / video.videoHeight);
-            guide.hidden = false;
-            shutter.hidden = false;
-            shutter.focus();
-            retry.hidden = true;
-            message('');
+            resize(video.videoWidth / video.videoHeight || 3 / 4);
+            loading.hidden = true;
+            shutter.disabled = false;
             opened.getVideoTracks().forEach(track =>
               track.addEventListener('ended', () => {
-                if (!closed && stream === opened && stage === 'capture') {
-                  captureScreen(false);
-                  message('Camera disconnected.');
-                }
+                if (!closed && stream === opened && stage === 'capture') showEmpty('failed');
               }, { once: true }));
           } catch (error) {
             if (cameraRequest !== request) return;
-            stopCamera();
-            frame.hidden = true;
-            const reason = error.name === 'NotAllowedError' ? 'Camera access is off.' :
-              error.name === 'NotFoundError' ? 'No camera found.' : 'Camera unavailable.';
-            message(reason + ' Choose a photo or retry.');
+            showEmpty(error.name === 'NotAllowedError' || error.name === 'SecurityError' ? 'denied'
+              : error.name === 'NotFoundError' || error.name === 'OverconstrainedError' ? 'missing'
+              : 'failed');
           } finally {
             if (cameraRequest === request) cameraRequest = null;
-            retry.disabled = false;
           }
         }
 
-        if (requestAccess) void openCamera();
+        resumeCamera = () => {
+          if (stage !== 'capture') return;
+          loading.hidden = false;
+          shutter.disabled = true;
+          void openCamera();
+        };
+        void openCamera();
       }
 
-      async function loadSource(canvas, captured = false) {
+      async function importPhoto(input) {
+        const file = input.files?.[0];
+        if (!file || busy || stage !== 'capture') return;
+        if (file.size > inputLimit) {
+          message('Choose a JPG or PNG under 20 MB.');
+          return;
+        }
+        busy = true;
+        let canvas;
+        try {
+          const [width, height] = imageDimensions(await file.arrayBuffer());
+          if (!width || !height || width * height > pixelLimit || Math.max(width, height) > 12000) {
+            message('Photo resolution is too high.');
+            return;
+          }
+          if (closed || stage !== 'capture') return;
+          const bitmap = await createImageBitmap(file);
+          try {
+            canvas = copyImage(bitmap, bitmap.width, bitmap.height, 3200);
+          } finally {
+            bitmap.close();
+          }
+        } catch {
+          if (!closed && stage === 'capture') message('Unable to open photo. Choose a JPG or PNG.');
+          return;
+        } finally {
+          busy = false;
+        }
+        if (!closed && stage === 'capture') await loadSource(canvas);
+      }
+
+      async function loadSource(canvas) {
         source = canvas;
-        rotation = 0;
-        setStage('processing');
-        message(captured ? 'Page captured. Finding corners…' : 'Finding corners…');
+        working('processing', 'Adjust edges', 'Finding page edges');
         busy = true;
         let suggestion;
         try {
           const sample = copyImage(canvas, canvas.width, canvas.height, 360);
           suggestion = (await analyze(sample, null, lifetime.signal)).corners;
         } catch {
-          // The corner editor is available when detection fails.
+          // Manual corners remain available when detection fails.
         } finally {
           busy = false;
         }
-        corners = validCorners(suggestion) ? suggestion : cornersFor();
-        if (!closed && stage === 'processing') showCrop();
+        if (closed || stage !== 'processing') return;
+        detected = validCorners(suggestion) ? suggestion : null;
+        corners = detected || fullFrame();
+        showCrop();
       }
 
-      function showCrop() {
-        setStage('crop');
-        const workspace = document.createElement('div');
-        workspace.className = 'ap-crop';
-        workspace.style.aspectRatio = source.width + ' / ' + source.height;
-        workspace.style.setProperty('--ap-ratio', source.width / source.height);
-        const image = copyImage(source, source.width, source.height, 1050);
+      function showCrop(error) {
+        setStage('crop', 'Adjust edges');
+        const area = el('div', 'ap-stage ap-stage-crop');
+        const workspace = el('div', 'ap-crop');
+        const image = copyImage(source, source.width, source.height, 1600);
         image.className = 'ap-crop-image';
-        image.setAttribute('aria-label', 'Original page');
-        const outline = document.createElement('div');
-        outline.className = 'ap-crop-outline';
-        const loupe = canvasFor(96, 96);
+        image.setAttribute('aria-hidden', 'true');
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const mask = document.createElementNS(svgNS, 'svg');
+        mask.setAttribute('class', 'ap-crop-mask');
+        mask.setAttribute('viewBox', '0 0 100 100');
+        mask.setAttribute('preserveAspectRatio', 'none');
+        mask.setAttribute('aria-hidden', 'true');
+        const shade = document.createElementNS(svgNS, 'path');
+        shade.setAttribute('class', 'ap-shade');
+        shade.setAttribute('fill-rule', 'evenodd');
+        const edge = document.createElementNS(svgNS, 'polygon');
+        edge.setAttribute('class', 'ap-edge');
+        mask.append(shade, edge);
+        const loupe = canvasFor(208, 208);
         loupe.className = 'ap-loupe';
         loupe.hidden = true;
         loupe.setAttribute('aria-hidden', 'true');
-        workspace.append(image, outline);
-        body.append(workspace);
+        workspace.append(image, mask);
+        area.append(workspace);
+        body.append(area, el('p', 'ap-caption', 'Drag the corners to the page edges'));
+        fit(workspace, source.width / source.height);
 
         function move(index, x, y) {
           const proposed = corners.map((point, i) => i === index ? [clamp(x), clamp(y)] : point);
@@ -359,45 +586,55 @@
           render();
         }
 
+        function magnify(index, bounds) {
+          const [x, y] = corners[index];
+          const size = 104;
+          const region = size / 2.5 * (source.width / bounds.width);
+          const context = loupe.getContext('2d');
+          context.fillStyle = '#000';
+          context.fillRect(0, 0, loupe.width, loupe.height);
+          context.drawImage(source, x * source.width - region / 2, y * source.height - region / 2,
+            region, region, 0, 0, loupe.width, loupe.height);
+          context.strokeStyle = '#4a86ff';
+          context.lineWidth = 3;
+          context.beginPath();
+          context.moveTo(84, 104); context.lineTo(124, 104);
+          context.moveTo(104, 84); context.lineTo(104, 124);
+          context.stroke();
+          const px = x * bounds.width, py = y * bounds.height;
+          loupe.style.left = Math.max(-8, Math.min(bounds.width - size + 8, px - size / 2)) + 'px';
+          loupe.style.top = (py > size + 40 ? py - size - 36 : py + 36) + 'px';
+          loupe.hidden = false;
+        }
+
         const handles = cornerNames.map((name, index) => {
-          const handle = button('', null, false, workspace);
-          handle.className = 'ap-handle';
-          handle.setAttribute('aria-label', name + ' corner');
-          let pointerOffsetX, pointerOffsetY;
+          const handle = button('', null, { variant: 'handle', parent: workspace,
+            ariaLabel: name + ' corner' });
+          let offsetX, offsetY;
           handle.onpointerdown = event => {
             if (event.button !== 0 || !event.isPrimary) return;
             const bounds = workspace.getBoundingClientRect();
-            pointerOffsetX = event.clientX - bounds.left - corners[index][0] * bounds.width;
-            pointerOffsetY = event.clientY - bounds.top - corners[index][1] * bounds.height;
+            offsetX = event.clientX - bounds.left - corners[index][0] * bounds.width;
+            offsetY = event.clientY - bounds.top - corners[index][1] * bounds.height;
             handle.focus();
             handle.setPointerCapture(event.pointerId);
+            handle.classList.add('ap-dragging');
+            magnify(index, bounds);
           };
           handle.onpointermove = event => {
             if (!handle.hasPointerCapture(event.pointerId)) return;
             const bounds = workspace.getBoundingClientRect();
-            move(index, (event.clientX - bounds.left - pointerOffsetX) / bounds.width,
-              (event.clientY - bounds.top - pointerOffsetY) / bounds.height);
-            const [x, y] = corners[index];
-            const context = loupe.getContext('2d');
-            context.fillStyle = '#fff';
-            context.fillRect(0, 0, 96, 96);
-            context.drawImage(source, 48 - x * source.width, 48 - y * source.height);
-            context.strokeStyle = '#1766c2';
-            context.beginPath();
-            context.moveTo(38, 48);
-            context.lineTo(58, 48);
-            context.moveTo(48, 38);
-            context.lineTo(48, 58);
-            context.stroke();
-            loupe.style.left = Math.max(0, Math.min(bounds.width - 96, x * bounds.width - 48)) + 'px';
-            loupe.style.top = (y * bounds.height > 110 ? y * bounds.height - 106 : y * bounds.height + 28) + 'px';
-            loupe.hidden = false;
+            move(index, (event.clientX - bounds.left - offsetX) / bounds.width,
+              (event.clientY - bounds.top - offsetY) / bounds.height);
+            magnify(index, bounds);
           };
-          handle.onlostpointercapture = () => { loupe.hidden = true; };
+          handle.onlostpointercapture = () => {
+            loupe.hidden = true;
+            handle.classList.remove('ap-dragging');
+          };
           handle.onkeydown = event => {
-            const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0],
-              ArrowUp: [0, -1], ArrowDown: [0, 1] };
-            const direction = directions[event.key];
+            const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0],
+              ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
             if (!direction) return;
             event.preventDefault();
             const step = event.shiftKey ? .02 : .003;
@@ -409,198 +646,254 @@
         workspace.append(loupe);
 
         function render() {
-          outline.style.clipPath = 'polygon(' +
-            corners.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(',') + ')';
+          const points = corners.map(([x, y]) => (x * 100).toFixed(3) + ' ' + (y * 100).toFixed(3));
+          shade.setAttribute('d', 'M0 0H100V100H0Z M' + points.join(' L') + 'Z');
+          edge.setAttribute('points', points.join(' '));
           handles.forEach((handle, index) => {
             handle.style.left = corners[index][0] * 100 + '%';
             handle.style.top = corners[index][1] * 100 + '%';
           });
         }
-
         render();
 
-        button('Preview page', rectifyPage, true);
-        button('Retake', () => captureScreen(true));
+        if (detected) {
+          let full = false;
+          const toggle = button('Full photo', () => {
+            full = !full;
+            corners = full ? fullFrame() : detected;
+            toggle.firstChild.textContent = full ? 'Auto edges' : 'Full photo';
+            render();
+          }, { variant: 'link', parent: barEnd });
+        }
+
+        button('Retake', () => captureScreen(), { iconName: 'camera' });
+        const save = button(replacing !== null ? 'Replace page' : 'Save page', savePage,
+          { variant: 'primary', iconName: 'check' });
+        if (error) message(error);
       }
 
-      async function rectifyPage() {
-        if (busy) return;
-        setStage('processing');
-        message('Straightening page…');
+      async function savePage() {
+        if (busy || !source) return;
+        const index = replacing;
+        working('processing', 'Adjust edges', 'Straightening page');
         busy = true;
         try {
           const result = await analyze(source, corners, lifetime.signal);
           if (closed || stage !== 'processing') return;
-          corrected = canvasFor(result.width, result.height);
-          corrected.getContext('2d').putImageData(
+          const page = canvasFor(result.width, result.height);
+          page.getContext('2d').putImageData(
             new ImageData(result.data, result.width, result.height), 0, 0);
-          showPreview();
-        } catch {
+          const blob = await encode(page);
+          const total = pages.reduce((size, item, i) => size + (i === index ? 0 : item.blob.size),
+            blob.size);
           if (closed || stage !== 'processing') return;
-          showCrop();
-          message('Unable to straighten page. Adjust the corners and retry.');
+          if (total > outputLimit) {
+            busy = false;
+            showCrop('Scan is too large. Crop tighter or scan fewer pages.');
+            return;
+          }
+          const thumb = await thumbnailFor(page);
+          if (closed || stage !== 'processing') {
+            URL.revokeObjectURL(thumb);
+            return;
+          }
+          const entry = { blob, thumb, rotation: 0 };
+          if (index === null) pages.push(entry);
+          else {
+            URL.revokeObjectURL(pages[index].thumb);
+            pages[index] = entry;
+          }
+          source = null;
+          replacing = null;
+          busy = false;
+          if (index !== null) {
+            openPage(index);
+            toast('Page ' + (index + 1) + ' replaced');
+          } else if (pages.length >= pageLimit) {
+            review();
+          } else {
+            captureScreen();
+            toast('Page ' + pages.length + ' saved');
+          }
+        } catch {
+          if (!closed && stage === 'processing') {
+            busy = false;
+            showCrop('Unable to straighten page. Adjust the corners and try again.');
+          }
         } finally {
           busy = false;
         }
       }
 
-      function rotatedPage() {
-        if (!rotation) return corrected;
-        const sideways = rotation % 2 === 1;
-        const result = canvasFor(sideways ? corrected.height : corrected.width,
-          sideways ? corrected.width : corrected.height);
-        const context = result.getContext('2d');
-        context.translate(result.width / 2, result.height / 2);
-        context.rotate(rotation * Math.PI / 2);
-        context.drawImage(corrected, -corrected.width / 2, -corrected.height / 2);
-        return result;
-      }
-
-      function showPreview() {
-        setStage('preview');
-        const page = rotatedPage();
-        const viewport = document.createElement('div');
-        viewport.className = 'ap-preview';
-        viewport.tabIndex = 0;
-        viewport.setAttribute('aria-label', 'Corrected page preview');
-        const image = copyImage(page, page.width, page.height, 2600);
-        image.setAttribute('aria-label', 'Corrected page');
-        viewport.append(image);
-        body.append(viewport);
-        const keep = button('Keep page', async () => {
-          if (busy) return;
-          busy = true;
-          keep.disabled = true;
-          try {
-            const blob = await encode(page);
-            const total = pages.reduce((size, item, index) =>
-              size + (index === replacing ? 0 : item.blob.size), blob.size);
-            if (closed || stage !== 'preview') return;
-            if (total > outputLimit) {
-              message('Scan is too large. Use a tighter crop or scan fewer pages.');
-              return;
-            }
-            const entry = { blob, thumbnail: URL.createObjectURL(blob) };
-            if (replacing === null) pages.push(entry);
-            else {
-              URL.revokeObjectURL(pages[replacing].thumbnail);
-              pages[replacing] = entry;
-            }
-            review(replacing ?? pages.length - 1, true);
-          } catch {
-            if (!closed && stage === 'preview') message('Unable to save page. Try again.');
-          } finally {
-            busy = false;
-            keep.disabled = false;
-          }
-        }, true);
-        button('Edit corners', () => { if (!busy) showCrop(); });
-        button('Retake', () => { if (!busy) captureScreen(true); });
-        button('Rotate', () => { if (!busy) { rotation = (rotation + 1) % 4; showPreview(); } });
-        const zoom = button('Zoom in', () => {
-          const zoomed = viewport.classList.toggle('ap-zoom');
-          zoom.textContent = zoomed ? 'Fit page' : 'Zoom in';
-          if (zoomed) viewport.focus();
-        });
-      }
-
-      function review(focusIndex, added = false) {
-        const index = Number.isInteger(focusIndex) ? focusIndex : pages.length - 1;
-        setStage('review');
+      function review(focusIndex) {
         replacing = null;
-        source = corrected = null;
-        const sheet = document.createElement('img');
-        sheet.className = 'ap-sheet';
-        sheet.src = pages[index].thumbnail;
-        sheet.alt = 'Page ' + (index + 1) + ' of ' + pages.length;
-        const rail = document.createElement('div');
-        rail.className = 'ap-rail';
-        rail.setAttribute('role', 'group');
-        rail.setAttribute('aria-label', 'Scanned pages');
-        pages.forEach((page, i) => {
-          const tab = button(String(i + 1), () => review(i), false, rail);
-          tab.setAttribute('aria-label', 'Page ' + (i + 1));
-          tab.setAttribute('aria-pressed', String(index === i));
-        });
-        const actions = document.createElement('div');
-        actions.className = 'ap-tools';
-        const move = step => {
-          const target = index + step;
-          [pages[index], pages[target]] = [pages[target], pages[index]];
-          review(target);
-        };
-        if (pages.length > 1) {
-          button('Move earlier', () => move(-1), false, actions).disabled = index === 0;
-          button('Move later', () => move(1), false, actions).disabled = index === pages.length - 1;
-        }
-        button('Retake', () => { replacing = index; captureScreen(true); }, false, actions);
-        button('Remove', () => {
-          URL.revokeObjectURL(pages.splice(index, 1)[0].thumbnail);
-          if (pages.length) review(Math.min(index, pages.length - 1));
-          else captureScreen(true);
-        }, false, actions);
-        body.append(sheet, rail, actions);
-        const next = button('Add page', () => captureScreen(true));
-        next.disabled = pages.length >= pageLimit;
-        if (next.disabled) message('12-page limit reached.');
-        const finish = button('Create PDF', async () => {
-          if (busy) return;
-          busy = true;
-          setStage('export');
-          message('Preparing scan…');
-          try {
-            const result = await Promise.all(pages.map(async page =>
-              new Uint8Array(await page.blob.arrayBuffer())));
-            if (!closed && stage === 'export') close(result);
-          } catch {
-            if (!closed && stage === 'export') {
-              review();
-              message('Unable to prepare scan. Try again.');
-            }
-          } finally {
-            busy = false;
-          }
-        }, true);
-        if (focusIndex !== undefined && !added) rail.children[index].focus();
-        else (next.disabled ? finish : next).focus();
-      }
-
-      input.onchange = async () => {
-        const file = input.files[0];
-        if (!file || busy || busyImport || stage !== 'capture') return;
-        if (file.size > inputLimit) {
-          message('Choose a JPG or PNG under 20 MB.');
+        source = null;
+        if (!pages.length) {
+          captureScreen();
           return;
         }
-        busyImport = true;
+        setStage('review', plural(pages.length, 'page'));
+        const grid = el('ol', 'ap-grid');
+        grid.setAttribute('aria-label', 'Scanned pages');
+        const cards = pages.map((page, index) => {
+          const item = el('li');
+          const card = el('button', 'ap-card');
+          card.type = 'button';
+          card.setAttribute('aria-label', 'Open page ' + (index + 1));
+          const image = el('img');
+          image.src = page.thumb;
+          image.alt = '';
+          card.append(image, el('span', 'ap-card-number', String(index + 1)));
+          card.onclick = () => openPage(index);
+          item.append(card);
+          grid.append(item);
+          return card;
+        });
+        body.append(grid);
+        const add = button('Add page', () => captureScreen(), { iconName: 'plus' });
+        add.disabled = pages.length >= pageLimit;
+        const finish = button('Create PDF', exportPdf, { variant: 'primary' });
+        if (add.disabled) message(pageLimit + '-page limit reached', 'info');
+        if (Number.isInteger(focusIndex) && cards[focusIndex]) {
+          cards[focusIndex].focus();
+          cards[focusIndex].scrollIntoView({ block: 'nearest' });
+        } else {
+          finish.focus({ preventScroll: true });
+        }
+      }
+
+      function openPage(index, focusLabel) {
+        replacing = null;
+        source = null;
+        const page = pages[index];
+        if (!page) {
+          review();
+          return;
+        }
+        setStage('page', 'Page ' + (index + 1) + ' of ' + pages.length, 'back');
+        const area = el('div', 'ap-stage ap-stage-page');
+        const preview = el('img', 'ap-page');
+        preview.src = page.thumb;
+        preview.alt = 'Page ' + (index + 1);
+        area.append(preview);
+        body.append(area);
+        let current = true;
+        cleanups.push(() => { current = false; });
+        renderPage(page, 2000).then(canvas => {
+          if (!current) return;
+          canvas.className = 'ap-page';
+          canvas.setAttribute('role', 'img');
+          canvas.setAttribute('aria-label', 'Page ' + (index + 1));
+          preview.replaceWith(canvas);
+        }).catch(() => {});
+
+        const tools = [];
+        if (pages.length > 1) {
+          tools.push(['Earlier', 'left', () => movePage(index, -1), index === 0]);
+          tools.push(['Later', 'right', () => movePage(index, 1), index === pages.length - 1]);
+        }
+        tools.push(['Rotate', 'rotate', () => rotatePage(index)]);
+        tools.push(['Retake', 'camera', () => { replacing = index; captureScreen(); }]);
+        tools.push(['Delete', 'trash', () => removePage(index)]);
+        for (const [label, iconName, handler, disabled] of tools) {
+          const tool = button(label, handler, { variant: 'tool', iconName });
+          tool.disabled = Boolean(disabled);
+          if (label === focusLabel) tool.focus({ preventScroll: true });
+        }
+      }
+
+      function movePage(index, step) {
+        const target = index + step;
+        if (busy || target < 0 || target >= pages.length) return;
+        [pages[index], pages[target]] = [pages[target], pages[index]];
+        openPage(target, step < 0 ? 'Earlier' : 'Later');
+      }
+
+      async function rotatePage(index) {
+        if (busy) return;
+        busy = true;
+        const page = pages[index];
         try {
-          const [width, height] = imageDimensions(await file.arrayBuffer());
-          if (!width || !height || width * height > pixelLimit || Math.max(width, height) > 12000) {
-            message('Photo dimensions are too large.');
+          const rotation = (page.rotation + 1) % 4;
+          const thumb = await thumbnailFor(await renderPage({ ...page, rotation }, 520));
+          if (closed || stage !== 'page' || pages[index] !== page) {
+            URL.revokeObjectURL(thumb);
             return;
           }
-          if (closed || stage !== 'capture') return;
-          const bitmap = await createImageBitmap(file);
-
-          try {
-            if (closed || stage !== 'capture') return;
-            const canvas = copyImage(bitmap, bitmap.width, bitmap.height, 3200);
-            await loadSource(canvas);
-          } finally {
-            bitmap.close();
-          }
+          URL.revokeObjectURL(page.thumb);
+          page.thumb = thumb;
+          page.rotation = rotation;
+          busy = false;
+          openPage(index, 'Rotate');
         } catch {
-          if (!closed && stage === 'capture') message('Unable to open photo. Choose a JPG or PNG.');
+          if (!closed && stage === 'page') message('Unable to rotate page. Try again.');
         } finally {
-          busyImport = false;
+          busy = false;
         }
-      };
+      }
 
-      dialog.querySelector('.ap-close').onclick = requestClose;
-      dialog.addEventListener('cancel', event => { event.preventDefault(); requestClose(); });
+      async function removePage(index) {
+        if (busy) return;
+        if (!await confirmChoice('Delete page ' + (index + 1) + '?', 'Delete')) return;
+        if (closed || stage !== 'page' || !pages[index]) return;
+        URL.revokeObjectURL(pages.splice(index, 1)[0].thumb);
+        if (pages.length) {
+          review(Math.min(index, pages.length - 1));
+          toast('Page deleted');
+        } else {
+          captureScreen();
+        }
+      }
+
+      async function exportPdf() {
+        if (busy || !pages.length) return;
+        busy = true;
+        working('export', 'Creating PDF', 'Preparing ' + plural(pages.length, 'page'));
+        try {
+          const result = [];
+          let total = 0;
+          for (const page of pages) {
+            const blob = page.rotation ? await encode(await renderPage(page)) : page.blob;
+            total += blob.size;
+            result.push(new Uint8Array(await blob.arrayBuffer()));
+            if (closed || stage !== 'export') return;
+          }
+          if (total > outputLimit) {
+            busy = false;
+            review();
+            message('Scan is too large. Remove a page and try again.');
+            return;
+          }
+          close(result);
+        } catch {
+          if (!closed && stage === 'export') {
+            busy = false;
+            review();
+            message('Unable to create PDF. Try again.');
+          }
+        } finally {
+          busy = false;
+        }
+      }
+
+      gallery.onchange = () => void importPhoto(gallery);
+      photo.onchange = () => void importPhoto(photo);
+      dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        if (busy) return;
+        if (stage === 'page') review();
+        else void requestClose();
+      });
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden && stage === 'capture' && (stream || cameraRequest)) {
-          captureScreen(false, true);
+        if (stage !== 'capture') return;
+        if (document.hidden) {
+          if (stream || cameraRequest) {
+            pausedByVisibility = true;
+            stopCamera();
+          }
+        } else if (pausedByVisibility) {
+          pausedByVisibility = false;
+          resumeCamera?.();
         }
       }, { signal: lifetime.signal });
       window.addEventListener('beforeunload', event => {
@@ -614,7 +907,7 @@
       document.body.append(dialog);
       try {
         dialog.showModal();
-        captureScreen(true);
+        captureScreen();
       } catch (error) {
         close(null, error);
       }
