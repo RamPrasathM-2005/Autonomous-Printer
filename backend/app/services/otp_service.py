@@ -1,4 +1,5 @@
 import time
+import uuid
 import logging
 import threading
 from collections import deque
@@ -86,7 +87,7 @@ class OTPService:
         """
         order = db.query(Order).filter(Order.id == order_id).with_for_update().one()
         station_id = order.print_server_id
-        expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.OTP_TTL_MINUTES)
+        expires_at = datetime.now(timezone.utc) + timedelta(hours=settings.RELEASE_CODE_REFRESH_HOURS)
         # Deactivate any previous OTPs for this order
         existing = db.query(OTP).filter(OTP.order_id == order_id, OTP.active == True).all()
         for old in existing:
@@ -125,7 +126,7 @@ class OTPService:
         hashed_p1 = hash_release_code(otp_p1, station_id)
         encrypted_p1 = encrypt_value(otp_p1)
         hashed_p2 = hash_release_code(otp_p2, station_id)
-        expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.OTP_TTL_MINUTES)
+        expires_at = datetime.now(timezone.utc) + timedelta(hours=settings.RELEASE_CODE_REFRESH_HOURS)
 
         otp_record = db.query(OTP).filter(OTP.order_id == order_id).with_for_update().first()
         if otp_record is None:
@@ -199,6 +200,44 @@ class OTPService:
 
         db.flush()
         return otp_p1
+
+    @classmethod
+    def refresh_release_codes(cls, db: Session, order_id: str) -> None:
+        """Issue new codes and point the primary record at the selected printer."""
+        cls.generate_and_store_otp(db, order_id)
+        order = db.get(Order, order_id)
+        cfg = dict(order.print_settings or {})
+        selected = cfg.get("cups_printer_name") or cfg.get("selected_printer")
+        info = (cfg.get("printer_otps") or {}).get(selected) if selected else None
+        if isinstance(info, dict) and info.get("encrypted_value"):
+            record = db.query(OTP).filter(OTP.order_id == order_id, OTP.active == True).first()
+            if record:
+                record.otp_hash = info["otp_hash"]
+                record.encrypted_value = info["encrypted_value"]
+        db.flush()
+
+    @classmethod
+    def ensure_current_codes(cls, db: Session, order: Order) -> bool:
+        """Refresh a paid order's codes when they are older than the refresh period.
+
+        Codes never end an order: an elapsed code is replaced on the owner's next
+        visit, without another payment. Returns True when new codes were issued.
+        """
+        if order.status not in (OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.WAITING_FOR_OTP):
+            return False
+        active = db.query(OTP).filter(OTP.order_id == order.id, OTP.active == True).first()
+        if not code_expired(active) and (order.print_settings or {}).get("printer_otps"):
+            return False
+        if not db.query(PrintJob).filter(PrintJob.order_id == order.id).first():
+            db.add(PrintJob(id=f"job_{uuid.uuid4().hex[:12]}", order_id=order.id,
+                            server_id=order.print_server_id, status=PrintJobStatus.QUEUED, retry_count=0))
+            db.flush()
+        cls.refresh_release_codes(db, order.id)
+        order.status = OrderStatus.WAITING_FOR_OTP
+        order.updated_at = datetime.now(timezone.utc)
+        # No email: the customer is viewing the order and sees the new code there.
+        db.commit()
+        return True
 
     @staticmethod
     def get_otp_for_order(db: Session, order_id: str) -> tuple[str, None, dict]:
@@ -391,7 +430,7 @@ class OTPService:
             )
 
         if code_expired(otp_rec):
-            raise AppException(400, "OTP_EXPIRED", "Open the paid order to renew its release code.")
+            raise AppException(400, "OTP_EXPIRED", "This code was refreshed. Open your order to see the new code.")
 
         # 6. Check attempts lockout
         if otp_rec.attempt_count >= settings.MAX_OTP_ATTEMPTS:
@@ -430,8 +469,10 @@ class OTPService:
                 message="Payment has not been completed for this order."
             )
 
-        from app.services.document_retention import require_document
-        require_document(doc_rec)
+        # A paid order whose file is missing keeps its code and payment; the
+        # customer can upload the same file again or cancel for a refund.
+        from app.services.document_retention import require_printable
+        require_printable(db, order_rec, doc_rec, "release")
 
         # 9. Successful Verification: Reset attempts & clear rate limiter
         otp_rec.attempt_count = 0

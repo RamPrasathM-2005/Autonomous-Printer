@@ -81,7 +81,7 @@ def test_notify_order_status_resolution(db_session, test_print_server, test_user
         copies=1,
         amount=4.00,
         currency="INR",
-        status=OrderStatus.PRINTING
+        status=OrderStatus.COMPLETED
     )
     db_session.add(order)
     db_session.commit()
@@ -93,14 +93,14 @@ def test_notify_order_status_resolution(db_session, test_print_server, test_user
 
     monkeypatch.setattr(EmailService, "send_order_status_notification", staticmethod(fake_send))
 
-    sent = email_service.notify_order_status(db_session, order, OrderStatus.PRINTING)
+    sent = email_service.notify_order_status(db_session, order, OrderStatus.COMPLETED)
     assert sent is True
     assert captured == []
     deliver_notifications(db_session)
     assert len(captured) == 1
     assert captured[0]["email"] == test_user.email
     assert captured[0]["order_id"] == "ORD-NOTIF-001"
-    assert captured[0]["status"] == "PRINTING"
+    assert captured[0]["status"] == "COMPLETED"
     assert captured[0]["kwargs"]["station_name"] == test_print_server.name
     assert captured[0]["kwargs"]["document_name"] == "Assignment.pdf"
 
@@ -231,7 +231,7 @@ def test_resend_order_email_endpoint(client, test_user, test_print_server, db_se
     monkeypatch.setattr(
         email_service,
         "notify_order_status",
-        lambda db, ord_obj, st, extra_info=None: called.append(ord_obj.id) or True
+        lambda db, ord_obj, st, extra_info=None, force=False: called.append((ord_obj.id, force)) or True
     )
 
     res = client.post(
@@ -241,8 +241,60 @@ def test_resend_order_email_endpoint(client, test_user, test_print_server, db_se
     assert res.status_code == 200
     assert res.json()["status"] == "SUCCESS"
     assert res.json()["sent"] is True
-    assert called == ["ORD-RESEND-01"]
+    assert called == [("ORD-RESEND-01", True)]
     repeated = client.post(f"/api/orders/{order.id}/resend-email",
                            headers={"Authorization": f"Bearer {token}"})
     assert repeated.status_code == 429
-    assert called == ["ORD-RESEND-01"]
+    assert called == [("ORD-RESEND-01", True)]
+
+
+def test_customer_gets_two_order_emails_once_each(db_session, test_print_server, monkeypatch):
+    """Payment confirmed and print complete are the only order emails, each sent once."""
+    from app.db.models.email_notification import EmailNotification
+    order = Order(id="ORD-TWO-EMAILS", document_id="doc_two", print_server_id=test_print_server.id,
+                  print_settings={"notification_email": "two@example.com", "printer_selection_locked": True},
+                  total_pages=1, copies=1, amount=2.00, currency="INR", status=OrderStatus.WAITING_FOR_OTP)
+    db_session.add(order)
+    db_session.commit()
+
+    for status in (OrderStatus.WAITING_FOR_OTP, OrderStatus.WAITING_FOR_OTP, OrderStatus.PRINTING,
+                   OrderStatus.COMPLETED, OrderStatus.COMPLETED, OrderStatus.FAILED,
+                   OrderStatus.CANCELLED, OrderStatus.REFUNDED):
+        email_service.notify_order_status(db_session, order, status)
+    assert db_session.query(EmailNotification).count() == 2
+    assert order.print_settings["emails_sent"] == ["WAITING_FOR_OTP", "COMPLETED"]
+    # A customer-requested resend still goes out.
+    assert email_service.notify_order_status(db_session, order, OrderStatus.COMPLETED, force=True)
+    assert db_session.query(EmailNotification).count() == 3
+
+
+def test_payment_email_puts_code_first(monkeypatch):
+    monkeypatch.setattr(settings, "EMAIL_PROVIDER", "smtp")
+    sent = MagicMock(return_value=True)
+    monkeypatch.setattr(EmailService, "_dispatch_smtp", sent)
+    EmailService.send_order_status_notification(
+        "a@example.com", "ORD-1", "WAITING_FOR_OTP", recipient_name="Asha", otp_code="482913",
+        document_name="notes.pdf", total_pages=3, copies=1, amount=6.0)
+    _, subject, text, html = sent.call_args.args
+    assert subject == "Payment confirmed - Code 482913"
+    lines = text.splitlines()
+    assert lines[0] == "Hello Asha," and lines[2] == "Release code: 482913"
+    assert html.index("482913") < html.index("notes.pdf")
+
+
+def test_smtp_message_has_deliverability_headers(monkeypatch):
+    import email
+    monkeypatch.setattr(settings, "SMTP_USER", "print@example.com")
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "app-password")
+    monkeypatch.setattr(settings, "SMTP_FROM_EMAIL", "")
+    monkeypatch.setattr(settings, "SMTP_FROM_NAME", "Achuppori Cloud Print")
+    monkeypatch.setattr(settings, "ADMIN_EMAIL", "helpdesk@example.com")
+    smtp = MagicMock()
+    monkeypatch.setattr("smtplib.SMTP", smtp)
+    assert EmailService._dispatch_smtp("student@example.com", "Print complete - Order 1", "text", "<p>html</p>")
+    raw = smtp.return_value.__enter__.return_value.sendmail.call_args.args[2]
+    message = email.message_from_string(raw)
+    assert message["From"] == "Achuppori Cloud Print <print@example.com>"
+    assert message["Date"] and message["Message-ID"].endswith("@example.com>")
+    assert message["Reply-To"] == "helpdesk@example.com"
+    assert message["Auto-Submitted"] == "auto-generated"

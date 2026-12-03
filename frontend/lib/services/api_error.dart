@@ -99,6 +99,8 @@ class ApiError implements Exception {
       'Enter your code on the department touchscreen.',
     'PAYMENT_NOT_COMPLETED' =>
       'Complete payment before requesting a release code.',
+    'REFUND_DELAYED' =>
+      'Order cancelled. Your refund will be processed automatically.',
     'REFUND_FAILED' || 'REFUND_REVIEW_REQUIRED' =>
       'The refund needs review. Check its status with the attendant.',
     'MISSING_DOCUMENT' => 'Select a document.',
@@ -211,7 +213,7 @@ class ApiError implements Exception {
     'VALIDATION_ERROR' => 'Check your entries and try again.',
     'INVALID_OTP' ||
     'RELEASE_FAILED' => 'Code invalid, expired or already used.',
-    'OTP_EXPIRED' => 'Code expired. Reopen your paid order for a new code.',
+    'OTP_EXPIRED' => 'This code was refreshed. Open your order to see the new code.',
     'OTP_NOT_AVAILABLE' ||
     'OTP_ALREADY_ISSUED' => 'Release code unavailable. Check your order.',
     'OTP_UNAVAILABLE' => 'Unable to load the release code. Try again.',

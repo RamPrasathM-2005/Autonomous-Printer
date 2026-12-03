@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
+import '../models/order_notice.dart';
 import '../models/order.dart';
 import '../models/user_profile.dart';
 import 'api_error.dart';
@@ -495,6 +496,32 @@ class CustomerAuthService {
     final list = data as List;
     return list
         .map((item) => PrintOrder.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Order notices for the nav-bar bell; empty when signed out.
+  Future<List<OrderNotice>> fetchOrderNotices() async {
+    final token = await getValidAccessToken();
+    if (token == null) return [];
+    final res = await _client
+        .get(
+          Uri.parse('$_baseUrl/api/orders/notifications'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+        )
+        .timeout(const Duration(seconds: 12));
+    final data = _decodeResponse(res);
+    if (res.statusCode >= 400) {
+      throw ApiError.fromResponse(
+        data,
+        statusCode: res.statusCode,
+        authentication: true,
+      );
+    }
+    return (data as List)
+        .map((item) => OrderNotice.fromJson(item as Map<String, dynamic>))
         .toList();
   }
 }

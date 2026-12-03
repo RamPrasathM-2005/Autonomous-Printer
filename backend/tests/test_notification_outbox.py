@@ -30,9 +30,8 @@ def test_claim_enqueues_without_smtp(db_session, test_print_server, monkeypatch)
     db_session.commit()
     assert job_service.claim_job(db_session, test_print_server.id, job.id)
     send.assert_not_called()
-    queued = db_session.query(EmailNotification).one()
-    assert 'user@example.invalid' not in queued.payload
-    assert json.loads(decrypt_value(queued.payload))['status'] == 'PRINTING'
+    # Printing started is not a customer email.
+    assert db_session.query(EmailNotification).count() == 0
 
 
 def test_failed_delivery_retries_and_success_removes_payload(db_session, monkeypatch):

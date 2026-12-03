@@ -432,6 +432,8 @@ class OrderService:
         # Helper to flag documents for cleanup
         def _flag_documents_cleanup():
             doc = db.query(Document).filter(Document.id == order.document_id).first()
+            if doc:
+                doc.retention_hold = False
             if doc and doc.status == DocumentStatus.ACTIVE:
                 doc.status = DocumentStatus.CLEANUP_PENDING
             items = (order.print_settings or {}).get("items", [])

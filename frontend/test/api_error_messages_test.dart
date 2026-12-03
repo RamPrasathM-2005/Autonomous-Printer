@@ -62,7 +62,7 @@ void main() {
       }, authentication: true).message,
       'Verification code expired. Request a new code.',
     );
-    expect(ApiError.fromCode('OTP_EXPIRED').message, contains('paid order'));
+    expect(ApiError.fromCode('OTP_EXPIRED').message, contains('Open your order'));
   });
   test('refund and release errors do not assert unconfirmed outcomes', () {
     expect(

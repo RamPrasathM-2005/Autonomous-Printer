@@ -4,12 +4,16 @@ import ssl
 from html import escape
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.utils import formataddr, formatdate, make_msgid
 from typing import Optional, Dict, Any
 from sqlalchemy.orm import Session
 
 from app.config.settings import settings
 
 logger = logging.getLogger(__name__)
+
+# Customers get two order emails: payment confirmed (with the code) and print complete.
+CUSTOMER_EMAIL_STATUSES = ("WAITING_FOR_OTP", "COMPLETED")
 
 class EmailService:
     @staticmethod
@@ -29,10 +33,26 @@ class EmailService:
             logger.warning("[EMAIL] SMTP credentials incomplete; email was not sent.")
             return False
 
+        if from_email.lower() != smtp_user.lower():
+            # The From address must be the account that signs the mail (or a verified
+            # alias); otherwise SPF/DKIM do not align with it, DMARC fails, and the
+            # receiver files the message as spam or rejects it.
+            logger.warning("[EMAIL] SMTP_FROM_EMAIL differs from SMTP_USER; it must be a verified alias of that account.")
+
         msg = MIMEMultipart("alternative")
         msg["Subject"] = subject
-        msg["From"] = f"{from_name} <{from_email}>"
+        # formataddr encodes non-ASCII names correctly; a malformed From is a spam signal.
+        msg["From"] = formataddr((from_name, from_email))
         msg["To"] = clean_email
+        # Date and a Message-ID on the sender's own domain: missing or foreign IDs score as spam.
+        msg["Date"] = formatdate(localtime=False)
+        msg["Message-ID"] = make_msgid(domain=from_email.rsplit("@", 1)[-1])
+        reply_to = (settings.ADMIN_EMAIL or "").strip()
+        if reply_to and reply_to.lower() != from_email.lower():
+            msg["Reply-To"] = reply_to
+        # RFC 3834: marks the mail as automated transactional, so out-of-office
+        # replies are suppressed and filters treat it as a system notice.
+        msg["Auto-Submitted"] = "auto-generated"
 
         part1 = MIMEText(text_content, "plain", "utf-8")
         part2 = MIMEText(html_content, "html", "utf-8")
@@ -163,256 +183,77 @@ class EmailService:
             return False
 
         clean_status = (status or "").upper().strip()
-        status_badges = {
-            "WAITING_FOR_OTP": {
-                "title": "Print Order Ready for Release",
-                "badge_bg": "#EFF6FF",
-                "badge_color": "#1D4ED8",
-                "badge_text": "Ready for Release",
-                "subject": f"Print Order Confirmed - Release Code: {otp_code or order_id} | {order_id}",
-                "message": "Your print order has been confirmed and is waiting to be printed. Enter your release code at the station kiosk touchscreen to release and print your pages.",
-            },
-            "PRINTING": {
-                "title": "Printing in Progress",
-                "badge_bg": "#FEF3C7",
-                "badge_color": "#B45309",
-                "badge_text": "Printing in Progress",
-                "subject": f"Printing Started - Order #{order_id}",
-                "message": "Your print job has started. Please stand by at the printer tray to collect your printed pages.",
-            },
-            "COMPLETED": {
-                "title": "Print Job Completed",
-                "badge_bg": "#DCFCE7",
-                "badge_color": "#15803D",
-                "badge_text": "Completed",
-                "subject": f"Print Completed - Order #{order_id}",
-                "message": "Your document has been successfully printed. Please collect your pages from the printer tray.",
-            },
-            "FAILED": {
-                "title": "Print Job Failed",
-                "badge_bg": "#FEE2E2",
-                "badge_color": "#B91C1C",
-                "badge_text": "Failed",
-                "subject": f"Print Failed - Order #{order_id}",
-                "message": f"Your print job could not be completed. {error_message or 'The printer reported an error.'} Check your order for the current refund status.",
-            },
-            "REFUNDED": {
-                "title": "Refund Processed",
-                "badge_bg": "#F3E8FF",
-                "badge_color": "#6B21A8",
-                "badge_text": "Refunded",
-                "subject": f"Refund Processed - Order #{order_id}",
-                "message": f"A refund has been issued for your print order #{order_id}.",
-            },
-            "CANCELLED": {
-                "title": "Order Cancelled",
-                "badge_bg": "#F1F5F9",
-                "badge_color": "#475569",
-                "badge_text": "Cancelled",
-                "subject": f"Order Cancelled - #{order_id}",
-                "message": f"Your print order #{order_id} has been cancelled.",
-            },
-        }
+        paid = clean_status == "WAITING_FOR_OTP"
+        if paid:
+            title = "Payment confirmed"
+            subject = f"Payment confirmed - Code {otp_code}" if otp_code else f"Payment confirmed - Order {order_id}"
+            message = "Enter this code at the print station to print your document."
+        elif clean_status == "COMPLETED":
+            title = "Print complete"
+            subject = f"Print complete - Order {order_id}"
+            message = "Your document has been printed. Collect it from the printer."
+        else:
+            # Kept for direct callers; the customer flow only sends the two above.
+            title = f"Order {clean_status.replace('_', ' ').lower()}"
+            subject = f"{title.capitalize()} - Order {order_id}"
+            message = error_message or refund_status or ""
 
-        meta = status_badges.get(clean_status, {
-            "title": f"Order Status Update: {clean_status}",
-            "badge_bg": "#F1F5F9",
-            "badge_color": "#334155",
-            "badge_text": clean_status,
-            "subject": f"Order Update: {clean_status} - #{order_id}",
-            "message": f"Your print order #{order_id} status is now {clean_status}.",
-        })
-
-        name_greeting = f"Hello {recipient_name}," if recipient_name else "Hello,"
-
-        # Build Plain text representation
-        text_lines = [
-            f"Achuppori Cloud Print - {meta['title']}",
-            "",
-            name_greeting,
-            "",
-            meta["message"],
-            "",
+        greeting = f"Hello {recipient_name}," if recipient_name else "Hello,"
+        # Brief summary: label, value pairs in display order; empty values are skipped.
+        summary = [
+            ("Order", order_id),
+            ("Document", document_name),
+            ("Pages", f"{total_pages} x {copies or 1} copies" if total_pages is not None else None),
+            ("Amount", f"{currency} {amount:.2f}" if amount is not None else None),
+            ("Station", station_name),
+            ("Printer", printer_name),
         ]
-        if clean_status == "WAITING_FOR_OTP" and otp_code:
-            text_lines.extend([
-                f"RELEASE CODE: {otp_code}",
-                "Enter this code on the station touchscreen to start printing.",
-                "",
-            ])
-        text_lines.extend([
-            "Order Details:",
-            f"- Order ID: {order_id}",
-            f"- Status: {meta['badge_text']}",
-        ])
-        if station_name:
-            text_lines.append(f"- Station: {station_name}")
-        if printer_name:
-            text_lines.append(f"- Printer: {printer_name}")
-        if document_name:
-            text_lines.append(f"- Document: {document_name}")
-        if total_pages is not None:
-            text_lines.append(f"- Total Pages: {total_pages} (Copies: {copies or 1})")
-        if amount is not None:
-            text_lines.append(f"- Amount: {currency} {amount:.2f}")
-        if error_message and clean_status == "FAILED":
-            text_lines.append(f"- Reason: {error_message}")
-        if refund_status:
-            text_lines.append(f"- Refund Status: {refund_status}")
-        text_lines.extend([
-            "",
-            "-- Achuppori Cloud Print Support"
-        ])
+        summary = [(label, str(value)) for label, value in summary if value]
+
+        # Plain text: greeting, code first, then the summary.
+        text_lines = [greeting, ""]
+        if paid and otp_code:
+            text_lines += [f"Release code: {otp_code}", ""]
+        if message:
+            text_lines += [message, ""]
+        text_lines += [f"{label}: {value}" for label, value in summary]
+        text_lines += ["", f"{settings.APP_NAME} Cloud Print"]
         text_content = "\n".join(text_lines)
 
-        subject = meta["subject"]
-        # Escape every dynamic string used in HTML; plain text above stays intact.
-        meta = {key: escape(str(value), quote=True) for key, value in meta.items()}
-        name_greeting = escape(name_greeting, quote=True)
-        order_id = escape(order_id, quote=True)
-        otp_code = escape(otp_code, quote=True) if otp_code else None
-        station_name = escape(station_name, quote=True) if station_name else None
-        printer_name = escape(printer_name, quote=True) if printer_name else None
-        document_name = escape(document_name, quote=True) if document_name else None
-        error_message = escape(error_message, quote=True) if error_message else None
-        refund_status = escape(refund_status, quote=True) if refund_status else None
-        currency = escape(currency, quote=True)
-
-        # Build OTP Box HTML if applicable
-        otp_box_html = ""
-        if clean_status == "WAITING_FOR_OTP" and otp_code:
-            otp_box_html = f"""
-              <div style="background-color: #EFF6FF; border: 1.5px dashed #3B82F6; border-radius: 12px; padding: 20px; text-align: center; margin: 20px 0 24px 0;">
-                <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #1D4ED8; margin-bottom: 6px;">Kiosk Release Code</div>
-                <div style="font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #1D4ED8; font-family: monospace;">{otp_code}</div>
-                <p style="margin: 8px 0 0 0; color: #475569; font-size: 13px;">Enter this 6-digit code on the station touchscreen to print.</p>
-              </div>
-            """
-
-        # Build summary table rows
-        rows_html = f"""
-          <tr>
-            <td style="padding: 8px 0; color: #64748B; font-size: 13px; width: 140px;">Order ID</td>
-            <td style="padding: 8px 0; color: #0F172A; font-size: 13px; font-weight: 600; font-family: monospace;">{order_id}</td>
-          </tr>
-          <tr>
-            <td style="padding: 8px 0; color: #64748B; font-size: 13px;">Status</td>
-            <td style="padding: 8px 0;">
-              <span style="display: inline-block; background-color: {meta['badge_bg']}; color: {meta['badge_color']}; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 6px;">
-                {meta['badge_text']}
-              </span>
-            </td>
-          </tr>
-        """
-        if station_name:
-            rows_html += f"""
-              <tr>
-                <td style="padding: 8px 0; color: #64748B; font-size: 13px;">Station</td>
-                <td style="padding: 8px 0; color: #0F172A; font-size: 13px; font-weight: 500;">{station_name}</td>
-              </tr>
-            """
-        if printer_name:
-            rows_html += f"""
-              <tr>
-                <td style="padding: 8px 0; color: #64748B; font-size: 13px;">Printer</td>
-                <td style="padding: 8px 0; color: #0F172A; font-size: 13px; font-weight: 500;">{printer_name}</td>
-              </tr>
-            """
-        if document_name:
-            rows_html += f"""
-              <tr>
-                <td style="padding: 8px 0; color: #64748B; font-size: 13px;">Document</td>
-                <td style="padding: 8px 0; color: #0F172A; font-size: 13px; font-weight: 500;">{document_name}</td>
-              </tr>
-            """
-        if total_pages is not None:
-            rows_html += f"""
-              <tr>
-                <td style="padding: 8px 0; color: #64748B; font-size: 13px;">Pages & Copies</td>
-                <td style="padding: 8px 0; color: #0F172A; font-size: 13px; font-weight: 500;">{total_pages} page(s) × {copies or 1} copy</td>
-              </tr>
-            """
-        if amount is not None:
-            rows_html += f"""
-              <tr>
-                <td style="padding: 8px 0; color: #64748B; font-size: 13px;">Total Amount</td>
-                <td style="padding: 8px 0; color: #0F172A; font-size: 13px; font-weight: 600;">{currency} {amount:.2f}</td>
-              </tr>
-            """
-        if error_message and clean_status == "FAILED":
-            rows_html += f"""
-              <tr>
-                <td style="padding: 8px 0; color: #B91C1C; font-size: 13px;">Failure Reason</td>
-                <td style="padding: 8px 0; color: #B91C1C; font-size: 13px; font-weight: 500;">{error_message}</td>
-              </tr>
-            """
-        if refund_status:
-            rows_html += f"""
-              <tr>
-                <td style="padding: 8px 0; color: #6B21A8; font-size: 13px;">Refund Status</td>
-                <td style="padding: 8px 0; color: #6B21A8; font-size: 13px; font-weight: 500;">{refund_status}</td>
-              </tr>
-            """
-
+        # HTML: every dynamic value is escaped; the plain text above stays raw.
+        esc = lambda value: escape(str(value), quote=True)
+        code_html = ""
+        if paid and otp_code:
+            code_html = (
+                '<div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;'
+                'padding:18px;text-align:center;margin:0 0 16px 0;">'
+                '<div style="font-size:12px;font-weight:600;color:#1D4ED8;margin-bottom:4px;">Release code</div>'
+                f'<div style="font-size:32px;font-weight:800;letter-spacing:8px;color:#1D4ED8;'
+                f'font-family:monospace;">{esc(otp_code)}</div></div>'
+            )
+        rows_html = "".join(
+            f'<tr><td style="padding:4px 0;color:#64748B;font-size:13px;width:110px;">{esc(label)}</td>'
+            f'<td style="padding:4px 0;color:#0F172A;font-size:13px;font-weight:500;">{esc(value)}</td></tr>'
+            for label, value in summary
+        )
+        message_html = (f'<p style="margin:0 0 16px 0;color:#475569;font-size:14px;line-height:1.5;">'
+                        f'{esc(message)}</p>') if message else ""
         html_content = f"""<!DOCTYPE html>
 <html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{meta['title']}</title>
-</head>
-<body style="margin: 0; padding: 0; background-color: #F8FAFC; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #F8FAFC; padding: 30px 15px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" style="max-width: 520px; background-color: #FFFFFF; border-radius: 16px; border: 1px solid #E2E8F0; overflow: hidden; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);">
-          <!-- Header -->
-          <tr>
-            <td style="background-color: #2563EB; padding: 22px 28px; text-align: center;">
-              <h1 style="margin: 0; color: #FFFFFF; font-size: 19px; font-weight: 700; letter-spacing: 0.5px;">Achuppori Cloud Print</h1>
-            </td>
-          </tr>
-          <!-- Body -->
-          <tr>
-            <td style="padding: 28px;">
-              <p style="margin: 0 0 14px 0; color: #334155; font-size: 14px; font-weight: 500;">
-                {name_greeting}
-              </p>
-              <h2 style="margin: 0 0 10px 0; color: #0F172A; font-size: 18px; font-weight: 700;">
-                {meta['title']}
-              </h2>
-              <p style="margin: 0 0 18px 0; color: #475569; font-size: 14px; line-height: 1.5;">
-                {meta['message']}
-              </p>
-
-              {otp_box_html}
-
-              <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 18px; margin: 18px 0;">
-                <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #64748B; margin-bottom: 12px;">Order Summary</div>
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                  {rows_html}
-                </table>
-              </div>
-
-              <hr style="border: none; border-top: 1px solid #E2E8F0; margin: 20px 0;">
-
-              <p style="margin: 0; color: #94A3B8; font-size: 12px; line-height: 1.4;">
-                This is an automated status notification regarding order {order_id}. If you have questions, contact station attendants.
-              </p>
-            </td>
-          </tr>
-          <!-- Footer -->
-          <tr>
-            <td style="background-color: #F8FAFC; padding: 16px 28px; text-align: center; border-top: 1px solid #E2E8F0;">
-              <p style="margin: 0; color: #94A3B8; font-size: 11px;">
-                © {settings.APP_NAME} Autonomous Cloud Print. All rights reserved.
-              </p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>{esc(title)}</title></head>
+<body style="margin:0;padding:24px 12px;background:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center">
+    <table role="presentation" width="100%" style="max-width:480px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;">
+      <tr><td style="padding:24px;">
+        <p style="margin:0 0 4px 0;color:#334155;font-size:14px;">{esc(greeting)}</p>
+        <h2 style="margin:0 0 16px 0;color:#0F172A;font-size:18px;">{esc(title)}</h2>
+        {code_html}
+        {message_html}
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-top:1px solid #E2E8F0;padding-top:8px;">{rows_html}</table>
+      </td></tr>
+    </table>
+    <p style="margin:12px 0 0 0;color:#94A3B8;font-size:11px;">{esc(settings.APP_NAME)} Cloud Print</p>
+  </td></tr></table>
 </body>
 </html>
 """
@@ -421,7 +262,7 @@ class EmailService:
         if provider == "smtp":
             return EmailService._dispatch_smtp(clean_email, subject, text_content, html_content)
         else:
-            logger.info(f"[EMAIL MOCK] To: {clean_email} | Subject: {meta['subject']} | Status: {clean_status}")
+            logger.info(f"[EMAIL MOCK] To: {clean_email} | Subject: {subject} | Status: {clean_status}")
             print(f"\n=======================================================", flush=True)
             print(f"[ACHUPPORI EMAIL STATUS] To: {clean_email} | Order: {order_id} | Status: {clean_status}", flush=True)
             if otp_code:
@@ -435,10 +276,12 @@ class EmailService:
         order: Any,
         new_status: Any,
         extra_info: Optional[Dict[str, Any]] = None,
+        force: bool = False,
     ) -> bool:
         """
-        Extracts order and recipient metadata, resolves email address, and dispatches
-        status notification email. Fails safely without raising exceptions.
+        Queue one of the two customer order emails: payment confirmed (with the
+        release code) and print complete. Each is sent once per order unless
+        `force` is set by the customer's resend request. Never raises.
         """
         try:
             if not getattr(settings, "ENABLE_EMAIL_STATUS_NOTIFICATIONS", True):
@@ -474,8 +317,12 @@ class EmailService:
                 return False
 
             status_str = new_status.value if hasattr(new_status, "value") else str(new_status)
-
+            if status_str not in CUSTOMER_EMAIL_STATUSES:
+                return False
             if status_str == "WAITING_FOR_OTP" and settings_dict.get("printer_selection_locked") is not True:
+                return False
+            sent_for = list(settings_dict.get("emails_sent") or [])
+            if status_str in sent_for and not force:
                 return False
 
             station_name = None
@@ -505,6 +352,8 @@ class EmailService:
             error_message = (extra_info or {}).get("error_message")
             refund_status = (extra_info or {}).get("refund_status")
 
+            if status_str not in sent_for:
+                order.print_settings = {**settings_dict, "emails_sent": sent_for + [status_str]}
             from app.services.notification_service import enqueue_notification
             return enqueue_notification(db, dict(
                 to_email=recipient_email,

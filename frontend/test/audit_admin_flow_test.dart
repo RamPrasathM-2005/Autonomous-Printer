@@ -22,7 +22,7 @@ void main() {
       'color_page_rate': 8.50,
       'base_fee': 0.50,
       'max_upload_mb': 20,
-      'otp_ttl_minutes': 10,
+      'release_code_refresh_hours': 24,
       'max_otp_attempts': 5,
       'max_print_retries': 2,
       'heartbeat_timeout_seconds': 60,

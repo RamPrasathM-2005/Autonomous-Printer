@@ -37,7 +37,18 @@ class Settings(BaseSettings):
     CAMPUS_UPLOAD_HOURLY_MB: int = Field(default=10240, ge=1024)
 
     # OTP Configuration & Rate Limiting
-    OTP_TTL_MINUTES: int = 30
+    # A paid order's release code never ends the order. It is replaced with a
+    # new code when the owner opens the order after this many hours.
+    RELEASE_CODE_REFRESH_HOURS: int = Field(default=24, ge=1, le=168)
+    # A printed document is deleted this many hours after the print completes.
+    PRINTED_DOCUMENT_RETENTION_HOURS: int = Field(default=2, ge=0, le=24)
+    # Paid orders not printed within this many days are cancelled and refunded
+    # (0 disables). Razorpay accepts normal refunds for about six months.
+    UNPRINTED_ORDER_REFUND_DAYS: int = Field(default=7, ge=0, le=150)
+    # A refund the gateway rejects (e.g. low Razorpay balance) is retried on
+    # this interval, then left for manual review after the attempt limit.
+    REFUND_RETRY_MINUTES: int = Field(default=30, ge=5, le=1440)
+    REFUND_MAX_ATTEMPTS: int = Field(default=48, ge=1, le=500)
     MAX_OTP_ATTEMPTS: int = 5
     MAX_PRINT_RETRIES: int = 2
     OTP_COOLDOWN_SECONDS: int = 60

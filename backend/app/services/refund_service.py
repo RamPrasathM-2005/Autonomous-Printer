@@ -1,7 +1,7 @@
 import uuid
 import re
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, and_
@@ -15,6 +15,33 @@ from app.utils.state_machine import validate_order_transition, validate_refund_t
 
 log = logging.getLogger(__name__)
 UNCERTAIN = "Gateway refund outcome needs review. Check Razorpay before retrying."
+# A definitive gateway rejection: the refund was not created and is safe to retry.
+REJECTED = "Gateway rejected refund: "
+REVIEW = "Manual review required. "
+
+
+def _utc(value):
+    return value.replace(tzinfo=timezone.utc) if value and value.tzinfo is None else value
+
+
+def _gateway_rejection(exc):
+    """Return the gateway's reason when Razorpay refused the request (HTTP 400)."""
+    cause = exc.__cause__ if isinstance(exc, AppException) else exc
+    try:
+        from razorpay.errors import BadRequestError
+    except ImportError:
+        return None
+    if isinstance(cause, BadRequestError):
+        return (str(cause) or "Request rejected")[:200]
+    return None
+
+
+def _audit(db, action, order, refund, detail=None):
+    from app.services.audit_service import audit_service
+    audit_service.log(db, action=action, actor_type="SYSTEM", user_id=order.user_id if order else None,
+                      entity_type="Refund", entity_id=refund.id,
+                      meta_data={"order_id": refund.order_id, "amount": float(refund.amount),
+                                 "attempt": refund.attempt_count or 0, "detail": detail})
 
 
 def _submit(gateway, payment, refund):
@@ -51,6 +78,11 @@ class RefundService:
             and_(Refund.status == RefundStatus.FAILED,
                  Refund.razorpay_refund_id == None,
                  Refund.error_message == UNCERTAIN),
+            and_(Refund.status == RefundStatus.FAILED,
+                 Refund.razorpay_refund_id == None,
+                 Refund.error_message.like(REJECTED + "%"),
+                 or_(Refund.next_attempt_at == None,
+                     Refund.next_attempt_at <= datetime.now(timezone.utc))),
         )).all()
         if not pending:
             return True
@@ -72,10 +104,26 @@ class RefundService:
         # Use the same lock order as refund creation and refresh after waiting.
         order = payment_service.lock_order(db, order_id)
         refund = db.query(Refund).filter(Refund.id == refund_id).with_for_update().populate_existing().first()
+        rejected = (refund is not None and refund.status == RefundStatus.FAILED and not refund.razorpay_refund_id
+                    and (refund.error_message or "").startswith(REJECTED))
         if (not order or not refund or refund.status not in (RefundStatus.PENDING, RefundStatus.PROCESSING, RefundStatus.FAILED)
-                or (refund.status == RefundStatus.FAILED and
+                or (refund.status == RefundStatus.FAILED and not rejected and
                     (refund.razorpay_refund_id or refund.error_message != UNCERTAIN))):
             db.rollback()
+            return
+        if rejected:
+            due = _utc(refund.next_attempt_at)
+            if due and due > datetime.now(timezone.utc):
+                db.rollback()
+                return
+            # The gateway created nothing, so the same idempotent request is retried.
+            validate_refund_transition(refund.status, RefundStatus.PENDING)
+            refund.status = RefundStatus.PENDING
+            db.commit()
+            try:
+                RefundService.process_refund(db, order_id, refund.reason)
+            except AppException:
+                return False
             return
         if refund.status == RefundStatus.PENDING:
             # Never-submitted intents are durable even if the request or worker
@@ -131,8 +179,10 @@ class RefundService:
             if order.status in (OrderStatus.CANCELLED, OrderStatus.FAILED, OrderStatus.EXPIRED):
                 order.status = OrderStatus.REFUNDED
         elif entity.get("status") == "failed":
+            # Bank-side failure after acceptance; the same refund id cannot be reused.
             refund.status = RefundStatus.FAILED
             refund.error_message = "Gateway reports refund failed. Manual review required."
+            _audit(db, "REFUND_FAILED_AT_GATEWAY", order, refund, entity.get("id"))
         db.commit()
         return refund.status != RefundStatus.FAILED
 
@@ -242,9 +292,26 @@ class RefundService:
             if refund.status == RefundStatus.COMPLETED or refund.razorpay_refund_id:
                 return refund
             refund.status = RefundStatus.FAILED
-            refund.error_message = UNCERTAIN
+            reason_text = _gateway_rejection(exc)
+            if reason_text is None:
+                refund.error_message = UNCERTAIN
+                db.commit()
+                raise AppException(502, "REFUND_FAILED", refund.error_message) from exc
+            from app.config.settings import settings
+            refund.attempt_count = (refund.attempt_count or 0) + 1
+            if refund.attempt_count >= settings.REFUND_MAX_ATTEMPTS:
+                refund.error_message = REVIEW + REJECTED + reason_text
+                refund.next_attempt_at = None
+                _audit(db, "REFUND_REVIEW_REQUIRED", order, refund, reason_text)
+            else:
+                refund.error_message = REJECTED + reason_text
+                refund.next_attempt_at = datetime.now(timezone.utc) + timedelta(minutes=settings.REFUND_RETRY_MINUTES)
+                if refund.attempt_count == 1:
+                    _audit(db, "REFUND_REJECTED", order, refund, reason_text)
+            log.error("Refund %s rejected by gateway (attempt %s)", refund.id, refund.attempt_count)
             db.commit()
-            raise AppException(502, "REFUND_FAILED", refund.error_message) from exc
+            raise AppException(502, "REFUND_DELAYED",
+                               "Refund could not be processed yet. It will be retried automatically.") from exc
 
         validate_refund_transition(refund.status, RefundStatus.COMPLETED)
         refund.status = RefundStatus.COMPLETED
@@ -268,5 +335,44 @@ class RefundService:
             pass
 
         return refund
+
+def refund_unprinted_orders(db, limit=20):
+    """Cancel and refund paid orders not printed within UNPRINTED_ORDER_REFUND_DAYS."""
+    from app.config.settings import settings
+    days = settings.UNPRINTED_ORDER_REFUND_DAYS
+    if not days:
+        return True
+    from app.services.order_service import order_service
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    ids = [row[0] for row in db.query(Order.id).join(Payment, Payment.order_id == Order.id).filter(
+        Order.status.in_((OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.WAITING_FOR_OTP)),
+        Payment.status == PaymentStatus.CAPTURED,
+        Order.created_at <= cutoff,
+    ).order_by(Order.created_at).limit(limit).all()]
+    db.commit()
+    reason = f"Not printed within {days} days"
+    success = True
+    for order_id in ids:
+        try:
+            order_service.cancel_order(db, order_id, reason=reason)
+        except AppException as exc:
+            # The cancellation and refund intent commit before gateway I/O, so a
+            # delayed refund is retried by reconciliation. Released jobs are skipped.
+            db.rollback()
+            if exc.error_code not in ("REFUND_FAILED", "REFUND_DELAYED", "GATEWAY_UNAVAILABLE"):
+                log.info("Auto refund skipped for %s (%s)", order_id, exc.error_code)
+                continue
+        except Exception as exc:
+            db.rollback()
+            success = False
+            log.warning("Auto refund failed for %s (%s)", order_id, type(exc).__name__)
+            continue
+        order = db.get(Order, order_id)
+        refund = db.query(Refund).filter_by(order_id=order_id).first()
+        if order and refund and order.status in (OrderStatus.CANCELLED, OrderStatus.REFUNDED):
+            _audit(db, "ORDER_AUTO_REFUNDED", order, refund, reason)
+            db.commit()
+    return success
+
 
 refund_service = RefundService()

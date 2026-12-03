@@ -4,7 +4,9 @@ import '../widgets/user_action.dart';
 
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter/services.dart';
 
 import '../config/theme.dart';
@@ -14,6 +16,7 @@ import '../models/print_server.dart';
 import '../services/api_error.dart';
 import '../services/api_service.dart';
 import '../services/order_recovery_service.dart';
+import '../services/print_file.dart';
 import '../widgets/invoice_preview_dialog.dart';
 import '../widgets/ui_state.dart';
 import '../widgets/receipt_printer.dart';
@@ -51,6 +54,8 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
   String? _errorMessage;
   Timer? _pollingTimer;
   bool _pollingInFlight = false;
+  bool _isRestoring = false;
+  bool _codeRefreshInFlight = false;
 
   String? _selectedPrinterName;
   bool _isPrinterLocked = false;
@@ -212,6 +217,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
         _order = updated;
         _errorMessage = updated.errorMessage;
       });
+      if (_codeElapsed && !_documentMissing) unawaited(_refreshReleaseCode());
 
       if (status == 'PRINTING' || status == 'RELEASED') {
         OrderRecoveryService().updateActiveStage('PRINTING');
@@ -251,6 +257,82 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
     } finally {
       _pollingInFlight = false;
     }
+  }
+
+  bool get _documentMissing => _order?.errorCode == 'DOCUMENT_MISSING';
+
+  bool get _isMergedOrder {
+    final items = _order?.printSettings.toJson()['items'];
+    return items is List && items.isNotEmpty;
+  }
+
+  bool get _codeElapsed {
+    final expiresAt = _otpData?.expiresAt;
+    return _canShowReleaseCode &&
+        expiresAt != null &&
+        DateTime.now().isAfter(expiresAt);
+  }
+
+  // An elapsed code is replaced by the server on request; no new payment.
+  Future<void> _refreshReleaseCode() async {
+    if (_codeRefreshInFlight || widget.loadOtp != null) return;
+    _codeRefreshInFlight = true;
+    try {
+      final otp = await _getOtp();
+      if (mounted) setState(() => _otpData = otp);
+    } catch (_) {
+    } finally {
+      _codeRefreshInFlight = false;
+    }
+  }
+
+  Future<void> _restoreDocument() async {
+    setState(() => _isRestoring = true);
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: printFileExtensions,
+      );
+      if (files.isEmpty || !mounted) return;
+      final picked = files.first;
+      final prepared = await preparePrintFile(
+        picked.name,
+        await readPrintFile(picked),
+      );
+      final doc = await _apiService.uploadDocumentBytes(
+        bytes: prepared.bytes,
+        filename: prepared.name,
+      );
+      await _apiService.restoreOrderDocument(widget.orderId, doc.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Document restored.'),
+          backgroundColor: AppTheme.success,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      await _fetchOtpAndOrder();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(userError(e)),
+          backgroundColor: AppTheme.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isRestoring = false);
+    }
+  }
+
+  Widget _buildDocumentRecovery() {
+    return OutlinedButton.icon(
+      onPressed: _isRestoring ? null : _restoreDocument,
+      icon: const Icon(Icons.upload_file_outlined, size: 18),
+      label: Text(_isRestoring ? 'Uploading...' : 'Upload Same File'),
+    );
   }
 
   String get _friendlyPrinterName {
@@ -546,7 +628,15 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                         const SizedBox(height: 14),
 
                         // 2. Printer selection (before lock - only when awaiting release)
-                        if (!_isPrinterLocked &&
+                        if (_documentMissing &&
+                            !_isMergedOrder &&
+                            _printStatus == 'WAITING') ...[
+                          _buildDocumentRecovery(),
+                          const SizedBox(height: 14),
+                        ],
+
+                        if (!_documentMissing &&
+                            !_isPrinterLocked &&
                             !_otpRevealed &&
                             _printStatus == 'WAITING') ...[
                           _buildPrinterSelector(),
@@ -616,6 +706,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
 
   // 1. Payment Summary
   bool get _canShowReleaseCode =>
+      _order?.errorCode != 'DOCUMENT_MISSING' &&
       _isPrinterLocked &&
       _otpRevealed &&
       _otpData != null &&
@@ -1172,10 +1263,10 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
         const SizedBox(height: 4),
         Text(
           _otpData?.expiresAt == null
-              ? 'Reopen this order to refresh the code'
-              : DateTime.now().isAfter(_otpData!.expiresAt!)
-              ? 'Code expired. Reopen this order to renew.'
-              : 'Code valid for ${_otpData!.expiresAt!.difference(DateTime.now()).inMinutes + 1} minutes',
+              ? 'Valid until printed'
+              : _codeElapsed
+              ? 'Issuing a new code...'
+              : 'Code changes after ${DateFormat('d MMM, h:mm a').format(_otpData!.expiresAt!.toLocal())}',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
         ),

@@ -75,8 +75,9 @@ class _AuthDialogState extends State<AuthDialog> {
       if (!mounted) return;
       setState(() {
         _dbDepartments = depts;
-        if (_dbDepartments.isNotEmpty) {
-          _selectedDepartment = _dbDepartments.first['name'] as String?;
+        // Drop a stale choice that is no longer offered; never preselect one.
+        if (!_dbDepartments.any((d) => d['name'] == _selectedDepartment)) {
+          _selectedDepartment = null;
         }
       });
     } catch (_) {}
@@ -226,12 +227,19 @@ class _AuthDialogState extends State<AuthDialog> {
           });
           return;
         }
+        if (_selectedDepartment == null) {
+          setState(() {
+            _error = 'Select your department';
+            _isBusy = false;
+          });
+          return;
+        }
 
         user = await _auth.studentSignup(
           fullName: name,
           rollNumber: roll,
           email: email,
-          department: _selectedDepartment ?? '',
+          department: _selectedDepartment!,
           otp: otp,
         );
       } else {
@@ -534,9 +542,17 @@ class _AuthDialogState extends State<AuthDialog> {
                               Icons.keyboard_arrow_down_rounded,
                               size: 18,
                             ),
-                            decoration: _googleStyleInputDecoration(
-                              label: 'Department',
+                            hint: const Text(
+                              'Select department',
+                              style: TextStyle(fontSize: 13),
                             ),
+                            // Keep the label up so the placeholder stays visible.
+                            decoration:
+                                _googleStyleInputDecoration(label: 'Department')
+                                    .copyWith(
+                                      floatingLabelBehavior:
+                                          FloatingLabelBehavior.always,
+                                    ),
                             items: _dbDepartments.map((dept) {
                               final name = dept['name'] as String? ?? '';
                               final code = dept['code'] as String? ?? '';

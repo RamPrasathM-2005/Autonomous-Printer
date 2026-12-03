@@ -106,6 +106,8 @@ async def lifespan(app: FastAPI):
         migrate_security_state(db)
         from app.services.storage_budget import migrate_storage_budget
         migrate_storage_budget(db)
+        from app.services.document_retention import backfill_holds
+        backfill_holds(db)
     _ensure_admin_user()
     _ensure_default_station()
     storage_service._ensure_directories()

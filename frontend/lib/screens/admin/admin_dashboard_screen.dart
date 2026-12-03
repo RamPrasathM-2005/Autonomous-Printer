@@ -798,6 +798,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     SizedBox(
                       width: 210,
                       child: AdminSelect<String>(
+                        clearable: true,
+                        clearValue: 'ALL',
                         value: deptNames.contains(_selectedDepartmentFilter)
                             ? _selectedDepartmentFilter
                             : 'ALL',
@@ -824,6 +826,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       width: 220,
                       height: 38,
                       child: AdminInput(
+                        clearable: true,
                         decoration: InputDecoration(
                           hintText: 'Search recent activity...',
                           hintStyle: const TextStyle(

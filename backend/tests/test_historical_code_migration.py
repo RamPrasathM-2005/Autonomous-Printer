@@ -22,6 +22,8 @@ def test_old_unreadable_code_only_skipped_when_no_longer_recoverable(
     otp.active = active
     if not active:
         order.status = OrderStatus.COMPLETED
+        # Completion releases the paid-order retention hold.
+        document.retention_hold = False
     db_session.commit()
     if active:
         with pytest.raises(InvalidToken):

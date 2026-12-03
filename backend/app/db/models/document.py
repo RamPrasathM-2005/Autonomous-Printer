@@ -1,6 +1,6 @@
 import enum
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, DateTime, Enum, ForeignKey, BigInteger
+from sqlalchemy import Column, Integer, String, DateTime, Enum, ForeignKey, BigInteger, Boolean
 from app.config.database import Base
 
 class DocumentStatus(str, enum.Enum):
@@ -26,3 +26,5 @@ class Document(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     expires_at = Column(DateTime, nullable=True)
     deleted_at = Column(DateTime, nullable=True)
+    # Set while a paid, unprinted order needs this file; suspends upload retention.
+    retention_hold = Column(Boolean, nullable=True, default=False)

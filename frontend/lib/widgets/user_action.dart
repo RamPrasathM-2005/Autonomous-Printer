@@ -8,6 +8,7 @@ import '../screens/otp_release_screen.dart';
 import '../screens/payment_screen.dart';
 import 'invoice_preview_dialog.dart';
 import 'auth_dialog.dart';
+import 'notification_bell.dart';
 
 class UserAction extends StatelessWidget {
   const UserAction({super.key});
@@ -41,26 +42,32 @@ class UserAction extends StatelessWidget {
           );
         }
 
-        return Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: IconButton(
-            tooltip: user.displayName,
-            onPressed: () => _showProfileDialog(context, user),
-            style: IconButton.styleFrom(
-              backgroundColor: AppTheme.primarySurface,
-              foregroundColor: AppTheme.primaryDark,
-              side: const BorderSide(color: AppTheme.primaryBorder),
-              minimumSize: const Size(40, 40),
-            ),
-            icon: Text(
-              user.initials,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.primaryDark,
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            NotificationBell(user: user),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: IconButton(
+                tooltip: user.displayName,
+                onPressed: () => _showProfileDialog(context, user),
+                style: IconButton.styleFrom(
+                  backgroundColor: AppTheme.primarySurface,
+                  foregroundColor: AppTheme.primaryDark,
+                  side: const BorderSide(color: AppTheme.primaryBorder),
+                  minimumSize: const Size(40, 40),
+                ),
+                icon: Text(
+                  user.initials,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.primaryDark,
+                  ),
+                ),
               ),
             ),
-          ),
+          ],
         );
       },
     );
@@ -109,9 +116,6 @@ class _UserProfileModalState extends State<_UserProfileModal> {
       if (!mounted) return;
       setState(() {
         _dbDepartments = depts;
-        if (_department.isEmpty && _dbDepartments.isNotEmpty) {
-          _department = _dbDepartments.first['name'] as String? ?? '';
-        }
       });
     } catch (_) {}
   }
@@ -125,6 +129,10 @@ class _UserProfileModalState extends State<_UserProfileModal> {
 
   Future<void> _handleSave() async {
     if (_isBusy) return;
+    if (!_dbDepartments.any((d) => d['name'] == _department)) {
+      setState(() => _error = 'Select your department');
+      return;
+    }
     setState(() {
       _isBusy = true;
       _error = null;
@@ -394,15 +402,19 @@ class _UserProfileModalState extends State<_UserProfileModal> {
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
+                          // The saved department, or empty with a placeholder.
                           value:
                               _dbDepartments.any(
                                 (d) => d['name'] == _department,
                               )
                               ? _department
-                              : (_dbDepartments.isNotEmpty
-                                    ? _dbDepartments.first['name'] as String?
-                                    : null),
+                              : null,
+                          hint: const Text(
+                            'Select department',
+                            style: TextStyle(fontSize: 13),
+                          ),
                           decoration: const InputDecoration(
+                            floatingLabelBehavior: FloatingLabelBehavior.always,
                             labelText: 'Department',
                             prefixIcon: Icon(
                               Icons.account_balance_outlined,

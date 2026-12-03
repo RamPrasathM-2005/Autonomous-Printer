@@ -53,6 +53,7 @@ class CleanupService:
                 storage_service.delete_file(doc.storage_key)
                 doc.status = DocumentStatus.EXPIRED if expired(doc) else DocumentStatus.DELETED
                 doc.deleted_at = datetime.now(timezone.utc)
+                doc.retention_hold = False
                 from app.services.storage_budget import release_document
                 release_document(db, doc.id)
                 deleted_count += 1

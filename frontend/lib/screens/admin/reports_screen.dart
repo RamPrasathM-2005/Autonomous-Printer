@@ -526,6 +526,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             final isMobile = constraints.maxWidth < 600;
 
             final scopeDropdown = AdminSelect<int?>(
+              clearable: true,
               value: _selectedDepartmentId,
               decoration: InputDecoration(
                 labelText: 'Reporting Scope',
@@ -564,6 +565,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             );
 
             final printerDropdown = AdminSelect<String?>(
+              clearable: true,
               value: _selectedPrinterId,
               decoration: InputDecoration(
                 labelText: 'Printer Fleet',
@@ -601,6 +603,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             );
 
             final colorDropdown = AdminSelect<bool?>(
+              clearable: true,
               value: _selectedColorMode,
               decoration: InputDecoration(
                 labelText: 'Print Type',
@@ -782,6 +785,20 @@ class _ReportsScreenState extends State<ReportsScreen>
                         ),
                         onPressed: _pickCustomDateRange,
                       ),
+                      if (_periodPreset != 'this_month') ...[
+                        const SizedBox(width: 2),
+                        AdminClearButton(
+                          label: 'period',
+                          onPressed: () {
+                            setState(() {
+                              _periodPreset = 'this_month';
+                              _customStartDate = null;
+                              _customEndDate = null;
+                            });
+                            _fetchAnalyticsReport();
+                          },
+                        ),
+                      ],
                     ],
                   ),
                 ),

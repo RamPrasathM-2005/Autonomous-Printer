@@ -64,7 +64,7 @@ def test_kiosk_release_expired_otp(agent_client):
         assert res.status_code == 400
         data = res.get_json()
         assert data["error"] == "OTP_EXPIRED"
-        assert "OTP Expired" in data["message"]
+        assert "refreshed" in data["message"]
 
 def test_kiosk_release_order_already_completed(agent_client):
     with patch("app.routes.local.backend_client.release_job") as mock_rel:

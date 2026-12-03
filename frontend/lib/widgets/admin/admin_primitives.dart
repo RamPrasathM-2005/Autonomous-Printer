@@ -60,7 +60,7 @@ InputDecoration _inputDecoration(InputDecoration? source) => InputDecoration(
 );
 
 /// Native editing, selection and keyboard behavior with external field labels.
-class AdminInput extends StatelessWidget {
+class AdminInput extends StatefulWidget {
   final TextEditingController? controller;
   final InputDecoration? decoration;
   final TextInputType? keyboardType;
@@ -70,6 +70,9 @@ class AdminInput extends StatelessWidget {
   final bool obscureText;
   final bool enabled;
   final TextCapitalization textCapitalization;
+
+  /// Shows a clear button beside the field while it has text.
+  final bool clearable;
   const AdminInput({
     super.key,
     this.controller,
@@ -81,23 +84,76 @@ class AdminInput extends StatelessWidget {
     this.obscureText = false,
     this.enabled = true,
     this.textCapitalization = TextCapitalization.none,
+    this.clearable = false,
   });
 
   @override
+  State<AdminInput> createState() => _AdminInputState();
+}
+
+class _AdminInputState extends State<AdminInput> {
+  TextEditingController? _own;
+  TextEditingController get _controller =>
+      widget.controller ?? (_own ??= TextEditingController());
+
+  @override
+  void dispose() {
+    _own?.dispose();
+    super.dispose();
+  }
+
+  void _clear() {
+    _controller.clear();
+    if (widget.onChanged != null) {
+      widget.onChanged!('');
+    } else {
+      widget.onSubmitted?.call('');
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => AdminField(
-    label: decoration?.labelText,
-    enabled: enabled,
-    child: TextField(
-      controller: controller,
-      decoration: _inputDecoration(decoration),
-      keyboardType: keyboardType,
-      onChanged: onChanged,
-      onSubmitted: onSubmitted,
-      maxLines: maxLines,
-      obscureText: obscureText,
-      enabled: enabled,
-      textCapitalization: textCapitalization,
-      style: const TextStyle(fontFamily: 'Manrope', fontSize: 13, height: 1.4),
+    label: widget.decoration?.labelText,
+    enabled: widget.enabled,
+    child: ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _controller,
+      builder: (context, value, _) => Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _controller,
+              decoration: _inputDecoration(widget.decoration),
+              keyboardType: widget.keyboardType,
+              onChanged: widget.onChanged,
+              onSubmitted: widget.onSubmitted,
+              maxLines: widget.maxLines,
+              obscureText: widget.obscureText,
+              enabled: widget.enabled,
+              textCapitalization: widget.textCapitalization,
+              style: const TextStyle(
+                fontFamily: 'Manrope',
+                fontSize: 13,
+                height: 1.4,
+              ),
+            ),
+          ),
+          if (widget.clearable && widget.enabled && value.text.isNotEmpty) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              onPressed: _clear,
+              tooltip: 'Clear search',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+              padding: EdgeInsets.zero,
+              icon: const Icon(
+                Icons.close_rounded,
+                size: 18,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ],
+        ],
+      ),
     ),
   );
 }

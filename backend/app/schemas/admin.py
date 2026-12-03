@@ -250,7 +250,7 @@ class AdminSystemSettings(BaseModel):
     color_page_rate: float
     base_fee: float
     max_upload_mb: int
-    otp_ttl_minutes: int
+    release_code_refresh_hours: int
     max_otp_attempts: int
     max_print_retries: int
     heartbeat_timeout_seconds: int
@@ -265,7 +265,7 @@ class AdminSystemSettingsUpdate(BaseModel):
     color_page_rate: Optional[float] = Field(default=None, ge=0.01, le=1000, allow_inf_nan=False)
     base_fee: Optional[float] = Field(default=None, ge=0, le=1000, allow_inf_nan=False)
     max_upload_mb: Optional[int] = Field(default=None, ge=1, le=100)
-    otp_ttl_minutes: Optional[int] = Field(default=None, ge=1, le=60)
+    release_code_refresh_hours: Optional[int] = Field(default=None, ge=1, le=168)
     max_otp_attempts: Optional[int] = Field(default=None, ge=1, le=10)
     max_print_retries: Optional[int] = Field(default=None, ge=0, le=5)
     heartbeat_timeout_seconds: Optional[int] = Field(default=None, ge=15, le=600)

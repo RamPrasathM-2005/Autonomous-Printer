@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../config/theme.dart';
 import '../models/document.dart';
 import '../services/document_bytes_cache.dart';
+import 'preview_page_label.dart';
 
 @JS('renderPdfToCanvas')
 external void _renderPdfToCanvas(
@@ -215,7 +216,11 @@ class _RealDocumentPreviewWidgetState extends State<RealDocumentPreviewWidget> {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: Text(
-                          'Page $_currentPage ? ${_pages.indexOf(_currentPage) + 1} of ${_pages.length} selected',
+                          previewPageLabel(
+                            _currentPage,
+                            _pages.indexOf(_currentPage) + 1,
+                            _pages.length,
+                          ),
                           style: const TextStyle(
                             fontSize: 10,
                             color: Colors.white,

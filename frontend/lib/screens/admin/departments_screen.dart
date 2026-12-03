@@ -471,6 +471,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                             width: 280,
                             grow: true,
                             child: AdminInput(
+                              clearable: true,
                               decoration: InputDecoration(
                                 hintText: 'Search departments',
                                 hintStyle: const TextStyle(
@@ -504,6 +505,8 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                           AdminFilter(
                             width: 200,
                             child: AdminSelect<String>(
+                              clearable: true,
+                              clearValue: 'name',
                               value: _sortBy,
                               items: const [
                                 DropdownMenuItem(

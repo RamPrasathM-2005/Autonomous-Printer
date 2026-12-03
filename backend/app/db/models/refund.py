@@ -26,3 +26,6 @@ class Refund(Base):
     
     refund_requested_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     refund_completed_at = Column(DateTime, nullable=True)
+    # Gateway rejections (e.g. insufficient balance) are retried with backoff.
+    attempt_count = Column(Integer, nullable=True, default=0)
+    next_attempt_at = Column(DateTime, nullable=True)

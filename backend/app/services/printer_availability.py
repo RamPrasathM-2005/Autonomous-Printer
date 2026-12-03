@@ -45,6 +45,13 @@ def eligible_order_printers(db, order):
 def order_problem(db, order, job):
     from app.db.models.printer import Printer
     from app.db.models.print_server import PrintServer
+    if order.status.value in ('PAID', 'JOB_QUEUED', 'WAITING_FOR_OTP'):
+        from app.db.models.document import Document
+        from app.services.document_retention import document_available
+        if not document_available(db.get(Document, order.document_id)):
+            if (order.print_settings or {}).get('items'):
+                return 'DOCUMENT_MISSING', 'Document unavailable. Cancel this order for a full refund.'
+            return 'DOCUMENT_MISSING', 'Document unavailable. Upload the same file again, or cancel for a full refund.'
     if order.status.value not in ('WAITING_FOR_OTP', 'RELEASED', 'PRINTING'):
         return (job.error_code, job.error_message) if job else (None, None)
     server = db.get(PrintServer, order.print_server_id)

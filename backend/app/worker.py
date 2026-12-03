@@ -45,6 +45,14 @@ def run_once():
             failed_stages.append("notifications")
             log.warning("Notification delivery pass failed")
         try:
+            from app.services.refund_service import refund_unprinted_orders
+            if refund_unprinted_orders(db) is False:
+                failed_stages.append("auto_refunds")
+        except Exception as exc:
+            db.rollback()
+            failed_stages.append("auto_refunds")
+            log.warning("Unprinted order refund pass failed: %s", type(exc).__name__)
+        try:
             from app.services.refund_service import refund_service
             if refund_service.reconcile_pending(db) is False:
                 failed_stages.append("refunds")

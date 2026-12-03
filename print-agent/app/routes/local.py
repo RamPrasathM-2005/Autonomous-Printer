@@ -80,7 +80,9 @@ def local_station_otp_release():
         if err_code == "INVALID_OTP":
             err_msg = "Invalid OTP. Please check the OTP and try again."
         elif err_code == "OTP_EXPIRED":
-            err_msg = "OTP Expired. Please generate/request a new OTP."
+            err_msg = "This code was refreshed. Open your order to see the new code."
+        elif err_code == "DOCUMENT_MISSING":
+            err_msg = "Document unavailable. Open your order to upload it again or cancel for a refund."
         elif err_code in ("ORDER_ALREADY_COMPLETED", "ALREADY_PRINTED"):
             err_msg = "This order has already been printed."
         elif err_code == "TOO_MANY_ATTEMPTS":

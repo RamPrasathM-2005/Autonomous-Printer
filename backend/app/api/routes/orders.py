@@ -85,8 +85,12 @@ def get_my_orders(
         release_code = None
         if o.status in [OrderStatus.WAITING_FOR_OTP, OrderStatus.PAID, OrderStatus.JOB_QUEUED] and (o.print_settings or {}).get("printer_selection_locked") is True:
             try:
-                plaintext, _, _ = otp_service.get_otp_for_order(db, o.id)
-                release_code = plaintext
+                from app.db.models.document import Document
+                from app.services.document_retention import document_available
+                if document_available(db.get(Document, o.document_id)):
+                    otp_service.ensure_current_codes(db, o)
+                    plaintext, _, _ = otp_service.get_otp_for_order(db, o.id)
+                    release_code = plaintext
             except Exception:
                 pass
 
@@ -109,6 +113,51 @@ def get_my_orders(
             )
         )
     return result
+
+@router.get("/notifications")
+def get_order_notifications(request: Request, db: Session = Depends(get_db)):
+    """The customer's two order notices, matching the two order emails.
+
+    Read-only: codes are never refreshed here, and a code is included only while
+    it is the current, valid code for an order that can still be printed.
+    """
+    _, customer = identity(request, db)
+    if not customer:
+        raise AppException(401, "UNAUTHENTICATED", "Please log in to view notifications.")
+    from app.db.models.document import Document
+    from app.services.document_retention import document_available
+
+    def utc(value):
+        return value.replace(tzinfo=timezone.utc) if value and value.tzinfo is None else value
+
+    # 50 most recent orders: O(n) with one job, OTP and document lookup per order.
+    items = []
+    for order in order_service.get_orders_for_user(db=db, user_id=customer.id):
+        cfg = order.print_settings or {}
+        sent = cfg.get("emails_sent") or []
+        document = db.get(Document, order.document_id)
+        name = document.original_filename if document else None
+        if order.status == OrderStatus.COMPLETED:
+            job = db.query(PrintJob).filter(PrintJob.order_id == order.id).first()
+            at = (job.completed_at if job and job.completed_at else order.updated_at) or order.created_at
+            items.append({"id": f"{order.id}:COMPLETED", "orderId": order.id, "kind": "PRINT_COMPLETE",
+                          "title": "Print complete", "document": name, "code": None,
+                          "at": utc(at).isoformat()})
+        if "WAITING_FOR_OTP" in sent or (cfg.get("printer_selection_locked") is True and order.status in (
+                OrderStatus.WAITING_FOR_OTP, OrderStatus.RELEASED, OrderStatus.PRINTING, OrderStatus.COMPLETED)):
+            code = None
+            if order.status == OrderStatus.WAITING_FOR_OTP and document_available(document):
+                active = db.query(OTP).filter(OTP.order_id == order.id, OTP.active == True).first()
+                if active and not code_expired(active):
+                    try:
+                        code, _, _ = otp_service.get_otp_for_order(db, order.id)
+                    except AppException:
+                        code = None
+            items.append({"id": f"{order.id}:PAID", "orderId": order.id, "kind": "PAYMENT_CONFIRMED",
+                          "title": "Payment confirmed", "document": name, "code": code,
+                          "at": utc(order.created_at).isoformat()})
+    items.sort(key=lambda item: item["at"], reverse=True)
+    return items[:20]
 
 @router.get("/active")
 def get_active_order(
@@ -190,17 +239,23 @@ def get_active_order(
         }
 
     if order.status in [OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.WAITING_FOR_OTP]:
-        from app.services.document_retention import require_document
+        from app.services.document_retention import document_available
         from app.db.models.document import Document
-        require_document(db.get(Document, order.document_id))
-        # Ensure active OTP exists without changing it if already valid
-        now = datetime.now(timezone.utc)
-        active_otp = db.query(OTP).filter(OTP.order_id == order.id, OTP.active == True).first()
-        if code_expired(active_otp) or not cur_settings.get("printer_otps"):
-            otp_service.generate_and_store_otp(db, order.id)
-            order.status = OrderStatus.WAITING_FOR_OTP
-            order.updated_at = now
-            db.commit()
+        if not document_available(db.get(Document, order.document_id)):
+            # Paid but the file is unavailable: the order (errorCode DOCUMENT_MISSING)
+            # offers re-upload or a refund; no release code is issued.
+            return {
+                "hasActiveOrder": True,
+                "stage": "WAITING_FOR_OTP",
+                "canUploadNew": True,
+                "selectedPrinter": cur_settings.get("cups_printer_name") or cur_settings.get("selected_printer"),
+                "printerSelectionLocked": cur_settings.get("printer_selection_locked", False),
+                "order": ord_resp,
+                "otp": None,
+            }
+        # Keep the current code; replace it only after the refresh period.
+        if otp_service.ensure_current_codes(db, order):
+            cur_settings = dict(order.print_settings or {})
 
         plaintext, expires_at, printer_otps = otp_service.get_otp_for_order(db, order.id)
         if not (order.print_settings or {}).get("printer_selection_locked"):
@@ -353,43 +408,13 @@ def get_order_otp(
     if not payment or order.status not in (OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.WAITING_FOR_OTP):
         raise AppException(400, "PAYMENT_NOT_COMPLETED", "Complete payment before requesting a release code.")
 
-    from app.services.document_retention import require_document
+    from app.services.document_retention import require_printable
     from app.db.models.document import Document
-    require_document(db.get(Document, order.document_id))
+    require_printable(db, order, db.get(Document, order.document_id), "view")
 
-    # Check if active OTP exists
-    now = datetime.now(timezone.utc)
-    active_otp = db.query(OTP).filter(OTP.order_id == order.id, OTP.active == True).first()
-
-    # Rule: The OTP must remain valid until it is successfully used to release the print job.
-    # Viewing the OTP, pressing Back, refreshing the browser, closing the application, or restarting
-    # the phone must never invalidate the OTP or require another payment.
-    cur_cfg = dict(order.print_settings or {})
-    if code_expired(active_otp) or not cur_cfg.get("printer_otps"):
-        # Provision print job if not already present
-        existing_job = db.query(PrintJob).filter(PrintJob.order_id == order.id).first()
-        if not existing_job:
-            job_id = f"job_{uuid.uuid4().hex[:12]}"
-            print_job = PrintJob(
-                id=job_id,
-                order_id=order.id,
-                server_id=order.print_server_id,
-                status=PrintJobStatus.QUEUED,
-                retry_count=0,
-                created_at=now
-            )
-            db.add(print_job)
-            db.flush()
-
-        otp_service.generate_and_store_otp(db, order.id)
-        order.status = OrderStatus.WAITING_FOR_OTP
-        order.updated_at = now
-        db.commit()
-        try:
-            from app.services.email_service import email_service
-            email_service.notify_order_status(db, order, OrderStatus.WAITING_FOR_OTP)
-        except Exception:
-            pass
+    # A paid code stays valid until the print is taken. After the refresh
+    # period it is replaced here, on the owner's visit, with no new payment.
+    otp_service.ensure_current_codes(db, order)
 
     plaintext, expires_at, printer_otps = otp_service.get_otp_for_order(db, order.id)
     cur_settings = dict(order.print_settings or {})
@@ -464,22 +489,7 @@ def select_order_printer(
     order.print_settings = current_settings
 
     # Rotate codes at confirmation so earlier leaked codes become invalid.
-    otp_service.generate_and_store_otp(db, order.id)
-    current_settings = dict(order.print_settings or {})
-
-    # Also update active OTP record in database to match the chosen printer
-    potps = current_settings.get("printer_otps", {})
-    p_info = potps.get(chosen_printer)
-    if not p_info:
-        for k, v in potps.items():
-            if isinstance(v, dict) and (v.get("cups_printer_name") == chosen_printer or v.get("printer_id") == chosen_printer):
-                p_info = v
-                break
-    if p_info and p_info.get("encrypted_value"):
-        otp_rec = db.query(OTP).filter(OTP.order_id == order.id, OTP.active == True).first()
-        if otp_rec:
-            otp_rec.otp_hash = p_info["otp_hash"]
-            otp_rec.encrypted_value = p_info["encrypted_value"]
+    otp_service.refresh_release_codes(db, order.id)
 
     db.commit()
     from app.services.email_service import email_service
@@ -531,7 +541,7 @@ def resend_order_email_endpoint(
     from app.utils.rate_limit import auth_limiter
     auth_limiter.check(f"order-email:{order.id}", limit=1, window=60)
     from app.services.email_service import email_service
-    sent = email_service.notify_order_status(db, order, order.status)
+    sent = email_service.notify_order_status(db, order, order.status, force=True)
     return {"status": "SUCCESS", "orderId": order.id, "sent": sent}
 
 

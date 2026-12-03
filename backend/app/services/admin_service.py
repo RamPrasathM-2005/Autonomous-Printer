@@ -890,9 +890,13 @@ class AdminService:
         for u in users:
             dept = db.query(Department).filter(Department.id == u.department_id).first() if u.department_id else None
             orders = db.query(Order).filter(Order.user_id == u.id).all()
-            total_orders = len(orders)
-            total_pages_sum = sum(o.total_pages or 0 for o in orders)
-            total_spent = sum(float(o.amount or 0.0) for o in orders)
+            # Abandoned checkouts are not orders; refunds are not spend.
+            paid = [o for o in orders if o.status.value in (
+                "PAID", "JOB_QUEUED", "WAITING_FOR_OTP", "RELEASED", "PRINTING", "COMPLETED")]
+            total_orders = len([o for o in orders if o.status.value != "CREATED"])
+            total_pages_sum = sum((o.total_pages or 0) * (o.copies or 1)
+                                  for o in paid if o.status.value == "COMPLETED")
+            total_spent = sum(float(o.amount or 0.0) for o in paid)
 
             user_items.append(AdminUserItem(
                 id=u.id,
@@ -1122,7 +1126,7 @@ class AdminService:
             color_page_rate=rates["color_rate"],
             base_fee=rates["base_fee"],
             max_upload_mb=settings.MAX_UPLOAD_MB,
-            otp_ttl_minutes=settings.OTP_TTL_MINUTES,
+            release_code_refresh_hours=settings.RELEASE_CODE_REFRESH_HOURS,
             max_otp_attempts=settings.MAX_OTP_ATTEMPTS,
             max_print_retries=settings.MAX_PRINT_RETRIES,
             heartbeat_timeout_seconds=settings.HEARTBEAT_TIMEOUT_SECONDS,

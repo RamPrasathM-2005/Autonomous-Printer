@@ -185,6 +185,9 @@ class PaymentService:
             except AppException as exc:
                 if exc.error_code not in {"DOCUMENT_EXPIRED", "DOCUMENT_MISSING"}:
                     raise
+                from app.db.models.document import Document
+                from app.services.document_retention import report_missing
+                report_missing(db, order, db.get(Document, order.document_id), "payment")
                 order.status = (OrderStatus.EXPIRED if exc.error_code == "DOCUMENT_EXPIRED"
                                 else OrderStatus.FAILED)
                 order.updated_at = datetime.now(timezone.utc)
@@ -202,6 +205,9 @@ class PaymentService:
                 # The persisted intent remains visible to the worker and staff.
                 logger.warning("Late capture refund deferred for %s", order.id)
             return {"success": False, "orderId": order.id, "status": order.status.value}
+        from app.db.models.document import Document
+        from app.services.document_retention import hold
+        hold(db.get(Document, order.document_id))
         order.status = OrderStatus.JOB_QUEUED
         if not db.query(PrintJob).filter(PrintJob.order_id == order.id).first():
             db.add(PrintJob(id=f"job_{uuid.uuid4().hex[:12]}", order_id=order.id,

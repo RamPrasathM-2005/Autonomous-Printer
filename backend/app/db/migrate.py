@@ -54,6 +54,8 @@ def migrate(target_engine=None, *, schema_only=False):
         with Session(target_engine) as db:
             migrate_security_state(db)
             migrate_storage_budget(db)
+            from app.services.document_retention import backfill_holds
+            backfill_holds(db)
     print("Database schema synchronized." if schema_only else
           "Database schema, release-code security and storage budgets migrated successfully.")
 

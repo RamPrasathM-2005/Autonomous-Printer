@@ -5,6 +5,7 @@ import '../config/theme.dart';
 import '../models/document.dart';
 import '../services/api_service.dart';
 import '../services/document_bytes_cache.dart';
+import 'preview_page_label.dart';
 
 class RealDocumentPreviewWidget extends StatefulWidget {
   final UploadedDocument document;
@@ -68,7 +69,7 @@ class _RealDocumentPreviewState extends State<RealDocumentPreviewWidget> {
                         : null,
                   ),
                   Text(
-                    'Page ${_pages[_index]} ? ${_index + 1} of ${_pages.length} selected',
+                    previewPageLabel(_pages[_index], _index + 1, _pages.length),
                     style: const TextStyle(color: Colors.white, fontSize: 12),
                   ),
                   IconButton(

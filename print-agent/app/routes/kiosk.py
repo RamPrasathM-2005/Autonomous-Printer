@@ -1218,8 +1218,11 @@ KIOSK_HTML = """<!DOCTYPE html>
           let errMsg = data.message || 'Incorrect OTP code. Please check your phone.';
 
           if (errCode === 'OTP_EXPIRED') {
-            errTitle = 'OTP Expired';
-            errMsg = 'OTP has expired. Please check your order status on your phone.';
+            errTitle = 'Code Refreshed';
+            errMsg = 'Open your order to see the new code.';
+          } else if (errCode === 'DOCUMENT_MISSING') {
+            errTitle = 'Document Unavailable';
+            errMsg = 'Open your order to upload it again or cancel for a refund.';
           } else if (errCode === 'ORDER_ALREADY_COMPLETED' || errCode === 'ALREADY_PRINTED') {
             errTitle = 'Already Printed';
             errMsg = 'This order has already been released. Check its status with the attendant.';

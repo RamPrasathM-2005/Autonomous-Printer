@@ -119,6 +119,10 @@ def test_admin_manual_failed_job_retry(client: TestClient, admin_user: User, adm
     db_session.add(doc)
     db_session.commit()
     db_session.refresh(doc)
+    from app.services.storage_service import storage_service
+    stored = storage_service.resolve_storage_key(doc.storage_key)
+    stored.parent.mkdir(parents=True, exist_ok=True)
+    stored.write_bytes(b"%PDF-1.4 test")
 
     order = Order(
         id="ORD-RETRY-TEST-001",

@@ -28,7 +28,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _colorRateCtrl = TextEditingController();
   final _feeCtrl = TextEditingController();
   final _uploadMbCtrl = TextEditingController();
-  final _otpTtlCtrl = TextEditingController();
+  final _codeRefreshCtrl = TextEditingController();
   final _otpAttemptsCtrl = TextEditingController();
   final _printRetriesCtrl = TextEditingController();
   final _heartbeatTimeoutCtrl = TextEditingController();
@@ -47,7 +47,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _colorRateCtrl.dispose();
     _feeCtrl.dispose();
     _uploadMbCtrl.dispose();
-    _otpTtlCtrl.dispose();
+    _codeRefreshCtrl.dispose();
     _otpAttemptsCtrl.dispose();
     _printRetriesCtrl.dispose();
     _heartbeatTimeoutCtrl.dispose();
@@ -85,7 +85,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _colorRateCtrl.text = data['color_page_rate']?.toString() ?? '';
     _feeCtrl.text = data['base_fee']?.toString() ?? '';
     _uploadMbCtrl.text = data['max_upload_mb']?.toString() ?? '';
-    _otpTtlCtrl.text = data['otp_ttl_minutes']?.toString() ?? '';
+    _codeRefreshCtrl.text = data['release_code_refresh_hours']?.toString() ?? '';
     _otpAttemptsCtrl.text = data['max_otp_attempts']?.toString() ?? '';
     _printRetriesCtrl.text = data['max_print_retries']?.toString() ?? '';
     _heartbeatTimeoutCtrl.text =
@@ -104,7 +104,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final colorRate = double.tryParse(_colorRateCtrl.text.trim());
       final fee = double.tryParse(_feeCtrl.text.trim());
       final uploadMb = int.tryParse(_uploadMbCtrl.text.trim());
-      final otpTtl = int.tryParse(_otpTtlCtrl.text.trim());
+      final codeRefresh = int.tryParse(_codeRefreshCtrl.text.trim());
       final otpAttempts = int.tryParse(_otpAttemptsCtrl.text.trim());
       final retries = int.tryParse(_printRetriesCtrl.text.trim());
       final hbTimeout = int.tryParse(_heartbeatTimeoutCtrl.text.trim());
@@ -124,8 +124,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (uploadMb == null || uploadMb <= 0) {
         throw Exception('Max upload MB must be greater than zero.');
       }
-      if (otpTtl == null || otpTtl <= 0) {
-        throw Exception('OTP TTL must be greater than zero.');
+      if (codeRefresh == null || codeRefresh < 1 || codeRefresh > 168) {
+        throw Exception('Code refresh must be between 1 and 168 hours.');
       }
       if (otpAttempts == null || otpAttempts <= 0) {
         throw Exception('Max OTP attempts must be greater than zero.');
@@ -142,7 +142,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         'color_page_rate': colorRate,
         'base_fee': fee,
         'max_upload_mb': uploadMb,
-        'otp_ttl_minutes': otpTtl,
+        'release_code_refresh_hours': codeRefresh,
         'max_otp_attempts': otpAttempts,
         'max_print_retries': retries,
         'heartbeat_timeout_seconds': hbTimeout,
@@ -249,11 +249,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   AdminFieldRow(
                     children: [
                       AdminInput(
-                        controller: _otpTtlCtrl,
+                        controller: _codeRefreshCtrl,
                         keyboardType: TextInputType.number,
                         decoration: InputDecoration(
-                          labelText: 'Code expiry (minutes)',
-                          hintText: '1440',
+                          labelText: 'Code refresh (hours)',
+                          hintText: '24',
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
                           ),

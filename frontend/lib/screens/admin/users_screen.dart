@@ -1045,6 +1045,7 @@ class _UsersScreenState extends State<UsersScreen> {
                       width: 250,
                       grow: true,
                       child: AdminInput(
+                        clearable: true,
                         onChanged: (val) {
                           _searchQuery = val.trim();
                           _currentPage = 1;
@@ -1061,6 +1062,7 @@ class _UsersScreenState extends State<UsersScreen> {
                       width: 200,
                       child: AdminSelect<int?>(
                         label: 'Department',
+                        clearable: true,
                         value: _selectedDeptId,
                         items: [
                           const DropdownMenuItem<int?>(
@@ -1087,6 +1089,7 @@ class _UsersScreenState extends State<UsersScreen> {
                       width: 170,
                       child: AdminSelect<String?>(
                         label: 'Role',
+                        clearable: true,
                         value: _selectedRole,
                         items: const [
                           DropdownMenuItem<String?>(
@@ -1115,6 +1118,7 @@ class _UsersScreenState extends State<UsersScreen> {
                       width: 160,
                       child: AdminSelect<bool?>(
                         label: 'Status',
+                        clearable: true,
                         value: _selectedIsActive,
                         items: const [
                           DropdownMenuItem<bool?>(

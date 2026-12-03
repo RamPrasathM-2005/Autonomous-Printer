@@ -40,11 +40,6 @@ class JobService:
         order.status = OrderStatus.PRINTING
         order.updated_at = datetime.now(timezone.utc)
         db.commit()
-        try:
-            from app.services.email_service import email_service
-            email_service.notify_order_status(db, order, OrderStatus.PRINTING)
-        except Exception:
-            pass
         return True
 
     @staticmethod
@@ -149,10 +144,9 @@ class JobService:
                 order.status = OrderStatus.COMPLETED
                 order.updated_at = now
 
-            # Document can now be marked CLEANUP_PENDING
-            doc = db.query(Document).filter(Document.id == order.document_id).first()
-            if doc and doc.status == DocumentStatus.ACTIVE:
-                doc.status = DocumentStatus.CLEANUP_PENDING
+            # The print is taken: delete the file after the short post-print window.
+            from app.services.document_retention import release_after_print
+            release_after_print(db.query(Document).filter(Document.id == order.document_id).first(), now)
 
         elif target_status == PrintJobStatus.FAILED:
             job.error_code = update.errorCode

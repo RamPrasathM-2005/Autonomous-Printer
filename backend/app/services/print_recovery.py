@@ -28,6 +28,12 @@ def restore_document(db, order_id, document_id):
         raise AppException(409, "DOCUMENT_MISSING", "Upload the same document again.")
     # Restoring bytes must never renew retention or change the paid page selection.
     replacement.expires_at = original.expires_at or original.created_at + timedelta(hours=24)
+    # The paid order's hold moves to the restored copy.
+    replacement.retention_hold = bool(original.retention_hold)
+    original.retention_hold = False
+    settings_copy = dict(order.print_settings or {})
+    settings_copy.pop("document_missing_reported_at", None)
+    order.print_settings = settings_copy
     order.document_id = replacement.id
     audit_service.log(db, action="ORDER_DOCUMENT_RESTORED", actor_type="CUSTOMER", user_id=order.user_id,
                       entity_type="Order", entity_id=order.id,

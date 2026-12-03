@@ -769,6 +769,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                       width: 280,
                       grow: true,
                       child: AdminInput(
+                        clearable: true,
                         decoration: InputDecoration(
                           hintText: 'Search printers...',
                           prefixIcon: const Icon(Icons.search, size: 20),
@@ -785,6 +786,8 @@ class _PrintersScreenState extends State<PrintersScreen>
                     AdminFilter(
                       width: 180,
                       child: AdminSelect<String>(
+                        clearable: true,
+                        clearValue: 'ALL',
                         value: _statusFilter,
                         items: const [
                           DropdownMenuItem(

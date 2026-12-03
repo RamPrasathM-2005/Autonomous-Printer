@@ -160,9 +160,12 @@ class ReportService:
             copies = order.copies if (order and order.copies) else 1
             pages_per_copy = (order.total_pages if order and order.total_pages else (doc.page_count if doc and doc.page_count else 1))
             job_pages = pages_per_copy * copies
+            # College reports count printed pages and collected revenue only.
+            if (job.status.value if hasattr(job.status, "value") else str(job.status)) != PrintJobStatus.COMPLETED.value:
+                job_pages = 0
             total_pages += job_pages
 
-            if order and order.amount:
+            if order and order.amount and job_pages:
                 total_amount += float(order.amount)
 
             if job_is_color:
@@ -225,7 +228,7 @@ class ReportService:
                 }
             printer_data_map[p_id]["total_jobs"] += 1
             printer_data_map[p_id]["total_pages"] += job_pages
-            if order and order.amount:
+            if order and order.amount and job_pages:
                 printer_data_map[p_id]["total_amount"] += float(order.amount)
 
             if is_success:
@@ -604,6 +607,9 @@ class ReportService:
             copies = order.copies if (order and order.copies) else 1
             pages_per_copy = (order.total_pages if order and order.total_pages else (doc.page_count if doc and doc.page_count else 1))
             job_pages = pages_per_copy * copies
+            # College reports count printed pages and collected revenue only.
+            if (job.status.value if hasattr(job.status, "value") else str(job.status)) != PrintJobStatus.COMPLETED.value:
+                job_pages = 0
             system_total_pages += job_pages
 
             p_id = printer.id if printer else (
@@ -632,7 +638,7 @@ class ReportService:
             stats = job_stats_by_printer[p_id]
             stats["total_jobs"] += 1
             stats["total_pages"] += job_pages
-            if order and order.amount:
+            if order and order.amount and job_pages:
                 stats["total_amount"] += float(order.amount)
 
             if is_success:
@@ -841,9 +847,12 @@ class ReportService:
             copies = order.copies if (order and order.copies) else 1
             pages_per_copy = (order.total_pages if order and order.total_pages else (doc.page_count if doc and doc.page_count else 1))
             job_pages = pages_per_copy * copies
+            # College reports count printed pages and collected revenue only.
+            if (job.status.value if hasattr(job.status, "value") else str(job.status)) != PrintJobStatus.COMPLETED.value:
+                job_pages = 0
             total_pages += job_pages
 
-            if order and order.amount:
+            if order and order.amount and job_pages:
                 total_amount += float(order.amount)
 
             st_val = job.status.value if hasattr(job.status, "value") else str(job.status)
@@ -1172,9 +1181,12 @@ class ReportService:
             copies = order.copies if (order and order.copies) else 1
             pages_per_copy = (order.total_pages if order and order.total_pages else (doc.page_count if doc and doc.page_count else 1))
             job_pages = pages_per_copy * copies
+            # College reports count printed pages and collected revenue only.
+            if (job.status.value if hasattr(job.status, "value") else str(job.status)) != PrintJobStatus.COMPLETED.value:
+                job_pages = 0
             total_pages += job_pages
 
-            job_amount = float(order.amount) if order and order.amount else 0.0
+            job_amount = float(order.amount) if order and order.amount and job_pages else 0.0
             total_amount += job_amount
 
             if job_is_color:
@@ -1490,7 +1502,8 @@ class ReportService:
             duration = parsed_end - parsed_start
             prev_end = parsed_start
             prev_start = prev_end - duration
-            prev_count_query = db.query(PrintJob).filter(PrintJob.created_at >= prev_start, PrintJob.created_at < prev_end)
+            prev_count_query = db.query(PrintJob).filter(PrintJob.created_at >= prev_start, PrintJob.created_at < prev_end,
+                                                         PrintJob.status == PrintJobStatus.COMPLETED)
             if dept:
                 prev_count_query = prev_count_query.join(Order, Order.id == PrintJob.order_id).outerjoin(User, User.id == Order.user_id).filter(
                     or_(User.department_id == dept.id, Order.department == dept.name, Order.department == dept.code)

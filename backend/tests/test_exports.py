@@ -118,7 +118,7 @@ def test_generate_excel_and_pdf_exports(db_session):
         assert users_res.status_code == 200
         directory_user = next(item for item in users_res.json()['users'] if item['id'] == student.id)
         assert directory_user['total_orders'] == 1
-        assert directory_user['total_pages'] == 5
+        assert directory_user['total_pages'] == 10  # printed pages include copies, matching reports
         assert directory_user['total_spent'] == 50.0
         headers = {'Authorization': f'Bearer {token}'}
 

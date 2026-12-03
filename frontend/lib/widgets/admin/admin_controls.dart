@@ -11,6 +11,10 @@ class AdminSelect<T> extends StatefulWidget {
   final InputDecoration? decoration;
   final FormFieldValidator<T>? validator;
   final String? label;
+
+  /// Shows a clear button beside the field while the value differs from [clearValue].
+  final bool clearable;
+  final T? clearValue;
   const AdminSelect({
     super.key,
     this.value,
@@ -19,6 +23,8 @@ class AdminSelect<T> extends StatefulWidget {
     this.decoration,
     this.validator,
     this.label,
+    this.clearable = false,
+    this.clearValue,
   });
   @override
   State<AdminSelect<T>> createState() => _AdminSelectState<T>();
@@ -52,142 +58,172 @@ class _AdminSelectState<T> extends State<AdminSelect<T>> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            LayoutBuilder(
-              builder: (context, constraints) => MenuAnchor(
-                controller: _menu,
-                childFocusNode: _focus,
-                consumeOutsideTap: true,
-                alignmentOffset: const Offset(0, 4),
-                style: MenuStyle(
-                  backgroundColor: const WidgetStatePropertyAll(Colors.white),
-                  surfaceTintColor: const WidgetStatePropertyAll(
-                    Colors.transparent,
-                  ),
-                  padding: const WidgetStatePropertyAll(EdgeInsets.all(4)),
-                  elevation: const WidgetStatePropertyAll(2),
-                  shadowColor: const WidgetStatePropertyAll(Color(0x24101828)),
-                  minimumSize: WidgetStatePropertyAll(
-                    Size(constraints.maxWidth, 0),
-                  ),
-                  maximumSize: WidgetStatePropertyAll(
-                    Size(constraints.maxWidth, 296),
-                  ),
-                  shape: WidgetStatePropertyAll(
-                    RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(6),
-                      side: const BorderSide(color: AppTheme.adminBorder),
-                    ),
-                  ),
-                ),
-                builder: (context, controller, child) => Semantics(
-                  label: caption,
-                  expanded: controller.isOpen,
-                  child: OutlinedButton(
-                    focusNode: _focus,
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      minimumSize: const Size(0, 40),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 11,
-                      ),
-                      side: BorderSide(
-                        color: field.hasError
-                            ? const Color(0xFFB42318)
-                            : AppTheme.adminBorder,
-                      ),
-                    ),
-                    onPressed:
-                        widget.onChanged == null ||
-                            widget.items?.isNotEmpty != true
-                        ? null
-                        : () {
-                            controller.isOpen
-                                ? controller.close()
-                                : controller.open();
-                          },
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: DefaultTextStyle.merge(
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w400,
-                              color: AppTheme.textPrimary,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            child:
-                                selected?.child ??
-                                Text(widget.decoration?.hintText ?? 'Select'),
+            Row(
+              children: [
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => MenuAnchor(
+                      controller: _menu,
+                      childFocusNode: _focus,
+                      consumeOutsideTap: true,
+                      alignmentOffset: const Offset(0, 4),
+                      style: MenuStyle(
+                        backgroundColor: const WidgetStatePropertyAll(
+                          Colors.white,
+                        ),
+                        surfaceTintColor: const WidgetStatePropertyAll(
+                          Colors.transparent,
+                        ),
+                        padding: const WidgetStatePropertyAll(
+                          EdgeInsets.all(4),
+                        ),
+                        elevation: const WidgetStatePropertyAll(2),
+                        shadowColor: const WidgetStatePropertyAll(
+                          Color(0x24101828),
+                        ),
+                        minimumSize: WidgetStatePropertyAll(
+                          Size(constraints.maxWidth, 0),
+                        ),
+                        maximumSize: WidgetStatePropertyAll(
+                          Size(constraints.maxWidth, 296),
+                        ),
+                        shape: WidgetStatePropertyAll(
+                          RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(6),
+                            side: const BorderSide(color: AppTheme.adminBorder),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        const Icon(
-                          Icons.unfold_more_rounded,
-                          size: 16,
-                          color: AppTheme.textSecondary,
+                      ),
+                      builder: (context, controller, child) => Semantics(
+                        label: caption,
+                        expanded: controller.isOpen,
+                        child: OutlinedButton(
+                          focusNode: _focus,
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            minimumSize: const Size(0, 40),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 11,
+                            ),
+                            side: BorderSide(
+                              color: field.hasError
+                                  ? const Color(0xFFB42318)
+                                  : AppTheme.adminBorder,
+                            ),
+                          ),
+                          onPressed:
+                              widget.onChanged == null ||
+                                  widget.items?.isNotEmpty != true
+                              ? null
+                              : () {
+                                  controller.isOpen
+                                      ? controller.close()
+                                      : controller.open();
+                                },
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: DefaultTextStyle.merge(
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w400,
+                                    color: AppTheme.textPrimary,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  child:
+                                      selected?.child ??
+                                      Text(
+                                        widget.decoration?.hintText ?? 'Select',
+                                      ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              const Icon(
+                                Icons.unfold_more_rounded,
+                                size: 16,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ],
+                          ),
                         ),
+                      ),
+                      menuChildren: [
+                        for (final item
+                            in widget.items ?? <DropdownMenuItem<T>>[])
+                          MenuItemButton(
+                            onPressed: !item.enabled || widget.onChanged == null
+                                ? null
+                                : () {
+                                    field.didChange(item.value);
+                                    item.onTap?.call();
+                                    widget.onChanged?.call(item.value);
+                                  },
+                            style: ButtonStyle(
+                              minimumSize: WidgetStatePropertyAll(
+                                Size(
+                                  (constraints.maxWidth - 8).clamp(
+                                    0,
+                                    double.infinity,
+                                  ),
+                                  36,
+                                ),
+                              ),
+                              padding: const WidgetStatePropertyAll(
+                                EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 9,
+                                ),
+                              ),
+                              backgroundColor: WidgetStateProperty.resolveWith(
+                                (states) =>
+                                    states.contains(WidgetState.focused) ||
+                                        states.contains(WidgetState.hovered)
+                                    ? AppTheme.primarySurface
+                                    : null,
+                              ),
+                              shape: WidgetStatePropertyAll(
+                                RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                            ),
+                            trailingIcon: item.value == field.value
+                                ? const Icon(
+                                    Icons.check_rounded,
+                                    size: 16,
+                                    color: AppTheme.primaryDark,
+                                  )
+                                : const SizedBox(width: 16),
+                            child: DefaultTextStyle.merge(
+                              style: const TextStyle(
+                                fontFamily: 'Manrope',
+                                fontSize: 13,
+                                color: AppTheme.textPrimary,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              child: item.child,
+                            ),
+                          ),
                       ],
                     ),
                   ),
                 ),
-                menuChildren: [
-                  for (final item in widget.items ?? <DropdownMenuItem<T>>[])
-                    MenuItemButton(
-                      onPressed: !item.enabled || widget.onChanged == null
-                          ? null
-                          : () {
-                              field.didChange(item.value);
-                              item.onTap?.call();
-                              widget.onChanged?.call(item.value);
-                            },
-                      style: ButtonStyle(
-                        minimumSize: WidgetStatePropertyAll(
-                          Size(
-                            (constraints.maxWidth - 8).clamp(
-                              0,
-                              double.infinity,
-                            ),
-                            36,
-                          ),
-                        ),
-                        padding: const WidgetStatePropertyAll(
-                          EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                        ),
-                        backgroundColor: WidgetStateProperty.resolveWith(
-                          (states) =>
-                              states.contains(WidgetState.focused) ||
-                                  states.contains(WidgetState.hovered)
-                              ? AppTheme.primarySurface
-                              : null,
-                        ),
-                        shape: WidgetStatePropertyAll(
-                          RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
-                      ),
-                      trailingIcon: item.value == field.value
-                          ? const Icon(
-                              Icons.check_rounded,
-                              size: 16,
-                              color: AppTheme.primaryDark,
-                            )
-                          : const SizedBox(width: 16),
-                      child: DefaultTextStyle.merge(
-                        style: const TextStyle(
-                          fontFamily: 'Manrope',
-                          fontSize: 13,
-                          color: AppTheme.textPrimary,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        child: item.child,
-                      ),
-                    ),
+                if (widget.clearable &&
+                    widget.onChanged != null &&
+                    field.value != widget.clearValue) ...[
+                  const SizedBox(width: 4),
+                  AdminClearButton(
+                    label: caption,
+                    onPressed: () {
+                      field.didChange(widget.clearValue);
+                      widget.onChanged?.call(widget.clearValue);
+                    },
+                  ),
                 ],
-              ),
+              ],
             ),
             if (field.hasError)
               Padding(
@@ -421,5 +457,25 @@ class AdminFieldRow extends StatelessWidget {
               ],
             ],
           ),
+  );
+}
+
+/// Compact clear control shown beside an active admin filter.
+class AdminClearButton extends StatelessWidget {
+  final VoidCallback onPressed;
+  final String? label;
+  const AdminClearButton({super.key, required this.onPressed, this.label});
+  @override
+  Widget build(BuildContext context) => IconButton(
+    onPressed: onPressed,
+    tooltip: label == null ? 'Clear' : 'Clear $label',
+    visualDensity: VisualDensity.compact,
+    constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+    padding: EdgeInsets.zero,
+    icon: const Icon(
+      Icons.close_rounded,
+      size: 18,
+      color: AppTheme.textSecondary,
+    ),
   );
 }
