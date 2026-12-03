@@ -75,4 +75,37 @@ void main() {
     expect(find.text('1'), findsNothing);
     expect(find.text('2'), findsNothing);
   });
+
+  testWidgets('Cancelled order shows the refund state', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          appBar: AppBar(
+            actions: [
+              NotificationBell(
+                user: UserProfile(id: 8, role: 'USER'),
+                loadNotices: () async => [
+                  OrderNotice(
+                    id: 'o3:CANCELLED',
+                    orderId: 'o3',
+                    kind: 'ORDER_CANCELLED',
+                    title: 'Order cancelled',
+                    document: 'draft.pdf',
+                    note: 'Refund Rs. 4.00 completed',
+                    at: DateTime.utc(2026, 12, 3, 11),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('Notifications'));
+    await tester.pumpAndSettle();
+    expect(find.text('Order cancelled'), findsOneWidget);
+    expect(find.text('Refund Rs. 4.00 completed · draft.pdf'), findsOneWidget);
+    expect(find.byIcon(Icons.cancel_outlined), findsOneWidget);
+  });
 }

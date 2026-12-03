@@ -116,7 +116,8 @@ def get_my_orders(
 
 @router.get("/notifications")
 def get_order_notifications(request: Request, db: Session = Depends(get_db)):
-    """The customer's two order notices, matching the two order emails.
+    """The customer's order notices: payment confirmed, print complete, and
+    cancelled or failed paid orders with their refund state.
 
     Read-only: codes are never refreshed here, and a code is included only while
     it is the current, valid code for an order that can still be printed.
@@ -125,6 +126,7 @@ def get_order_notifications(request: Request, db: Session = Depends(get_db)):
     if not customer:
         raise AppException(401, "UNAUTHENTICATED", "Please log in to view notifications.")
     from app.db.models.document import Document
+    from app.db.models.refund import Refund, RefundStatus
     from app.services.document_retention import document_available
 
     def utc(value):
@@ -141,7 +143,7 @@ def get_order_notifications(request: Request, db: Session = Depends(get_db)):
             job = db.query(PrintJob).filter(PrintJob.order_id == order.id).first()
             at = (job.completed_at if job and job.completed_at else order.updated_at) or order.created_at
             items.append({"id": f"{order.id}:COMPLETED", "orderId": order.id, "kind": "PRINT_COMPLETE",
-                          "title": "Print complete", "document": name, "code": None,
+                          "title": "Print complete", "document": name, "code": None, "note": None,
                           "at": utc(at).isoformat()})
         if "WAITING_FOR_OTP" in sent or (cfg.get("printer_selection_locked") is True and order.status in (
                 OrderStatus.WAITING_FOR_OTP, OrderStatus.RELEASED, OrderStatus.PRINTING, OrderStatus.COMPLETED)):
@@ -154,8 +156,25 @@ def get_order_notifications(request: Request, db: Session = Depends(get_db)):
                     except AppException:
                         code = None
             items.append({"id": f"{order.id}:PAID", "orderId": order.id, "kind": "PAYMENT_CONFIRMED",
-                          "title": "Payment confirmed", "document": name, "code": code,
+                          "title": "Payment confirmed", "document": name, "code": code, "note": None,
                           "at": utc(order.created_at).isoformat()})
+        if order.status in (OrderStatus.CANCELLED, OrderStatus.REFUNDED, OrderStatus.FAILED):
+            # Only paid orders: an unpaid cancellation has no money to report.
+            refund = db.query(Refund).filter(Refund.order_id == order.id).first()
+            if refund is not None:
+                done = refund.status == RefundStatus.COMPLETED
+                amount = f"Rs. {float(refund.amount):.2f}"
+                failed = order.status == OrderStatus.FAILED
+                items.append({
+                    "id": f"{order.id}:CANCELLED", "orderId": order.id,
+                    "kind": "PRINT_FAILED" if failed else "ORDER_CANCELLED",
+                    "title": "Print failed" if failed else "Order cancelled",
+                    "document": name, "code": None,
+                    "note": f"Refund {amount} {'completed' if done else 'in progress'}",
+                    # Completion moves the notice up again so the refund is seen.
+                    "at": utc(refund.refund_completed_at if done and refund.refund_completed_at
+                              else refund.refund_requested_at).isoformat(),
+                })
     items.sort(key=lambda item: item["at"], reverse=True)
     return items[:20]
 

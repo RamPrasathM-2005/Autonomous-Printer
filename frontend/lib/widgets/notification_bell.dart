@@ -10,8 +10,9 @@ import '../screens/otp_release_screen.dart';
 import '../services/customer_auth_service.dart';
 import '../services/session_store.dart';
 
-/// Nav-bar bell listing the customer's order notices (payment confirmed with
-/// the release code, and print complete), the same two events as the emails.
+/// Nav-bar bell listing the customer's order notices: payment confirmed with
+/// the release code, print complete, and cancelled or failed orders with the
+/// refund state.
 class NotificationBell extends StatefulWidget {
   final UserProfile user;
 
@@ -172,11 +173,17 @@ class _NoticeTile extends StatelessWidget {
     return MenuItemButton(
       onPressed: () => onOpen(notice),
       leadingIcon: Icon(
-        notice.isPayment
+        notice.isProblem
+            ? Icons.cancel_outlined
+            : notice.isPayment
             ? Icons.check_circle_outline_rounded
             : Icons.print_outlined,
         size: 18,
-        color: notice.isPayment ? AppTheme.primary : AppTheme.success,
+        color: notice.isProblem
+            ? AppTheme.danger
+            : notice.isPayment
+            ? AppTheme.primary
+            : AppTheme.success,
       ),
       child: SizedBox(
         width: 230,

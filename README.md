@@ -1,159 +1,89 @@
-# Autonomous Printer (Achuppori)
+# Achuppori: Self-Service Campus Printing
 
-Autonomous Printer (Achuppori) is an automated, self-service campus printing system designed for multi-department deployment. The architecture decouples the cloud/server platform, student payment and ordering flows, and edge print hardware across campus labs.
+Achuppori lets students at National Engineering College print documents without waiting at a counter. A student uploads a file from their phone or laptop, pays online, walks to a department print station, enters a code on the touchscreen, and collects the pages. Nobody needs to staff the printer.
 
----
+## The problem it solves
 
-## System Architecture
+Printing on campus used to mean carrying a pen drive to a shop or a department office, waiting in a queue, and paying in cash. Staff had to handle files, collect money and keep records by hand. Achuppori moves all of that online:
+
+- Students print from their own device, any time a station is open.
+- Payment is online and recorded against each order, so there is no cash handling.
+- Printing starts only when the student is standing at the printer, so nobody else picks up their pages.
+- The college gets accurate records of pages printed and money collected per department, for its reports.
+
+## Who uses it
+
+| User | What they do |
+| --- | --- |
+| **Students** | Sign in with their college email, upload files, choose print options, pay, and release the print at a station. |
+| **Department administrators** | Manage printers and stations, set prices, watch printer status, handle refunds, and download usage reports. |
+| **Print stations** | A Raspberry Pi with a touchscreen beside each printer. It accepts release codes and sends jobs to the printer. |
+
+## How a print works
+
+1. **Sign in.** The student signs in with a one-time code sent to their college email. There are no passwords.
+2. **Upload.** PDF, Word (.docx), JPG or PNG files, up to 10 per order. The student sees a preview and can pick pages, copies, colour and double-sided printing.
+3. **Choose a station.** The app shows which departments have a printer ready.
+4. **Pay.** The price comes from the page count and the rates the administrator set. Payment goes through Razorpay.
+5. **Get the release code.** After payment the student picks a printer and receives a 6-digit code, both in the app and by email.
+6. **Release at the printer.** At the station, the student types the code on the touchscreen. The station downloads the document and prints it.
+7. **Done.** The order is marked complete and the student gets a "Print complete" email.
+
+## What students can count on
+
+- **The code works until the print is taken.** It does not expire. If it is not used within 24 hours, the app shows a fresh code; there is nothing to pay again.
+- **Money is returned automatically.** If a print fails, the order is cancelled, or it is not printed within 7 days, the payment is refunded.
+- **Files are not kept.** A printed document is deleted within 2 hours. An upload that was never paid for is deleted after 24 hours.
+- **Clear updates.** Two emails per order: payment confirmed (with the code) and print complete. The bell in the app also shows cancellations and refunds.
+- **Recovery when something goes wrong.** If a paid document goes missing, the student can upload the same file again or cancel for a full refund.
+
+## What administrators get
+
+- A dashboard of live printer and station status, including paper jams, empty toner and stations that are offline.
+- Printer, station, department and user management with search and filters.
+- Pricing control per page, for colour and black and white.
+- Reports of completed prints only: pages and revenue per department and per printer, exportable for college records.
+- An audit log of payments, refunds and administrative actions.
+
+## How the parts fit together
 
 ```text
-Student Mobile / Web Browser
-       |
-       | HTTPS (Order creation, PDF rendering, Razorpay payment)
-       v
-Central College Server (https://nec.edu.in/achuppori)
-  - Apache HTTPD Reverse Proxy (/achuppori/api/ -> 127.0.0.1:8010)
-  - FastAPI Application Container (Docker host network)
-  - Async Reconciliation and Refund Worker
-  - MySQL Database
-       ^
-       | Outbound Authenticated Polling & Heartbeats (Token-based)
-       v
-Department Print Agent (Raspberry Pi Node)
-  - Local CUPS Print Server (Raw 9100 / IPP 631)
-  - Physical Touchscreen Kiosk UI
-  - Hardware Print Engine
+Student phone / browser
+        |  upload, pay, view code
+        v
+College server (nec.edu.in/achuppori)
+  - Web app and API
+  - Background worker: emails, refunds, cleanup
+  - Database
+        ^
+        |  stations connect out to the server; the server never connects in
+        v
+Department print station (Raspberry Pi + touchscreen)
+        |
+        v
+     Printer
 ```
 
-The edge print agents communicate strictly outbound over HTTPS using per-station device tokens validated against SHA-256 hashes. The central server never requires inbound firewall openings to student labs or department subnets.
-
----
-
-## Core Components
-
-| Component | Technology | Role |
+| Part | Built with | Role |
 | --- | --- | --- |
-| **Frontend Web & Mobile** | Flutter / Dart | Responsive customer web app, Android APK, and administrative management dashboard. |
-| **Backend API** | FastAPI / Python 3.12+ | Document processing, OTP verification, Razorpay integration, role-based access control, and job routing. |
-| **Async Worker** | Python | Background email notification dispatch, order expiration, and automated refund processing. |
-| **Print Agent** | Python / CUPS / Flask | Edge daemon running on Raspberry Pi nodes managing local printer queues and touchscreen PIN release. |
+| Web and Android app | Flutter | Student ordering, payment and the administrator dashboard |
+| Backend API | FastAPI (Python) | Orders, documents, payments, release codes, reports |
+| Worker | Python | Emails, automatic refunds, file cleanup |
+| Print agent | Python, Flask, CUPS | Runs on each station, takes codes and drives the printer |
 
----
+## Security in short
 
-## Security Model
+- Students sign in with email codes only; no passwords are stored.
+- Each station has its own secret token, and stations only make outgoing connections, so department networks need no open ports.
+- Release codes are stored hashed and are tied to one printer.
+- Documents live only as long as the order needs them.
 
-1. **Passwordless Student Authentication:**
-   Students authenticate exclusively through institution email OTP verification, eliminating credential storage vulnerabilities.
-2. **Role-Based Token Lifecycles:**
-   - **Administrators:** Strict 6-hour access token TTL (`JWT_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES = 360`) and 1-day refresh token TTL for security compliance.
-   - **Students:** Long-lived 60-minute access token and 30-day refresh token for seamless mobile access.
-3. **Printer & Agent Isolation:**
-   All print agents authenticate with high-entropy 32-byte secret tokens validated via SHA-256 hashes stored in the database.
-4. **Data Privacy:**
-   Rendered documents are retained in secured storage during job processing and marked for automated cleanup post-printing or upon order cancellation.
+More detail is in [docs/SECURITY.md](docs/SECURITY.md).
 
----
+## For developers
 
-## Production Deployment (College Server)
+Setup, testing and deployment steps are in [docs/DEVELOPMENT_AND_DEPLOYMENT.md](docs/DEVELOPMENT_AND_DEPLOYMENT.md). The full design is described in the [architecture and developer handbook](docs/SOFTWARE_ARCHITECTURE_AND_DEVELOPER_HANDBOOK.md).
 
-The existing NEC installation serves `https://nec.edu.in/achuppori/`. The on-site developer needs the update bundle and its matching SHA-256 file in `~/Downloads`. Follow the [NEC server-room guide](docs/MANUAL_PRODUCTION_DEPLOYMENT.md) and the [Cloudflare cache instructions](docs/CLOUDFLARE_CACHE_RULE.md). For a first installation, use the [Docker and Apache setup guide](docs/DOCKER_APACHE_DEPLOYMENT.md).
-
-### Prepare the existing-server handoff
-
-Run these PowerShell commands from the repository root on the packaging workstation. The example uses the release ID and signed APKs specified in the server-room guide. It requires the [Android release files](docs/ANDROID_SECURITY_RELEASE.md), Docker with Linux containers, Flutter, and the release's verification record in `release-artifacts`. For a new release, update the guide's release ID, APK hashes and previous-server baseline before packaging.
-
-```powershell
-$r = 'release-20261202-r4'
-$out = 'release-artifacts'
-$image = "achuppori-backend:$r"
-docker buildx build --platform linux/amd64 --load -t $image backend
-if ($LASTEXITCODE -ne 0) { throw 'Backend image build failed' }
-python scripts/package_deployment.py --existing-nec --release $r --apk "$out/achuppori-1.0.8+15009.apk" --apk-x86-64 "$out/achuppori-1.0.8+15009-x86_64.apk"
-if ($LASTEXITCODE -ne 0) { throw 'Release packaging failed' }
-docker save -o "$out/achuppori-backend-$r-linux-amd64.tar" $image
-if ($LASTEXITCODE -ne 0) { throw 'Backend image export failed' }
-python scripts/package_update_bundle.py --release $r --verification "$out/RELEASE-VERIFICATION-$r.txt"
-if ($LASTEXITCODE -ne 0) { throw 'Handoff packaging failed' }
-```
-
-Transfer `release-artifacts/achuppori-update-bundle-release-20261202-r4.zip` together with its `.zip.sha256` file. Inside the ZIP, the server-room guide is named `MANUAL_DEPLOYMENT.md`.
-
----
-
-## Local Development Setup
-
-### Prerequisites
-- Python 3.12+
-- Flutter SDK 3.47.5 / Dart 3.13.4 or a compatible SDK satisfying frontend/pubspec.yaml
-
-### Run on a team laptop
-
-From the project root, use Python to start the API, worker and web app:
-
-```powershell
-python run-server.py setup
-python run-server.py run
-```
-
-Run setup on a new checkout. It creates missing local configuration and defaults a new backend to SQLite. Existing MySQL and other private settings are preserved. After pulling changes on a configured laptop, run `python run-server.py run` again. The launcher rebuilds changed frontend sources and prints the local URL.
-
-To include a configured print agent on the same computer, use `python run-local.py setup` and `python run-local.py run`. Use Ctrl+C to stop the services.
-
-Or run services individually:
-```bash
-# Backend API
-cd backend
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-
-# Async Worker
-cd backend
-python -m app.worker
-
-# Print Agent (Simulated CUPS on Windows)
-cd print-agent
-python -m uvicorn app.main:app --host 0.0.0.0 --port 5001 --reload
-
-# Frontend Web
-cd frontend
-flutter run -d chrome --web-port 3000
-```
-
----
-
-## Automated Verification & Testing
-
-Run all test suites before submitting changes:
-
-```bash
-# Backend tests
-cd backend
-python -m pytest tests -q
-
-# Print agent tests
-cd ../print-agent
-python -m pytest tests -q
-
-# Frontend static analyzer
-cd ../frontend
-flutter analyze --no-pub
-
-# Frontend tests
-flutter test --no-pub
-
-# Repository and launcher tests
-cd ..
-python -m pytest scripts/tests -q
-```
-
----
-
-## License & Ownership
+## License and ownership
 
 Developed for National Engineering College (Autonomous), Kovilpatti. All rights reserved.
-
-
-### Local launcher security configuration
-
-Local startup requires `ENVIRONMENT=development`; production uses the deployment scripts. The launcher creates independent local OTP keys outside the checkout under the current user's `.achuppori` directory and preserves them on later runs. An explicit missing `OTP_KEYRING_FILE` is an error and must be restored. Existing private environment files and database settings are preserved. Browser cookies use the local root path and selected local origin. The frontend uses the same-origin API proxy, including hot mode.
-
-Launcher verification: isolated API/migration/worker/frontend startup and guest-cookie creation passed; no production database or external payment/printer services were used. Physical agent and complete hot-reload browser behavior still require their configured environments. The security review ZIP predates these launcher corrections; rebuild a bundle before distributing the current source.

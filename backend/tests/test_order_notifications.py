@@ -36,3 +36,19 @@ def test_notifications_show_code_then_completion(client, test_user, test_print_s
 
 def test_notifications_require_login(client):
     assert client.get("/api/orders/notifications").status_code == 401
+
+
+def test_cancelled_paid_order_shows_refund_notice(client, test_user, test_print_server, gateway):
+    headers = {"Authorization": f"Bearer {get_auth_token(client, test_user)}"}
+    order_id = owned_paid_order(client, headers, test_print_server, gateway, "cancel.pdf")
+    confirm_printer(client, order_id, headers=headers)
+    assert client.post(f"/api/orders/{order_id}/cancel", headers=headers).status_code == 200
+
+    items = client.get("/api/orders/notifications", headers=headers).json()
+    cancelled = next(item for item in items if item["kind"] == "ORDER_CANCELLED")
+    assert cancelled["title"] == "Order cancelled"
+    assert cancelled["note"].startswith("Refund Rs. ") and cancelled["note"].endswith("completed")
+    assert cancelled["code"] is None
+    # The earlier payment notice no longer carries a usable code.
+    paid = next(item for item in items if item["kind"] == "PAYMENT_CONFIRMED")
+    assert paid["code"] is None
