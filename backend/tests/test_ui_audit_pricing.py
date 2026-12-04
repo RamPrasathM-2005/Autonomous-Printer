@@ -53,6 +53,9 @@ def test_saved_admin_prices_reach_new_gateway_orders(client, db_session, test_pr
         sent = gateway.orders[payment["razorpayOrderId"]]
         assert (sent["amount"], sent["currency"]) == (paise, "INR")
 
+    from app.db.models.printer import Printer
+    db_session.query(Printer).order_by(Printer.id).first().supports_color = True
+    db_session.commit()
     save(per_page_rate=2, color_page_rate=10, base_fee=0)
     mono = {"document_id": document("mono.pdf", 3), "settings": {"copies": 2}}
     colour = {"document_id": document("colour.pdf", 1), "settings": {"colour": True}}

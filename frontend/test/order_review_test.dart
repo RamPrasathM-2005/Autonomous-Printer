@@ -6,6 +6,8 @@ import 'package:frontend/screens/order_summary_screen.dart';
 import 'package:frontend/widgets/help_action.dart';
 import 'package:frontend/widgets/checkout_motion.dart';
 
+import 'station_fixture.dart';
+
 void main() {
   testWidgets('File limit is visible and clears when extra file is removed', (
     tester,
@@ -28,7 +30,8 @@ void main() {
       MaterialApp(
         home: OrderSummaryScreen(
           configs: docs.map((d) => DocumentPrintConfig(document: d)).toList(),
-          selectedStationId: 'station',
+          loadDepartments: () async => [],
+          loadStations: () async => [readyStation()],
           primaryDocument: docs.first,
         ),
       ),
@@ -75,7 +78,8 @@ void main() {
                   ),
                 )
                 .toList(),
-            selectedStationId: 'station',
+            loadDepartments: () async => [],
+            loadStations: () async => [readyStation()],
             primaryDocument: docs.first,
           ),
         ),

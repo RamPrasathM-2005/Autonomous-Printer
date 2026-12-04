@@ -89,6 +89,7 @@ def test_color_receipt_and_checkout_follow_current_capabilities(client, test_pri
     from tests.conftest import create_sample_pdf, checkout_payload
     mono, color = db_session.query(Printer).order_by(Printer.id).all()
     mono.supports_color = False
+    color.supports_color = True
     color.supports_duplex = False
     db_session.commit()
     doc = client.post('/api/documents/upload', files={'file': ('a.pdf', create_sample_pdf(1), 'application/pdf')}).json()['documentId']
@@ -101,18 +102,45 @@ def test_color_receipt_and_checkout_follow_current_capabilities(client, test_pri
             'settings': {'colour': True, 'sides': 'two-sided-long-edge'}}
     order_id = client.post('/api/orders', json=opts).json()['id']
     path = f'/api/orders/{order_id}/printers'
-    assert [p['id'] for p in client.get(path).json()] == [color.id]
+
+    def selectable():
+        return [p['id'] for p in client.get(path).json() if p['selectable']]
+
+    listed = {p['id']: p for p in client.get(path).json()}
+    assert listed[mono.id]['unavailable_reason'] == 'Black and white only'
+    assert listed[color.id]['unavailable_reason'] is None
+    assert selectable() == [color.id]
     other = {'X-Customer-Session': client.post('/api/sessions').json()['token']}
     assert client.get(path, headers=other).status_code == 404
     color.printer_status = 'OFFLINE'
     db_session.commit()
-    assert client.get(path).json() == []
+    assert selectable() == []
     assert client.post('/api/payments/create', json={'orderId': order_id}).json()['error'] == 'PRINTER_UNAVAILABLE'
     color.printer_status = 'READY'
     db_session.commit()
     assert client.post('/api/payments/verify', json=checkout_payload(client, gateway, order_id)).status_code == 200
-    assert [p['id'] for p in client.get(path).json()] == [color.id]
+    assert selectable() == [color.id]
     color.supports_color = False
     db_session.commit()
-    assert client.get(path).json() == []
+    assert selectable() == []
     assert client.post(f'/api/orders/{order_id}/printer', json={'printer_id': color.id}).status_code == 409
+
+
+def test_black_and_white_orders_never_use_colour_printers(client, test_print_server, gateway, db_session):
+    from tests.conftest import create_sample_pdf, checkout_payload
+    mono, color = db_session.query(Printer).order_by(Printer.id).all()
+    color.supports_color = True
+    db_session.commit()
+    doc = client.post('/api/documents/upload', files={'file': ('a.pdf', create_sample_pdf(1), 'application/pdf')}).json()['documentId']
+    order_id = client.post('/api/orders', json={'printServerId': test_print_server.id, 'documentId': doc}).json()['id']
+    assert client.post('/api/payments/verify', json=checkout_payload(client, gateway, order_id)).status_code == 200
+    listed = {p['id']: p for p in client.get(f'/api/orders/{order_id}/printers').json()}
+    assert listed[mono.id]['selectable'] and not listed[color.id]['selectable']
+    assert listed[color.id]['unavailable_reason'] == 'Colour prints only'
+    assert set(client.get(f'/api/orders/{order_id}/otp').json()['printerOtps']) == {mono.cups_printer_name}
+    assert client.post(f'/api/orders/{order_id}/printer', json={'printer_id': color.id}).status_code == 400
+    mono.supports_color = True
+    db_session.commit()
+    doc = client.post('/api/documents/upload', files={'file': ('b.pdf', create_sample_pdf(1), 'application/pdf')}).json()['documentId']
+    blocked = client.post('/api/orders', json={'printServerId': test_print_server.id, 'documentId': doc})
+    assert blocked.status_code == 400 and blocked.json()['error'] == 'BW_UNAVAILABLE'

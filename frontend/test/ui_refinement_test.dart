@@ -1,5 +1,3 @@
-import 'station_fixture.dart';
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -127,8 +125,6 @@ void main() {
             debugShowCheckedModeBanner: false,
             theme: AppTheme.userTheme,
             home: UploadScreen(
-              loadDepartments: () async => [],
-              loadStations: () async => [readyStation()],
               pickFiles: () async => [SamplePdf()],
               uploadDocument: (bytes, name) {
                 uploads++;

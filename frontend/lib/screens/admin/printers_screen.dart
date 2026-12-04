@@ -401,6 +401,8 @@ class _PrintersScreenState extends State<PrintersScreen>
     String selectedServerId =
         printer['server_id'] ?? (_agents.isNotEmpty ? _agents.first['id'] : '');
     bool isEnabled = printer['is_enabled'] != false;
+    bool supportsColor = printer['supports_color'] != false;
+    bool supportsDuplex = printer['supports_duplex'] != false;
     final uriCtrl = TextEditingController(text: printer['device_uri'] ?? '');
 
     final updated = await showDialog<bool>(
@@ -506,6 +508,36 @@ class _PrintersScreenState extends State<PrintersScreen>
                       isEnabled = val;
                     }),
                   ),
+                  AdminToggle(
+                    title: const Text(
+                      'Colour printer',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Off for black and white printers',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    value: supportsColor,
+                    contentPadding: EdgeInsets.zero,
+                    onChanged: (val) =>
+                        setDialogState(() => supportsColor = val),
+                  ),
+                  AdminToggle(
+                    title: const Text(
+                      'Double-sided',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                    value: supportsDuplex,
+                    contentPadding: EdgeInsets.zero,
+                    onChanged: (val) =>
+                        setDialogState(() => supportsDuplex = val),
+                  ),
                 ],
               ),
             ),
@@ -535,6 +567,8 @@ class _PrintersScreenState extends State<PrintersScreen>
                             'server_id': selectedServerId,
                             'department_id': selectedDeptId ?? 0,
                             'is_enabled': isEnabled,
+                            'supports_color': supportsColor,
+                            'supports_duplex': supportsDuplex,
                             if (uriCtrl.text.trim() !=
                                 (printer['device_uri'] ?? ''))
                               'device_uri': uriCtrl.text.trim(),

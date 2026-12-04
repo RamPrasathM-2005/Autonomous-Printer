@@ -15,6 +15,10 @@ class Printer {
   final List<String> supportedMedia;
   final String state;
 
+  /// Set by the order printers endpoint; station listings leave it true.
+  final bool selectable;
+  final String? unavailableReason;
+
   Printer({
     required this.id,
     required this.serverId,
@@ -31,13 +35,20 @@ class Printer {
     required this.supportsDuplex,
     required this.supportedMedia,
     required this.state,
+    this.selectable = true,
+    this.unavailableReason,
   });
 
-  bool get isAvailable => isActive && isEnabled && ['READY', 'BUSY'].contains(state.toUpperCase());
+  bool get isAvailable =>
+      isActive && isEnabled && ['READY', 'BUSY'].contains(state.toUpperCase());
+
+  bool get canSelect => selectable && isAvailable;
 
   factory Printer.fromJson(Map<String, dynamic> json) {
     final cupsName = json['cups_printer_name'] ?? json['cups_queue_name'] ?? '';
-    final name = json['display_name'] ?? (cupsName.isNotEmpty ? cupsName : 'Station Printer');
+    final name =
+        json['display_name'] ??
+        (cupsName.isNotEmpty ? cupsName : 'Station Printer');
     return Printer(
       id: json['id']?.toString() ?? '',
       serverId: json['server_id']?.toString() ?? '',
@@ -45,7 +56,9 @@ class Printer {
       displayName: name,
       model: json['model']?.toString(),
       location: json['location']?.toString(),
-      departmentId: json['department_id'] is int ? json['department_id'] : int.tryParse(json['department_id']?.toString() ?? ''),
+      departmentId: json['department_id'] is int
+          ? json['department_id']
+          : int.tryParse(json['department_id']?.toString() ?? ''),
       driver: json['driver'] ?? '',
       isDefault: json['is_default'] ?? false,
       isActive: json['is_active'] ?? true,
@@ -58,6 +71,8 @@ class Printer {
               .toList() ??
           ['A4'],
       state: json['printer_status'] ?? json['state'] ?? 'READY',
+      selectable: json['selectable'] ?? true,
+      unavailableReason: json['unavailable_reason']?.toString(),
     );
   }
 }
@@ -86,7 +101,8 @@ class PrintServer {
   });
 
   bool get isOnline => status.toUpperCase() == 'ONLINE';
-  bool get canAcceptJobs => isOnline && printers.any((printer) => printer.isAvailable);
+  bool get canAcceptJobs =>
+      isOnline && printers.any((printer) => printer.isAvailable);
 
   factory PrintServer.fromJson(Map<String, dynamic> json) {
     var rawPrinters = json['printers'] as List<dynamic>?;
@@ -101,7 +117,9 @@ class PrintServer {
       id: json['id'] ?? '',
       name: json['name'] ?? 'Print Station',
       location: json['location'] ?? 'Unknown Location',
-      departmentId: json['department_id'] is int ? json['department_id'] : int.tryParse(json['department_id']?.toString() ?? ''),
+      departmentId: json['department_id'] is int
+          ? json['department_id']
+          : int.tryParse(json['department_id']?.toString() ?? ''),
       status: json['status'] ?? 'OFFLINE',
       lastHeartbeat: json['last_heartbeat'],
       printerState: json['printer_state'] ?? 'UNKNOWN',

@@ -25,9 +25,24 @@ def available(printer, server):
     return printer.is_active and printer_state(printer, server) in ('READY', 'BUSY')
 
 
+def mismatch_reason(printer, config):
+    """Why a printer cannot take this order's settings, or None when it can.
+
+    Orders created with match_colour keep black and white jobs off colour printers.
+    Older orders without the flag keep their original rule.
+    """
+    colour = bool(config.get('colour', False))
+    if colour and not printer.supports_color:
+        return 'Black and white only'
+    if not colour and config.get('match_colour') and printer.supports_color:
+        return 'Colour prints only'
+    if config.get('sides', 'one-sided') != 'one-sided' and not printer.supports_duplex:
+        return 'Single-sided only'
+    return None
+
+
 def supports_settings(printer, config):
-    return ((not config.get('colour', False) or printer.supports_color) and
-            (config.get('sides', 'one-sided') == 'one-sided' or printer.supports_duplex))
+    return mismatch_reason(printer, config) is None
 
 
 def eligible_order_printers(db, order):

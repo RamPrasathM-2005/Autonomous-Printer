@@ -4,7 +4,6 @@ import 'package:frontend/models/document.dart';
 import 'package:frontend/models/order.dart';
 import 'package:frontend/models/pricing.dart';
 import 'package:frontend/screens/document_editor_screen.dart';
-import 'package:frontend/screens/upload_screen.dart';
 import 'package:frontend/widgets/invoice_preview_dialog.dart';
 
 void main() {
@@ -92,25 +91,6 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-
-  testWidgets('Empty station catalog cannot proceed', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: UploadScreen(
-          loadDepartments: () async => [],
-          loadStations: () async => [],
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('No printers are available right now.'), findsOneWidget);
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Continue'))
-          .onPressed,
-      isNull,
-    );
-  });
 
   testWidgets('Narrow invoice supports long customer metadata', (tester) async {
     tester.view.physicalSize = const Size(360, 800);

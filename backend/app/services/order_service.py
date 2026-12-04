@@ -106,13 +106,17 @@ class OrderService:
         from app.services.printer_availability import supports_settings
         needs_color = any(item.settings.colour for item in items_to_process)
         needs_duplex = any(item.settings.sides != "one-sided" for item in items_to_process)
-        requirements = {"colour": needs_color, "sides": "two-sided-long-edge" if needs_duplex else "one-sided"}
+        requirements = {"colour": needs_color, "match_colour": True,
+                        "sides": "two-sided-long-edge" if needs_duplex else "one-sided"}
         if not any(supports_settings(p, requirements) for p in available_printers):
+            kind = {"colour": needs_color, "match_colour": True}
+            if not any(supports_settings(p, kind) for p in available_printers):
+                if needs_color:
+                    raise AppException(400, "COLOR_UNAVAILABLE", "No colour printer is available at this location.")
+                raise AppException(400, "BW_UNAVAILABLE", "No black and white printer is available at this location.")
             if not needs_color:
-                raise AppException(400, "DUPLEX_UNAVAILABLE", "No available printer supports double-sided printing.")
-            if not needs_duplex:
-                raise AppException(400, "COLOR_UNAVAILABLE", "No available printer supports colour printing.")
-            raise AppException(400, "UNSUPPORTED_OPTIONS", "No available printer supports colour and duplex together.")
+                raise AppException(400, "DUPLEX_UNAVAILABLE", "No black and white printer here supports double-sided printing.")
+            raise AppException(400, "UNSUPPORTED_OPTIONS", "No colour printer here supports double-sided printing.")
 
         rates = get_print_rates(db)
         # Case 1: Single Document Order
@@ -171,6 +175,7 @@ class OrderService:
             single_settings["document_filename"] = document.original_filename
             single_settings["base_fee"] = rates["base_fee"]
             single_settings["source_category"] = item.sourceCategory
+            single_settings["match_colour"] = True
             if session_token:
                 single_settings["session_token"] = session_token
             notification_email = req.email.strip().lower() if getattr(req, "email", None) else None
@@ -326,6 +331,7 @@ class OrderService:
         # Save order with combined document and total amount
         combined_settings = req.settings.model_dump(by_alias=True) if req.settings else {}
         combined_settings["colour"] = any_colour
+        combined_settings["match_colour"] = True
         combined_settings["copies"] = 1
         combined_settings["sides"] = "two-sided-long-edge" if any_duplex else "one-sided"
         combined_settings["pageRange"] = "all"

@@ -24,7 +24,8 @@ class DocumentEditorScreen extends StatefulWidget {
 
 class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
   late int _copies;
-  late bool _isColor;
+  // Colour is chosen once for the whole order on the print options page.
+  late final bool _isColor;
   late String _rangeOption;
   late String _customRange;
   late String _sides;
@@ -76,7 +77,6 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
       paperSize: _paperSize,
       hasCustomSettings:
           widget.defaultConfig == null ||
-          _isColor != widget.defaultConfig!.isColor ||
           _sides != widget.defaultConfig!.sides ||
           _paperSize != widget.defaultConfig!.paperSize ||
           _orientation != widget.defaultConfig!.orientation ||
@@ -95,7 +95,6 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
         );
     setState(() {
       _copies = reset.copies;
-      _isColor = reset.isColor;
       _rangeOption = reset.rangeOption;
       _customRange = reset.customRange;
       _sides = reset.sides;
@@ -378,34 +377,6 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
                     style: TextStyle(color: AppTheme.danger),
                   ),
 
-                // Color Mode
-                _sectionLabel('Color Mode'),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _choiceCard(
-                        label: 'Black & White',
-                        detail:
-                            '₹${(widget.initialConfig.pricing?.monochromeRate ?? 0).toStringAsFixed(2)} / page',
-                        selected: !_isColor,
-                        onTap: () => setState(() => _isColor = false),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _choiceCard(
-                        label: 'Full Color',
-                        detail:
-                            '₹${(widget.initialConfig.pricing?.colorRate ?? 0).toStringAsFixed(2)} / page',
-                        selected: _isColor,
-                        onTap: () => setState(() => _isColor = true),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-
                 // Copies & Paper
                 Row(
                   children: [
@@ -548,50 +519,6 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
             ),
           );
         }).toList(),
-      ),
-    );
-  }
-
-  Widget _choiceCard({
-    required String label,
-    required String detail,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        decoration: BoxDecoration(
-          color: selected ? AppTheme.primarySurface : AppTheme.surfaceSubtle,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: selected ? AppTheme.primary : AppTheme.border,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected ? AppTheme.primary : AppTheme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              detail,
-              style: TextStyle(
-                fontSize: 11,
-                color: selected ? AppTheme.primary : AppTheme.textMuted,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

@@ -24,13 +24,11 @@ import '../services/web_drag_drop_service.dart';
 
 class PrintOptionsScreen extends StatefulWidget {
   final List<UploadedDocument> documents;
-  final String selectedStationId;
 
   PrintOptionsScreen({
     super.key,
     List<UploadedDocument>? documents,
     UploadedDocument? document,
-    this.selectedStationId = 'PRINT-SERVER-001',
   }) : documents = documents ?? (document != null ? [document] : []);
 
   UploadedDocument get primaryDocument => documents.isNotEmpty
@@ -129,6 +127,10 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
 
   void _applyGlobalSettingsToDefaults() {
     for (int i = 0; i < _configs.length; i++) {
+      // Colour applies to the whole order: one printer type prints it.
+      if (_configs[i].isColor != _globalIsColor) {
+        _configs[i] = _configs[i].copyWith(isColor: _globalIsColor);
+      }
       if (!_configs[i].hasCustomSettings) {
         _configs[i] = _configs[i].copyWith(
           copies: _configs[i].hasCustomCopies
@@ -193,7 +195,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
 
     if (result != null && mounted) {
       setState(() {
-        _configs[index] = result;
+        _configs[index] = result.copyWith(isColor: _globalIsColor);
       });
     }
   }
@@ -300,7 +302,6 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
       MaterialPageRoute(
         builder: (_) => OrderSummaryScreen(
           configs: _configs,
-          selectedStationId: widget.selectedStationId,
           primaryDocument: _configs.first.document,
         ),
       ),

@@ -119,16 +119,18 @@ class ApiError implements Exception {
     'ORDER_TOO_LARGE' => 'An order can contain up to 1,000 printed pages, including copies. Reduce the pages or copies.',
     'INCONSISTENT_LAYOUT' =>
       'Use the same paper size, orientation and sides for all files.',
-    'DUPLEX_UNAVAILABLE' => 'No ready printer supports double-sided printing. Choose single-sided or another station.',
-    'COLOR_UNAVAILABLE' =>
-      'No ready colour printer. Choose black and white or another station.',
-    'UNSUPPORTED_OPTIONS' => 'No ready printer supports colour and double-sided together. Change either option.',
+    'DUPLEX_UNAVAILABLE' => 'No black and white printer here prints double-sided. Choose single-sided or another department.',
+    'COLOR_UNAVAILABLE' => "This department doesn't have a colour printer available. Choose another department.",
+    'BW_UNAVAILABLE' => "This department doesn't have a black and white printer available. Choose another department.",
+    'UNSUPPORTED_OPTIONS' => 'No colour printer here prints double-sided. Choose single-sided or another department.',
     'INVALID_EMAIL_DOMAIN' =>
       'Only institutional email addresses ending with @nec.edu.in are allowed.',
     'ORDER_FILE_LIMIT' => orderFileLimitMessage,
     'ADMIN_PASSWORD_REQUIRED' => 'Use administrator password sign-in.',
-    'STAFF_VERIFICATION_REQUIRED' => 'Open the college staff sign-in page and verify your identity.',
-    'STAFF_SIGN_IN_UNAVAILABLE' => 'Staff sign-in is unavailable. Contact the helpdesk.',
+    'STAFF_VERIFICATION_REQUIRED' =>
+      'Open the college staff sign-in page and verify your identity.',
+    'STAFF_SIGN_IN_UNAVAILABLE' =>
+      'Staff sign-in is unavailable. Contact the helpdesk.',
     'ADMIN_SIGN_IN_REQUIRED' => 'Sign in again with administrator credentials.',
     'ALREADY_PRINTED' =>
       'This job has already been released. Check its print status.',
@@ -216,11 +218,13 @@ class ApiError implements Exception {
     'VALIDATION_ERROR' => 'Check your entries and try again.',
     'INVALID_OTP' ||
     'RELEASE_FAILED' => 'Code invalid, expired or already used.',
-    'OTP_EXPIRED' => 'This code was refreshed. Open your order to see the new code.',
+    'OTP_EXPIRED' =>
+      'This code was refreshed. Open your order to see the new code.',
     'OTP_NOT_AVAILABLE' ||
     'OTP_ALREADY_ISSUED' => 'Release code unavailable. Check your order.',
     'OTP_UNAVAILABLE' => 'Unable to load the release code. Try again.',
-    'PAYMENTS_UNAVAILABLE' => 'Online payment is unavailable at this station. Contact the helpdesk.',
+    'PAYMENTS_UNAVAILABLE' =>
+      'Online payment is unavailable at this station. Contact the helpdesk.',
     'GATEWAY_UNAVAILABLE' => 'The payment provider could not be reached. Payment status is unknown. Do not pay again if money was debited; check again shortly.',
     'PAYMENT_PROCESSING' => 'Payment confirmation is pending. Check payment status before paying again.',
     'PAYMENT_ALREADY_CONFIRMED' =>
@@ -281,18 +285,21 @@ bool canStartCheckout(Map<String, dynamic> result) =>
     result['orderStatus'] == 'CREATED' &&
     const {'NOT_STARTED', 'NOT_ATTEMPTED', 'FAILED'}.contains(result['status']);
 
-String paymentStatusMessage(Map<String, dynamic> result, {String? checkoutMessage}) =>
-    switch (result['status']) {
-      'NOT_STARTED' =>
-        'Checkout has not started for this order. You can try payment again.',
-      'REVIEW_REQUIRED' => 'Payment needs review. Contact the helpdesk with your order ID before paying again.',
-      'AUTHORIZED' => 'Your bank approved the payment, but confirmation is still pending. Do not pay again. Check again shortly.',
-      'NOT_ATTEMPTED' => checkoutMessage == null
-          ? 'No payment was recorded. If money was debited, check again before retrying.'
-          : '$checkoutMessage If money was debited, check again before retrying.',
-      'FAILED' => 'The payment provider reports that this payment failed. You can retry checkout. If money was debited, contact the helpdesk with your order ID.',
-      'REFUNDED' => 'This payment has been refunded. Check your payment account for the credit.',
-      'CANCELLED' || 'EXPIRED' =>
-        'This order is closed. Check its refund status in Your Print Orders.',
-      _ => 'Payment confirmation is still pending. Do not pay again if money was debited. Check again shortly or contact the helpdesk with your order ID.',
-    };
+String paymentStatusMessage(
+  Map<String, dynamic> result, {
+  String? checkoutMessage,
+}) => switch (result['status']) {
+  'NOT_STARTED' =>
+    'Checkout has not started for this order. You can try payment again.',
+  'REVIEW_REQUIRED' => 'Payment needs review. Contact the helpdesk with your order ID before paying again.',
+  'AUTHORIZED' => 'Your bank approved the payment, but confirmation is still pending. Do not pay again. Check again shortly.',
+  'NOT_ATTEMPTED' =>
+    checkoutMessage == null
+        ? 'No payment was recorded. If money was debited, check again before retrying.'
+        : '$checkoutMessage If money was debited, check again before retrying.',
+  'FAILED' => 'The payment provider reports that this payment failed. You can retry checkout. If money was debited, contact the helpdesk with your order ID.',
+  'REFUNDED' => 'This payment has been refunded. Check your payment account for the credit.',
+  'CANCELLED' || 'EXPIRED' =>
+    'This order is closed. Check its refund status in Your Print Orders.',
+  _ => 'Payment confirmation is still pending. Do not pay again if money was debited. Check again shortly or contact the helpdesk with your order ID.',
+};

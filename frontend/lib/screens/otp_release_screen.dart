@@ -150,17 +150,17 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
         initialSelectedPrinter = existingPrinter.toString();
       } else if (initialSelectedPrinter == null && loadedPrinters.isNotEmpty) {
         initialSelectedPrinter = loadedPrinters
-            .where((p) => p.isAvailable)
+            .where((p) => p.canSelect)
             .firstOrNull
             ?.cupsQueueName;
       }
 
       if (!isLocked &&
           !loadedPrinters.any(
-            (p) => p.cupsQueueName == initialSelectedPrinter && p.isAvailable,
+            (p) => p.cupsQueueName == initialSelectedPrinter && p.canSelect,
           )) {
         initialSelectedPrinter = loadedPrinters
-            .where((p) => p.isAvailable)
+            .where((p) => p.canSelect)
             .firstOrNull
             ?.cupsQueueName;
       }
@@ -207,8 +207,13 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
           setState(() {
             _availablePrinters = printers;
             if (!_isPrinterLocked &&
-                !printers.any((p) => p.cupsQueueName == _selectedPrinterName)) {
-              _selectedPrinterName = printers.firstOrNull?.cupsQueueName;
+                !printers.any(
+                  (p) => p.cupsQueueName == _selectedPrinterName && p.canSelect,
+                )) {
+              _selectedPrinterName = printers
+                  .where((p) => p.canSelect)
+                  .firstOrNull
+                  ?.cupsQueueName;
             }
           });
         } catch (_) {}
@@ -955,18 +960,21 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                       ],
                     ),
                   )
-                else
+                else ...[
                   LayoutBuilder(
                     builder: (ctx, constraints) {
                       final isWide =
                           constraints.maxWidth > 400 &&
                           _availablePrinters.length > 1;
+                      // Matching printers first; the rest stay visible, greyed out.
+                      final ordered = [
+                        ..._availablePrinters.where((p) => p.canSelect),
+                        ..._availablePrinters.where((p) => !p.canSelect),
+                      ];
                       return Wrap(
                         spacing: 12,
                         runSpacing: 12,
-                        children: _availablePrinters.asMap().entries.map((
-                          entry,
-                        ) {
+                        children: ordered.asMap().entries.map((entry) {
                           final idx = entry.key;
                           final p = entry.value;
                           return SizedBox(
@@ -979,6 +987,16 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                       );
                     },
                   ),
+                  if (!_isPrinterLocked &&
+                      !_availablePrinters.any((p) => p.canSelect)) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'No matching printer is available right now.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: AppTheme.danger),
+                    ),
+                  ],
+                ],
                 const SizedBox(height: 14),
                 // View OTP button
                 FilledButton(
@@ -1045,9 +1063,17 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
         ? name.split('_').last
         : (name.length > 8 ? name.substring(name.length - 6) : name);
     final isReady = printer.isAvailable;
+    final canSelect = printer.canSelect;
+    final statusText =
+        printer.unavailableReason ??
+        (!isReady
+            ? printer.state.replaceAll('_', ' ').toLowerCase()
+            : !canSelect
+            ? 'Unavailable'
+            : (printer.state == 'BUSY' ? 'Busy' : 'Available'));
 
-    return GestureDetector(
-      onTap: isLocked || !isReady
+    final card = GestureDetector(
+      onTap: isLocked || !canSelect
           ? null
           : () => setState(() => _selectedPrinterName = name),
       child: AnimatedContainer(
@@ -1135,12 +1161,17 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
             ),
             const SizedBox(height: 2),
             Text(
-              isReady
-                  ? (printer.state == 'BUSY' ? 'Busy' : 'Available')
-                  : printer.state.replaceAll('_', ' ').toLowerCase(),
+              statusText,
               style: TextStyle(
                 fontSize: 11,
-                color: isReady ? AppTheme.success : AppTheme.danger,
+                fontWeight: printer.unavailableReason != null
+                    ? FontWeight.w600
+                    : FontWeight.w400,
+                color: canSelect
+                    ? AppTheme.success
+                    : printer.unavailableReason != null
+                    ? AppTheme.textSecondary
+                    : AppTheme.danger,
               ),
             ),
             const SizedBox(height: 2),
@@ -1224,6 +1255,12 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
           ],
         ),
       ),
+    );
+    if (canSelect || isSelected) return card;
+    return Semantics(
+      enabled: false,
+      label: '${printer.displayName}, $statusText',
+      child: Opacity(opacity: 0.5, child: card),
     );
   }
 

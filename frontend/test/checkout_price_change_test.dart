@@ -14,6 +14,8 @@ import 'package:frontend/widgets/checkout_motion.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'station_fixture.dart';
+
 void main() {
   final student = {'id': 1, 'role': 'USER', 'is_active': true};
   setUp(() async {
@@ -56,7 +58,8 @@ void main() {
                     ),
                   ),
                 ],
-                selectedStationId: 'station',
+                loadDepartments: () async => [],
+                loadStations: () async => [readyStation()],
                 primaryDocument: doc,
               ),
             ),

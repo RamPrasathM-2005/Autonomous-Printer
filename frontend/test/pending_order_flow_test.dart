@@ -1,5 +1,3 @@
-import 'station_fixture.dart';
-
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -66,8 +64,6 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: UploadScreen(
-            loadDepartments: () async => [],
-            loadStations: () async => [readyStation()],
             pickFiles: () async => [PickedPdf()],
             uploadDocument: (bytes, filename) async {
               uploaded.add(filename);

@@ -1,4 +1,5 @@
-from app.services.printer_availability import eligible_order_printers, order_problem
+from app.services.printer_availability import eligible_order_printers, mismatch_reason, order_problem, printer_state
+from app.db.models.print_server import PrintServer
 from app.schemas.print_server import PrinterResponse
 import uuid
 from datetime import datetime, timezone
@@ -449,15 +450,33 @@ def get_order_otp(
         printer_selection_locked=cur_settings.get("printer_selection_locked", False)
     )
 
-@router.get("/{order_id}/printers", response_model=List[PrinterResponse])
+class OrderPrinterResponse(PrinterResponse):
+    selectable: bool = False
+    unavailable_reason: Optional[str] = None
+
+
+@router.get("/{order_id}/printers", response_model=List[OrderPrinterResponse])
 def list_order_printers(order_id: str, db: Session = Depends(get_db)):
     # The router's customer_access dependency checks ownership of order_id.
     order = db.get(Order, order_id)
-    printers = eligible_order_printers(db, order)
+    config = order.print_settings or {}
+    eligible = eligible_order_printers(db, order)
     if order.status == OrderStatus.WAITING_FOR_OTP:
-        assigned = (order.print_settings or {}).get("printer_otps", {})
-        printers = [p for p in printers if p.cups_printer_name in assigned]
-    return printers
+        assigned = config.get("printer_otps", {})
+        eligible = [p for p in eligible if p.cups_printer_name in assigned]
+    eligible_ids = {p.id for p in eligible}
+    server = db.get(PrintServer, order.print_server_id)
+    station_printers = db.query(Printer).filter(
+        Printer.server_id == order.print_server_id, Printer.is_enabled == True
+    ).order_by(Printer.id).all()
+    return [
+        OrderPrinterResponse.model_validate(p).model_copy(update={
+            "printer_status": printer_state(p, server),
+            "selectable": p.id in eligible_ids,
+            "unavailable_reason": mismatch_reason(p, config),
+        })
+        for p in station_printers
+    ]
 
 
 class SelectPrinterRequest(BaseModel):

@@ -20,7 +20,6 @@ import 'package:file_picker/file_picker.dart';
 import '../config/api_config.dart';
 import '../config/theme.dart';
 import '../models/document.dart';
-import '../models/print_server.dart';
 import '../services/api_service.dart';
 import '../services/document_bytes_cache.dart';
 import '../services/document_scan_stub.dart'
@@ -63,16 +62,8 @@ class SelectedDocItem {
 }
 
 class UploadScreen extends StatefulWidget {
-  const UploadScreen({
-    super.key,
-    this.loadStations,
-    this.loadDepartments,
-    this.pickFiles,
-    this.uploadDocument,
-  });
+  const UploadScreen({super.key, this.pickFiles, this.uploadDocument});
 
-  final Future<List<PrintServer>> Function()? loadStations;
-  final Future<List<Map<String, dynamic>>> Function()? loadDepartments;
   final Future<List<PlatformFile>> Function()? pickFiles;
   final Future<UploadedDocument> Function(Uint8List bytes, String filename)?
   uploadDocument;
@@ -94,20 +85,12 @@ class _UploadScreenState extends State<UploadScreen>
   String? _uploadError;
   double _uploadProgress = 0.0;
 
-  PrintServer? _selectedStation;
-  List<PrintServer> _stations = [];
-  List<Map<String, dynamic>> _departments = [];
-  Map<String, dynamic>? _selectedDepartment;
-  bool _isLoadingStations = true;
-  bool _stationLoadFailed = false;
-  int _stationRequest = 0;
   int _converting = 0;
   late final VoidCallback _unregisterDrop;
 
   @override
   void initState() {
     super.initState();
-    _loadDepartmentsAndStations();
     if (kIsWeb) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _checkAppPrompt();
@@ -136,52 +119,6 @@ class _UploadScreenState extends State<UploadScreen>
   void dispose() {
     _unregisterDrop();
     super.dispose();
-  }
-
-  Future<void> _loadDepartmentsAndStations() async {
-    final request = ++_stationRequest;
-    setState(() {
-      _isLoadingStations = true;
-      _stationLoadFailed = false;
-    });
-    try {
-      final depts =
-          await (widget.loadDepartments?.call() ??
-              _apiService.fetchDepartments());
-      final stations =
-          await (widget.loadStations?.call() ??
-              _apiService.fetchPrintServers());
-      if (!mounted || request != _stationRequest) return;
-      final ready = stations.where(
-        (s) =>
-            s.canAcceptJobs &&
-            (_selectedDepartment == null ||
-                s.departmentId == _selectedDepartment!['id']),
-      );
-      setState(() {
-        _departments = depts;
-        _stations = stations;
-        _selectedStation =
-            ready
-                .where((s) => s.id == ApiConfig.selectedStationId)
-                .firstOrNull ??
-            ready.firstOrNull;
-        _isLoadingStations = false;
-      });
-    } catch (_) {
-      if (!mounted || request != _stationRequest) return;
-      setState(() {
-        _stationLoadFailed = true;
-        _isLoadingStations = false;
-        _stations = [];
-        _selectedStation = null;
-      });
-    }
-  }
-
-  Future<void> _onDepartmentSelected(Map<String, dynamic> dept) async {
-    _selectedDepartment = dept.isEmpty ? null : dept;
-    await _loadDepartmentsAndStations();
   }
 
   Future<void> _openMobileApp() async {
@@ -542,14 +479,6 @@ class _UploadScreenState extends State<UploadScreen>
       setState(() => _uploadError = orderFileLimitMessage);
       return;
     }
-    final station = _selectedStation;
-    if (_isLoadingStations || station == null || !station.canAcceptJobs) {
-      setState(
-        () => _uploadError =
-            'No printers available. Choose another department or refresh.',
-      );
-      return;
-    }
     if (_selectedFiles.isEmpty) {
       setState(() {
         _uploadError = 'Select a document.';
@@ -608,10 +537,7 @@ class _UploadScreenState extends State<UploadScreen>
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (ctx) => PrintOptionsScreen(
-            documents: uploadedDocs,
-            selectedStationId: station.id,
-          ),
+          builder: (ctx) => PrintOptionsScreen(documents: uploadedDocs),
         ),
       );
     } catch (e) {
@@ -634,8 +560,6 @@ class _UploadScreenState extends State<UploadScreen>
         progress: _uploadProgress,
         child: Column(
           children: [
-            // Station status bar
-            _buildStatusBar(),
             // Scrollable body
             Expanded(
               child: SingleChildScrollView(
@@ -655,33 +579,6 @@ class _UploadScreenState extends State<UploadScreen>
                           const SizedBox(height: 16),
                         ],
 
-                        if (!_isLoadingStations &&
-                            _selectedStation == null) ...[
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.print_disabled_outlined,
-                                size: 20,
-                                color: AppTheme.textSecondary,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  _stationLoadFailed
-                                      ? 'Could not check printer availability.'
-                                      : _selectedDepartment == null
-                                      ? 'No printers are available right now.'
-                                      : 'No printers available in this department. Choose another department.',
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: _loadDepartmentsAndStations,
-                                child: const Text('Refresh'),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                        ],
                         if (_converting > 0)
                           const LinearProgressIndicator(
                             semanticsLabel: 'Preparing Word document',
@@ -789,136 +686,6 @@ class _UploadScreenState extends State<UploadScreen>
         const UserAction(),
         const SizedBox(width: 4),
       ],
-    );
-  }
-
-  int get _readyPrinterCount => _stations
-      .where(
-        (s) =>
-            s.canAcceptJobs &&
-            (_selectedDepartment == null ||
-                s.departmentId == _selectedDepartment!['id']),
-      )
-      .expand((s) => s.printers)
-      .where((p) => p.isAvailable)
-      .length;
-
-  Widget _buildStatusBar() {
-    final selectedDeptName = _selectedDepartment != null
-        ? '${_selectedDepartment!['code']} - ${_selectedDepartment!['name']}'
-        : 'All Departments';
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(
-            child: PopupMenuButton<Map<String, dynamic>>(
-              tooltip: 'Select Department',
-              enabled: !_isLoadingStations,
-              onSelected: (dept) => _onDepartmentSelected(dept),
-              itemBuilder: (_) => [
-                const PopupMenuItem<Map<String, dynamic>>(
-                  value: <String, dynamic>{},
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      Icons.apartment_rounded,
-                      color: AppTheme.primary,
-                    ),
-                    title: Text('All Departments (Campus Wide)'),
-                    subtitle: Text('Show all stations across campus'),
-                  ),
-                ),
-                ..._departments.map((d) {
-                  final deptId = d['id'];
-                  final readyCount = _stations
-                      .where((s) => s.canAcceptJobs && s.departmentId == deptId)
-                      .expand((s) => s.printers)
-                      .where((p) => p.isAvailable)
-                      .length;
-                  return PopupMenuItem<Map<String, dynamic>>(
-                    value: d,
-                    child: ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(
-                        Icons.school_outlined,
-                        color: AppTheme.primary,
-                      ),
-                      title: Text('${d['code']} - ${d['name']}'),
-                      subtitle: Text(
-                        d['description'] != null &&
-                                d['description'].toString().isNotEmpty
-                            ? d['description'].toString()
-                            : 'Department of ${d['name']}',
-                      ),
-                      trailing: readyCount > 0
-                          ? Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.green.shade50,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: Colors.green.shade300,
-                                ),
-                              ),
-                              child: Text(
-                                '$readyCount ready',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.green.shade800,
-                                ),
-                              ),
-                            )
-                          : null,
-                    ),
-                  );
-                }),
-              ],
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.apartment_rounded,
-                      size: 16,
-                      color: AppTheme.primary,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        _isLoadingStations
-                            ? 'Loading departments...'
-                            : (_stations.isEmpty
-                                  ? selectedDeptName
-                                  : '$selectedDeptName ($_readyPrinterCount ${_readyPrinterCount == 1 ? 'printer' : 'printers'} ready)'),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.primary,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const Icon(
-                      Icons.expand_more,
-                      size: 16,
-                      color: AppTheme.primary,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -1250,12 +1017,7 @@ class _UploadScreenState extends State<UploadScreen>
                   const SizedBox(width: 8),
                   // Continue / Upload button
                   FilledButton(
-                    onPressed:
-                        !hasFiles ||
-                            _converting > 0 ||
-                            _isUploading ||
-                            _isLoadingStations ||
-                            _selectedStation?.canAcceptJobs != true
+                    onPressed: !hasFiles || _converting > 0 || _isUploading
                         ? null
                         : _handleNext,
                     style: FilledButton.styleFrom(

@@ -22,19 +22,24 @@ import '../widgets/ui_state.dart';
 import '../services/customer_auth_service.dart';
 import '../widgets/auth_dialog.dart';
 import '../widgets/user_action.dart';
+import '../widgets/department_picker.dart';
+import '../config/api_config.dart';
+import '../models/print_server.dart';
 
 class OrderSummaryScreen extends StatefulWidget {
   final PrintOrder? order;
   final List<DocumentPrintConfig> configs;
-  final String selectedStationId;
   final UploadedDocument primaryDocument;
+  final Future<List<PrintServer>> Function()? loadStations;
+  final Future<List<Map<String, dynamic>>> Function()? loadDepartments;
 
   const OrderSummaryScreen({
     super.key,
     this.order,
     required this.configs,
-    required this.selectedStationId,
     required this.primaryDocument,
+    this.loadStations,
+    this.loadDepartments,
   });
 
   @override
@@ -53,6 +58,73 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   String? _message;
   PaymentNoticeKind _notice = PaymentNoticeKind.update;
 
+  List<Map<String, dynamic>> _departments = [];
+  List<PrintServer> _stations = [];
+  String? _departmentKey;
+  bool _loadingStations = true;
+  bool _stationsFailed = false;
+  int _stationRequest = 0;
+
+  bool get _orderColour => _configs.any((c) => c.isColor);
+  bool get _orderDuplex => _configs.any((c) => c.sides != 'one-sided');
+
+  List<DepartmentOption> get _departmentOptions => buildDepartmentOptions(
+    departments: _departments,
+    stations: _stations,
+    colour: _orderColour,
+    duplex: _orderDuplex,
+    preferredStationId: ApiConfig.selectedStationId,
+  );
+
+  DepartmentOption? get _selectedDepartment {
+    final options = _departmentOptions;
+    if (_currentOrder != null) {
+      return options
+          .where((o) => o.stationIds.contains(_currentOrder!.printServerId))
+          .firstOrNull;
+    }
+    return options.where((o) => o.key == _departmentKey).firstOrNull;
+  }
+
+  bool get _departmentReady =>
+      _currentOrder != null || _selectedDepartment?.station != null;
+
+  Future<void> _loadStations() async {
+    final request = ++_stationRequest;
+    setState(() {
+      _loadingStations = _stations.isEmpty;
+      _stationsFailed = false;
+    });
+    try {
+      final results = await Future.wait<Object>([
+        widget.loadDepartments?.call() ?? _api.fetchDepartments(),
+        widget.loadStations?.call() ?? _api.fetchPrintServers(),
+      ]);
+      if (!mounted || request != _stationRequest) return;
+      setState(() {
+        _departments = results[0] as List<Map<String, dynamic>>;
+        _stations = results[1] as List<PrintServer>;
+        _loadingStations = false;
+        final options = _departmentOptions;
+        if (!options.any((o) => o.key == _departmentKey)) {
+          final preferred = ApiConfig.selectedStationId;
+          _departmentKey =
+              options
+                  .where((o) => o.stationIds.contains(preferred))
+                  .firstOrNull
+                  ?.key ??
+              (options.length == 1 ? options.first.key : null);
+        }
+      });
+    } catch (_) {
+      if (!mounted || request != _stationRequest) return;
+      setState(() {
+        _loadingStations = false;
+        _stationsFailed = _stations.isEmpty;
+      });
+    }
+  }
+
   String? get _fileLimitError =>
       _currentOrder == null && _configs.length > maxOrderFiles
       ? orderFileLimitMessage
@@ -63,6 +135,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
     super.initState();
     _configs = widget.configs.map((c) => c.copyWith()).toList();
     _currentOrder = widget.order;
+    _loadStations();
     if (_currentOrder != null) {
       final s = _currentOrder!.status.toUpperCase();
       if (s == 'COMPLETED' || s == 'SUCCESS') {
@@ -123,9 +196,13 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       };
     }).toList();
 
+    final station = _selectedDepartment?.station;
+    if (station == null) {
+      throw StateError('No department selected');
+    }
     final order = await _api.createOrder(
       documentId: primary.document.id,
-      printServerId: widget.selectedStationId,
+      printServerId: station.id,
       printSettings: primarySettings,
       items: itemsPayload,
     );
@@ -136,7 +213,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   }
 
   Future<void> _proceedToPayment() async {
-    if (_fileLimitError != null) return;
+    if (_fileLimitError != null || !_departmentReady) return;
     final auth = CustomerAuthService();
     if (!auth.isLoggedIn) {
       final user = await AuthDialog.show(context);
@@ -204,6 +281,8 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
         _busy = false;
         await _checkPaymentStatus();
       } else {
+        // Printer availability may have changed; refresh the department list.
+        if (_currentOrder == null) _loadStations();
         setState(() {
           _notice = PaymentNoticeKind.unavailable;
           _message = userError(
@@ -771,9 +850,25 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                     ),
                   )
                 else ...[
+                  if (_currentOrder == null || _selectedDepartment != null) ...[
+                    DepartmentPicker(
+                      options: _departmentOptions,
+                      selectedKey: _selectedDepartment?.key,
+                      loading: _loadingStations,
+                      loadFailed: _stationsFailed,
+                      onRetry: _loadStations,
+                      onChanged: _currentOrder == null
+                          ? (key) => setState(() => _departmentKey = key)
+                          : null,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   SlideToPay(
                     enabled:
-                        !_busy && _allowCheckout && _fileLimitError == null,
+                        !_busy &&
+                        _allowCheckout &&
+                        _fileLimitError == null &&
+                        _departmentReady,
                     onConfirm: _proceedToPayment,
                   ),
 

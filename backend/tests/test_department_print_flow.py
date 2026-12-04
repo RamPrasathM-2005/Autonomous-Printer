@@ -73,7 +73,7 @@ def test_customer_isolation_includes_documents_payments_and_recovery(client, tes
 
 
 def test_codes_for_three_real_printers_and_regeneration(client, test_print_server, gateway, db_session):
-    db_session.add(Printer(id="THIRD", server_id=test_print_server.id, cups_printer_name="Actual_Third_Queue", display_name="Third", is_enabled=True))
+    db_session.add(Printer(id="THIRD", server_id=test_print_server.id, cups_printer_name="Actual_Third_Queue", display_name="Third", supports_color=False, is_enabled=True))
     db_session.commit()
     order_id, _ = checkout(client, test_print_server, gateway)
     codes = client.get(f"/api/orders/{order_id}/otp").json()["printerOtps"]
