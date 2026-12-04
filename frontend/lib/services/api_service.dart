@@ -147,6 +147,29 @@ class ApiService {
 
   bool get hasSession => readSessionValue(_sessionKey) != null;
 
+  /// After an account signs out, ends this browser's guest session unless a paid,
+  /// uncollected guest order still needs it to show its release code.
+  Future<void> endGuestSessionIfIdle() async {
+    if (!hasSession) return;
+    const unfinished = {
+      'PAID',
+      'JOB_QUEUED',
+      'WAITING_FOR_OTP',
+      'RELEASED',
+      'PRINTING',
+    };
+    try {
+      // Signed out, so this lists only orders the guest session itself owns.
+      final orders = await listOrders();
+      if (orders.any((o) => unfinished.contains(o.status.toUpperCase()))) {
+        return;
+      }
+      await endSession();
+    } catch (_) {
+      // Sign-out already finished; the server still blocks account records.
+    }
+  }
+
   /// Synchronous headers for authenticated Image.network document previews on native clients.
   Map<String, String> cachedPreviewHeaders() {
     String? session;

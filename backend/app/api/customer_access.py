@@ -58,12 +58,13 @@ def identity(request: Request, db: Session):
 def check_owner(resource, session, user):
     if resource is None:
         raise AppException(404, "NOT_FOUND", "Record not found.")
-    if user:
-        if resource.user_id == user.id or user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
-            return
-        # If another registered user owns this record, never fall back to a shared guest browser token.
-        if resource.user_id is not None:
-            raise AppException(404, "NOT_FOUND", "Record not found for this customer.")
+    if user and (resource.user_id == user.id or user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN)):
+        return
+    # A guest session proves ownership only of guest records. Account-owned records also
+    # carry the browser's guest session, which outlives sign-out on a shared computer, so
+    # they always require that account's own credentials.
+    if resource.user_id is not None:
+        raise AppException(404, "NOT_FOUND", "Record not found for this customer.")
     owner_session = (resource.print_settings or {}).get("session_token") if isinstance(resource, Order) else resource.session_token
     if owner_session and session and hmac.compare_digest(owner_session, session):
         return

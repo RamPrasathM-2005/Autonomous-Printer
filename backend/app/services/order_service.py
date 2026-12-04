@@ -431,10 +431,12 @@ class OrderService:
 
         # Helper to flag documents for cleanup
         def _flag_documents_cleanup():
+            from app.services.document_retention import release_hold, needed_by_other_order
             doc = db.query(Document).filter(Document.id == order.document_id).first()
-            if doc:
-                doc.retention_hold = False
-            if doc and doc.status == DocumentStatus.ACTIVE:
+            # A document shared with another paid order keeps its hold; one shared with
+            # an unpaid order stays active so that order can still be paid.
+            if (release_hold(db, doc, order.id) and doc.status == DocumentStatus.ACTIVE
+                    and not needed_by_other_order(db, doc, order.id, include_unpaid=True)):
                 doc.status = DocumentStatus.CLEANUP_PENDING
             items = (order.print_settings or {}).get("items", [])
             for it in items:

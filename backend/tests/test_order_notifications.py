@@ -10,7 +10,7 @@ def owned_paid_order(client, headers, station, gateway, filename="notice.pdf"):
         "document_id": upload.json()["documentId"], "print_server_id": station.id, "settings": {"copies": 1}})
     order_id = order.json()["id"]
     assert client.post("/api/payments/verify", headers=headers,
-                       json=checkout_payload(client, gateway, order_id)).status_code == 200
+                       json=checkout_payload(client, gateway, order_id, headers)).status_code == 200
     return order_id
 
 

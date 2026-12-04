@@ -150,6 +150,9 @@ class ApiError implements Exception {
     'EMAIL_REQUIRED' => 'Enter your email address.',
     'FILE_NOT_FOUND' => 'The stored document is unavailable. Open your order for recovery options.',
     'FORBIDDEN' => 'You do not have permission for this action.',
+    'SUPER_ADMIN_REQUIRED' =>
+      'Only a super administrator can manage this account.',
+    'LAST_SUPER_ADMIN' => 'Keep at least one active super administrator.',
     'INVALID_DEPARTMENT_DATA' => 'Enter a department code and name.',
     'INVALID_ORIGIN' => 'This page cannot submit the request. Reopen the application from its official address.',
     'INVALID_PAYLOAD' =>

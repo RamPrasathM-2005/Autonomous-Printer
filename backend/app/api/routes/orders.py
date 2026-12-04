@@ -558,7 +558,7 @@ def resend_order_email_endpoint(
     if not order:
         raise AppException(404, "NOT_FOUND", "Order not found.")
     from app.utils.rate_limit import auth_limiter
-    auth_limiter.check(f"order-email:{order.id}", limit=1, window=60)
+    auth_limiter.check(f"order-email:{order.id}", limit=1, window=60, db=db)
     from app.services.email_service import email_service
     sent = email_service.notify_order_status(db, order, order.status, force=True)
     return {"status": "SUCCESS", "orderId": order.id, "sent": sent}

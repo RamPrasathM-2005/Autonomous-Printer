@@ -2,6 +2,8 @@ import io
 import json
 import zipfile
 import pytest
+from types import SimpleNamespace
+from app.db.models.user import UserRole
 from tests.conftest import create_sample_pdf
 
 
@@ -103,7 +105,8 @@ def test_compressed_roster_bomb_rejected(db_session):
     with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr('xl/worksheets/sheet1.xml', b'A' * 1000000)
     with pytest.raises(AppException) as error:
-        AdminService.import_roster(output.getvalue(), 'roster.xlsx', db_session)
+        AdminService.import_roster(output.getvalue(), 'roster.xlsx', db_session,
+                                    SimpleNamespace(role=UserRole.SUPER_ADMIN))
     assert error.value.status_code == 422
 
 

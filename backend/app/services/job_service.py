@@ -146,7 +146,8 @@ class JobService:
 
             # The print is taken: delete the file after the short post-print window.
             from app.services.document_retention import release_after_print
-            release_after_print(db.query(Document).filter(Document.id == order.document_id).first(), now)
+            release_after_print(db.query(Document).filter(Document.id == order.document_id).first(), now,
+                                db=db, order_id=order.id)
 
         elif target_status == PrintJobStatus.FAILED:
             job.error_code = update.errorCode

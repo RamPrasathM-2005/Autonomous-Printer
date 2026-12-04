@@ -109,8 +109,9 @@ def sign_payload(body, secret="unit-webhook-secret"):
     return hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 
 
-def checkout_payload(client, gateway, order_id):
-    response = client.post("/api/payments/create", json={"orderId": order_id})
+def checkout_payload(client, gateway, order_id, headers=None):
+    # Account-owned orders need the account's credentials, as the frontend sends them.
+    response = client.post("/api/payments/create", headers=headers or {}, json={"orderId": order_id})
     assert response.status_code == 201
     gateway_order = response.json()["razorpayOrderId"]
     entity = gateway.capture(gateway_order)

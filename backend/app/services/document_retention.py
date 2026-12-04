@@ -64,10 +64,38 @@ def hold(document):
         document.retention_hold = True
 
 
-def release_after_print(document, now=None):
+def needed_by_other_order(db, document, order_id, include_unpaid=False):
+    """True when another paid, unprinted order still prints this same document.
+
+    One upload can back several orders. Finishing or cancelling one of them must not
+    start deletion of a file the others have paid for. include_unpaid also counts
+    orders still awaiting payment. O(k) in orders for the document.
+    """
+    from app.db.models.order import Order, OrderStatus
+    if document is None:
+        return False
+    statuses = [OrderStatus(value) for value in HELD_ORDER_STATUSES + (("CREATED",) if include_unpaid else ())]
+    return db.query(Order.id).filter(Order.document_id == document.id, Order.id != order_id,
+                                     Order.status.in_(statuses)).first() is not None
+
+
+def release_hold(db, document, order_id):
+    """Drop the paid hold for order_id unless another held order shares the document.
+
+    Returns True when the hold was released and the caller may schedule deletion.
+    """
+    if document is None or needed_by_other_order(db, document, order_id):
+        return False
+    document.retention_hold = False
+    return True
+
+
+def release_after_print(document, now=None, db=None, order_id=None):
     """Schedule deletion of a printed document."""
     from app.config.settings import settings
     if document is None:
+        return
+    if db is not None and not release_hold(db, document, order_id):
         return
     now = now or datetime.now(timezone.utc)
     document.retention_hold = False

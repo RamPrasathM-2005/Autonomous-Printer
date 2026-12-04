@@ -860,9 +860,14 @@ class AdminService:
         department_id: Optional[int] = None,
         role: Optional[str] = None,
         is_active: Optional[bool] = None,
+        viewer: Optional[User] = None,
     ) -> PaginatedAdminUsersResponse:
         import math
+        from app.db.models.user import UserRole
         query = db.query(User)
+        # Regular administrators never see super administrator accounts or their emails.
+        if viewer is None or viewer.role != UserRole.SUPER_ADMIN:
+            query = query.filter(User.role != UserRole.SUPER_ADMIN)
 
         if search:
             term = f"%{search.strip()}%"
@@ -923,11 +928,46 @@ class AdminService:
         )
 
     @staticmethod
-    def update_user(user_id: int, data: AdminUserUpdate, db: Session) -> AdminUserItem:
+    def hidden_from(actor: User, user: User) -> bool:
+        """Super administrator accounts are invisible to regular administrators."""
+        from app.db.models.user import UserRole
+        return user.role == UserRole.SUPER_ADMIN and actor.role != UserRole.SUPER_ADMIN
+
+    @staticmethod
+    def require_super_admin_remains(db: Session, user: User, new_role=None, active=None) -> None:
+        """Refuse to demote, deactivate, or delete the last active super administrator."""
+        from app.db.models.user import UserRole
+        if user.role != UserRole.SUPER_ADMIN or not user.is_active:
+            return
+        leaving = (new_role is not None and str(new_role).upper() != "SUPER_ADMIN") or active is False
+        if not leaving:
+            return
+        others = db.query(User).filter(User.role == UserRole.SUPER_ADMIN, User.is_active == True,
+                                       User.id != user.id).count()
+        if others == 0:
+            raise AppException(409, "LAST_SUPER_ADMIN", "Keep at least one active super administrator.")
+
+    @staticmethod
+    def require_role_authority(actor: User, *roles) -> None:
+        """Only a super administrator may create, change, assign, or remove the super administrator role.
+
+        Without this, any administrator could reset a super administrator's password or
+        email, demote or delete them, or grant the role to an account they control.
+        """
+        from app.db.models.user import UserRole
+        involved = {UserRole(str(getattr(r, "value", r)).upper()) for r in roles if r}
+        if UserRole.SUPER_ADMIN in involved and actor.role != UserRole.SUPER_ADMIN:
+            raise AppException(403, "SUPER_ADMIN_REQUIRED", "Only a super administrator can manage this account.")
+
+    @staticmethod
+    def update_user(user_id: int, data: AdminUserUpdate, db: Session, actor: User) -> AdminUserItem:
         from app.db.models.user import UserRole
         user = db.query(User).filter(User.id == user_id).first()
-        if not user:
+        if not user or AdminService.hidden_from(actor, user):
             raise AppException(f"User with ID {user_id} not found", status_code=404)
+        # Checked before any field changes so a refused request modifies nothing.
+        AdminService.require_role_authority(actor, user.role, data.role)
+        AdminService.require_super_admin_remains(db, user, data.role, data.is_active)
 
         if data.full_name is not None:
             user.full_name = data.full_name.strip()
@@ -982,13 +1022,14 @@ class AdminService:
             db,
             action="USER_UPDATED",
             actor_type="ADMIN",
+            user_id=actor.id,
             entity_type="User",
             entity_id=str(user.id),
             meta_data={"email": user.email, "role": user.role.value if hasattr(user.role, "value") else str(user.role), "is_active": user.is_active},
             commit=True,
         )
 
-        res = AdminService.get_users(db, page=1, limit=1, search=user.email or str(user.id))
+        res = AdminService.get_users(db, page=1, limit=1, search=user.email or str(user.id), viewer=actor)
         if res.users:
             for item in res.users:
                 if item.id == user.id:
@@ -1011,10 +1052,11 @@ class AdminService:
         )
 
     @staticmethod
-    def create_user(data: AdminUserCreate, db: Session) -> AdminUserItem:
+    def create_user(data: AdminUserCreate, db: Session, actor: User) -> AdminUserItem:
         from app.db.models.user import UserRole
         from app.config.security import hash_password
         import secrets
+        AdminService.require_role_authority(actor, data.role)
 
         clean_email = data.email.strip().lower()
         if not clean_email or "@" not in clean_email:
@@ -1065,6 +1107,7 @@ class AdminService:
             db,
             action="USER_CREATED",
             actor_type="ADMIN",
+            user_id=actor.id,
             entity_type="User",
             entity_id=str(new_user.id),
             meta_data={"email": new_user.email, "role": new_user.role.value if hasattr(new_user.role, "value") else str(new_user.role)},
@@ -1088,13 +1131,16 @@ class AdminService:
         )
 
     @staticmethod
-    def delete_user(user_id: int, current_admin_id: int, db: Session) -> bool:
+    def delete_user(user_id: int, actor: User, db: Session) -> bool:
+        current_admin_id = actor.id
         if user_id == current_admin_id:
             raise AppException("Cannot delete your own administrator account.", status_code=400)
 
         user = db.query(User).filter(User.id == user_id).first()
-        if not user:
+        if not user or AdminService.hidden_from(actor, user):
             raise AppException(f"User with ID {user_id} not found.", status_code=404)
+        AdminService.require_role_authority(actor, user.role)
+        AdminService.require_super_admin_remains(db, user, active=False)
 
         user_email = user.email
         from app.db.models.idempotency import IdempotencyKey
@@ -1217,7 +1263,7 @@ class AdminService:
         return out.getvalue()
 
     @staticmethod
-    def import_roster(file_bytes: bytes, filename: str, db: Session) -> UserImportSummary:
+    def import_roster(file_bytes: bytes, filename: str, db: Session, actor: User) -> UserImportSummary:
         records = []
         import zipfile
         from itertools import islice
@@ -1287,7 +1333,8 @@ class AdminService:
             phone = r.get("phone", r.get("mobile", ""))
             dept_code = r.get("department code", r.get("dept_code", r.get("dept", ""))).upper()
             dept_name = r.get("department name", r.get("department", ""))
-            role_str = r.get("role", "USER").upper()
+            # Blank means "keep the existing role" (new accounts default to USER).
+            role_str = (r.get("role") or "").strip().upper()
 
             from email_validator import validate_email, EmailNotValidError
             try:
@@ -1319,7 +1366,15 @@ class AdminService:
             if not existing_user and roll_number:
                 existing_user = db.query(User).filter(User.roll_number == roll_number).first()
 
-            role_val = UserRole.ADMIN if role_str == "ADMIN" else UserRole.USER
+            if role_str == "SUPER_ADMIN" and actor.role != UserRole.SUPER_ADMIN:
+                failed_cnt += 1
+                errors.append(f"Row {row_idx}: Only a super administrator can assign this role")
+                continue
+            role_val = {"SUPER_ADMIN": UserRole.SUPER_ADMIN, "ADMIN": UserRole.ADMIN}.get(role_str, UserRole.USER)
+            if existing_user and existing_user.role == UserRole.SUPER_ADMIN and actor.role != UserRole.SUPER_ADMIN:
+                failed_cnt += 1
+                errors.append(f"Row {row_idx}: This account cannot be changed")
+                continue
 
             if existing_user:
                 if full_name:
@@ -1329,7 +1384,10 @@ class AdminService:
                 if target_dept:
                     existing_user.department_id = target_dept.id
                     existing_user.department = target_dept.name
-                existing_user.role = role_val
+                # A roster never demotes a super administrator; other roles change only when stated.
+                # Rosters change roles only when stated, and never demote a super administrator.
+                if role_str and existing_user.role != UserRole.SUPER_ADMIN:
+                    existing_user.role = role_val
                 updated_cnt += 1
             else:
                 default_pw = secrets.token_urlsafe(16)

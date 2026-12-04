@@ -345,7 +345,7 @@ def trigger_scheduled_reports(
     to Principal, HODs, Accounts, and System Administrator.
     """
     from app.utils.rate_limit import auth_limiter
-    auth_limiter.check(f"report-email:{admin.id}", limit=1, window=60)
+    auth_limiter.check(f"report-email:{admin.id}", limit=1, window=60, db=db)
     return schedule_service.trigger_scheduled_reports(db=db, period_preset=period)
 
 

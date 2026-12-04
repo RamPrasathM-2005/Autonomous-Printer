@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../config/theme.dart';
 import '../models/order.dart';
 import '../models/user_profile.dart';
+import '../services/api_service.dart';
 import '../services/customer_auth_service.dart';
+import '../services/order_recovery_service.dart';
 import '../screens/otp_release_screen.dart';
 import '../screens/payment_screen.dart';
 import 'invoice_preview_dialog.dart';
@@ -357,6 +359,10 @@ class _UserProfileModalState extends State<_UserProfileModal> {
                                   if (confirm == true && context.mounted) {
                                     final nav = Navigator.of(context);
                                     await _auth.logout();
+                                    // The next person on a shared browser must not inherit
+                                    // this account's order in the recovery slot.
+                                    OrderRecoveryService().clearAll();
+                                    await ApiService().endGuestSessionIfIdle();
                                     nav.pop();
                                   }
                                 },

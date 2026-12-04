@@ -247,7 +247,8 @@ def get_admin_users(
         search=search,
         department_id=department_id,
         role=role,
-        is_active=is_active
+        is_active=is_active,
+        viewer=admin,
     )
 
 @router.post("/users", response_model=AdminUserItem, status_code=status.HTTP_201_CREATED)
@@ -259,7 +260,7 @@ def create_admin_user(
     """
     Creates a new user account with specified department and role.
     """
-    return admin_service.create_user(data, db)
+    return admin_service.create_user(data, db, admin)
 
 @router.patch("/users/{user_id}", response_model=AdminUserItem)
 def update_admin_user(
@@ -271,7 +272,7 @@ def update_admin_user(
     """
     Updates user details: department assignment, role, or active status toggle.
     """
-    return admin_service.update_user(user_id, data, db)
+    return admin_service.update_user(user_id, data, db, admin)
 
 @router.delete("/users/{user_id}", status_code=status.HTTP_200_OK)
 def delete_admin_user(
@@ -282,7 +283,7 @@ def delete_admin_user(
     """
     Deletes a user account from the system directory.
     """
-    admin_service.delete_user(user_id, admin.id, db)
+    admin_service.delete_user(user_id, admin, db)
     return {"message": "User deleted successfully."}
 
 
@@ -350,7 +351,7 @@ async def import_user_roster(
     Imports real user and department rosters from an uploaded .xlsx or .csv file.
     """
     contents = await file.read(5 * 1024 * 1024 + 1)
-    return admin_service.import_roster(contents, file.filename or "roster.xlsx", db)
+    return admin_service.import_roster(contents, file.filename or "roster.xlsx", db, admin)
 
 
 # ----------------- AUDIT LOGS & JOB REMEDIATION -----------------
@@ -369,6 +370,12 @@ def get_admin_audit_logs(
     """
     from app.services.audit_service import audit_service
     logs = audit_service.get_logs(db, limit=limit, offset=offset, action=action, entity_type=entity_type)
+    from app.db.models.user import UserRole
+    if admin.role != UserRole.SUPER_ADMIN:
+        # Entries by or about super administrators reveal their emails; keep them private.
+        hidden = {str(i) for (i,) in db.query(User.id).filter(User.role == UserRole.SUPER_ADMIN).all()}
+        logs = [l for l in logs if str(l.user_id) not in hidden
+                and not (l.entity_type == "User" and str(l.entity_id) in hidden)]
     return [
         AuditLogItem(
             id=l.id,

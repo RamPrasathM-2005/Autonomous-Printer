@@ -9,7 +9,12 @@ EmailStr = str
 
 EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$")
 
-def validate_email_address(value: str) -> str:
+def validate_email_address(value: str, institutional: bool = True) -> str:
+    """Normalize an email; institutional=True also applies the student domain list.
+
+    Password sign-in only checks syntax: the account must already exist with a
+    password, and staff accounts are not limited to student domains.
+    """
     if not isinstance(value, str):
         raise ValueError("Email must be a string")
     value = value.strip().lower()
@@ -45,6 +50,9 @@ def validate_email_address(value: str) -> str:
     if not EMAIL_REGEX.match(value):
         raise ValueError("value is not a valid email address")
 
+    if not institutional:
+        return value
+
     # 4. Enforce institutional domain restriction
     raw_domains = getattr(settings, "ALLOWED_STUDENT_EMAIL_DOMAINS", ["nec.edu.in"])
     if isinstance(raw_domains, str):
@@ -78,7 +86,7 @@ class LoginRequest(BaseModel):
     @field_validator("email")
     @classmethod
     def validate_login_email(cls, value: str) -> str:
-        return validate_email_address(value)
+        return validate_email_address(value, institutional=False)
 
 class SendOtpRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
