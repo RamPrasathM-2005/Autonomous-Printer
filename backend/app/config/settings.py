@@ -88,6 +88,9 @@ class Settings(BaseSettings):
 
     # Initial Admin & Seed Credentials (loaded from .env)
     ALLOWED_STUDENT_EMAIL_DOMAINS: Union[List[str], str] = ["nec.edu.in"]
+    # Cloudflare Access gate for ADMIN/SUPER_ADMIN sign-in. Secure by default;
+    # set false only while the college Access application is not yet available.
+    STAFF_ACCESS_REQUIRED: bool = True
     STAFF_ACCESS_TEAM: str = ""
     STAFF_ACCESS_AUDIENCE: str = ""
     ADMIN_EMAIL: str = ""

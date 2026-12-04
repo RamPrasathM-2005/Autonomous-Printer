@@ -8,6 +8,9 @@ from app.utils.errors import AppException
 
 
 def required():
+    # Explicit operator opt-out wins; otherwise production always requires Access.
+    if not settings.STAFF_ACCESS_REQUIRED:
+        return False
     return (settings.ENVIRONMENT.lower() in ("production", "prod")
             or bool(settings.STAFF_ACCESS_TEAM or settings.STAFF_ACCESS_AUDIENCE))
 

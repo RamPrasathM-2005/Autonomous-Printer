@@ -11,7 +11,7 @@ The existing NEC installation serves `https://nec.edu.in/achuppori/`. The on-sit
 Run these PowerShell commands from the repository root on the packaging workstation. The example uses the release ID and signed APKs specified in the server-room guide. It requires the [Android release files](ANDROID_SECURITY_RELEASE.md), Docker with Linux containers, Flutter, and the release's verification record in `release-artifacts`. For a new release, update the guide's release ID, APK hashes and previous-server baseline before packaging.
 
 ```powershell
-$r = 'release-20261202-r4'
+$r = 'release-20261204-r1'
 $out = 'release-artifacts'
 $image = "achuppori-backend:$r"
 docker buildx build --platform linux/amd64 --load -t $image backend
@@ -24,7 +24,7 @@ python scripts/package_update_bundle.py --release $r --verification "$out/RELEAS
 if ($LASTEXITCODE -ne 0) { throw 'Handoff packaging failed' }
 ```
 
-Transfer `release-artifacts/achuppori-update-bundle-release-20261202-r4.zip` together with its `.zip.sha256` file. Inside the ZIP, the server-room guide is named `MANUAL_DEPLOYMENT.md`.
+Transfer `release-artifacts/achuppori-update-bundle-release-20261204-r1.zip` together with its `.zip.sha256` file. Inside the ZIP, the server-room guide is named `MANUAL_DEPLOYMENT.md`.
 
 ---
 

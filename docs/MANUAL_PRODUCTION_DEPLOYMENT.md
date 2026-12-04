@@ -1,17 +1,68 @@
-# NEC server-room deployment for `release-20261202-r4`
+# NEC server-room deployment for `release-20261204-r1`
 
-Send `achuppori-update-bundle-release-20261202-r4.zip` and its `.zip.sha256` file as documents. The developer downloads both to `~/Downloads` on `web-ProLiant-DL380-Gen9` and runs the blocks below locally, in order, in the same Bash session. The ZIP includes the Linux amd64 image, compiled website, signed Android 1.0.8 downloads, print-agent files, backup tools and this guide as `MANUAL_DEPLOYMENT.md`.
+This release goes live with **real Razorpay payments**. It wipes all pre-launch test data (orders, payments, print jobs, printers, agents, student accounts, uploads). Then it adds one SUPER_ADMIN, with no Cloudflare dashboard access needed.
 
-**Release settings:** production backend, staff authentication, SMTP, MySQL and physical CUPS printing. **Only Razorpay uses Test Mode.** Arrange a maintenance window, the college Cloudflare administrator, the Razorpay test-account owner and someone at the printer. Confirm the expected SHA-256 with the sender before extracting the ZIP. Keep server secrets on site.
+| Item | Value on `web-ProLiant-DL380-Gen9` |
+| --- | --- |
+| Public URL | `https://nec.edu.in/achuppori/` (Cloudflare, then Apache vhost `/etc/apache2/sites-enabled/nec.edu.in.conf`) |
+| Frontend | `/var/www/html/nec.edu.in/achuppori/current` → `releases/<release>` (Apache `Alias /achuppori/`) |
+| Backend | Docker Compose project `achuppori`, containers `achuppori-api-1` and `achuppori-worker-1`, `127.0.0.1:8010` |
+| Backend release files | `/opt/achuppori/releases/<release>/` (compose file in `deploy/docker/compose.yaml`) |
+| Private settings | `/etc/achuppori/backend.env` (root, 0600), keys in `/etc/achuppori/keys/` |
+| Uploads | `/var/lib/achuppori/storage` (owner 10001), mounted at `/data/storage` |
+| Database | Host MySQL `127.0.0.1:3306`, database `achuppori`, user `achuppori_app` (read the real name in step 3) |
+| Backups | `/var/backups/achuppori/` |
+| Previous release | `release-20261124-r2` |
+
+## How the Cloudflare cache problem is handled
+
+Cloudflare kept serving files from earlier deployments. This release fixes that in the URLs and headers, so nobody needs to purge Cloudflare.
+
+- All Flutter code, fonts, icons, the scanner and the PDF worker live in `flutter-assets-<content hash>/`. Every build gets a new folder name, so Cloudflare treats it as a new file. These files are cached for a year, which is safe because the name changes whenever the content does.
+- Fixed-name files (`index.html`, `deployment.json`, `env.json`, APKs, API) are sent with `Cache-Control`, `CDN-Cache-Control` and `Cloudflare-CDN-Cache-Control: no-store`.
+- If Cloudflare still hands out an old `index.html`, the app checks `deployment.json` and reloads once as `/achuppori/?v=<new folder>`. The query string makes it a new cache key, so it reaches the server.
+- Old asset folders are replaced by a small redirect script. A page from the previous release lands on the new build instead of running old code against the new API.
+- The website's APK link carries `?v=<release>`, so phones download the new APK.
+
+## 0. On the packaging laptop (Windows PowerShell)
+
+Run from the repository root. Docker Desktop must be running with Linux containers. This release ships Android **1.0.9 (15010)**, built and signed with the 1.0.5+ release key as described in [ANDROID_SECURITY_RELEASE.md](ANDROID_SECURITY_RELEASE.md). Phones on 1.0.5 to 1.0.8 update in place.
+
+```powershell
+$r = 'release-20261204-r1'
+$out = 'release-artifacts'
+$apk = "$out/2026-12-04/achuppori-1.0.9+15010.apk"          # artifacts are grouped by build date
+$apk86 = "$out/2026-12-04/achuppori-1.0.9+15010-x86_64.apk"
+docker buildx build --platform linux/amd64 --load -t "achuppori-backend:$r" backend
+if ($LASTEXITCODE -ne 0) { throw 'Backend image build failed' }
+python scripts/package_deployment.py --existing-nec --release $r --apk $apk --apk-x86-64 $apk86
+if ($LASTEXITCODE -ne 0) { throw 'Release packaging failed' }
+docker save -o "$out/achuppori-backend-$r-linux-amd64.tar" "achuppori-backend:$r"
+if ($LASTEXITCODE -ne 0) { throw 'Backend image export failed' }
+Push-Location backend; ..\.venv\Scripts\python.exe -m pytest -q 2>&1 | Out-File -Encoding utf8 "..\$out\RELEASE-VERIFICATION-$r.txt"; Pop-Location
+.venv\Scripts\python.exe -m pytest -q scripts/tests 2>&1 | Out-File -Append -Encoding utf8 "$out\RELEASE-VERIFICATION-$r.txt"
+Get-Content "$out\RELEASE-VERIFICATION-$r.txt" | Select-String 'passed|failed'
+python scripts/package_update_bundle.py --release $r --verification "$out/RELEASE-VERIFICATION-$r.txt"
+if ($LASTEXITCODE -ne 0) { throw 'Handoff packaging failed' }
+Get-Content "$out/achuppori-update-bundle-$r.zip.sha256"
+```
+
+Stop if any test failed. Copy `achuppori-update-bundle-release-20261204-r1.zip` and its `.zip.sha256` to `~/Downloads` on the server. Keep the printed SHA-256 to compare on site.
+
+Before the window, get these ready:
+
+- Razorpay **Live Mode** (activated account): Key ID `rzp_live_…` and its Key Secret. Create a webhook to `https://nec.edu.in/achuppori/api/payments/webhook` with events `payment.captured` and `order.paid`, and note its secret. Live keys and the live webhook secret differ from Test Mode.
+- The email and display name for the new SUPER_ADMIN, and a password of 12 or more characters.
+- Someone at the physical printer and its Raspberry Pi.
 
 ## 1. Verify the handoff and the running release
 
-Start a fresh Bash shell. The first block defines the paths used below. A failed command stops this shell. Investigate the failed step before resuming. After a shell interruption, restore the variables and inspect which steps already completed, especially the database cleanup.
+Open one Bash shell on the server and run every block below in it, in order. If a command fails, the shell stops. Find the cause before resuming. If the shell closes, paste block 1's variable lines again before continuing.
 
 ```bash
 set -euo pipefail
 umask 077
-R=release-20261202-r4
+R=release-20261204-r1
 PREV=release-20261124-r2
 APP=/opt/achuppori
 OLD="$APP/releases/$PREV"
@@ -45,7 +96,6 @@ done
 sudo test -f "$ENV_FILE"
 test "$(sudo stat -c '%u:%a' "$ENV_FILE")" = '0:600'
 sudo test -d "$STORE"
-sudo test -s "$OLD_WEB/downloads/achuppori.apk"
 sudo apache2ctl configtest
 curl -fsS --max-time 15 http://127.0.0.1:8010/health
 origin -fsS "$SITE/release-info.json" | python3 -c 'import json,sys; assert json.load(sys.stdin)["release"] == sys.argv[1]' "$PREV"
@@ -53,11 +103,11 @@ old ps
 df -h "$APP" "$STORE" /var/backups/achuppori
 ```
 
-The recorded NEC vhost is `/etc/apache2/sites-enabled/nec.edu.in.conf`. Its inline Alias serves `/achuppori/` from `/var/www/html/nec.edu.in/achuppori/current/`. Its proxies map `/achuppori/api/` to `http://127.0.0.1:8010/api/` and `/achuppori/health` to `http://127.0.0.1:8010/health`. Preserve those routes. The `AH00558` warning alongside `Syntax OK` does not require a vhost change. Resolve any different release, storage mount or frontend target before proceeding.
+Compare the first `sha256sum -c` result with the SHA-256 printed on the laptop. The `AH00558` warning next to `Syntax OK` is harmless.
 
-## 2. Stage the candidate while the old services are online
+## 2. Stage the new release while the old one keeps serving
 
-Ubuntu needs `unzip`, `curl`, `python3.12` with `venv`, `mysql` and `mysqldump`. On Ubuntu 24.04, install missing prerequisites before the window from the college's approved repository (packages `unzip curl python3.12-venv mysql-client`). The ZIP supplies the Python wheels. The server does not need Flutter, a registry login or a backend build.
+The server needs `unzip`, `curl`, `python3.12` with `venv`, `mysql` and `mysqldump`. It does not need Flutter or internet access to a registry.
 
 ```bash
 for tool in python3.12 mysql mysqldump; do command -v "$tool"; done
@@ -80,26 +130,26 @@ for apk in achuppori.apk achuppori-x86_64.apk; do
   test -s "$NEW/web/downloads/$apk"
   test "$(stat -c %s "$NEW/web/downloads/$apk")" -le 25000000
 done
-echo "356c7f06f726057e6e10778a6e529fe34eb68cf317eb0f4150ceda88042789e1  $NEW/web/downloads/achuppori.apk" | sha256sum -c -
-echo "7ef9c5a719e335bae4ed487d519991b069e8e2e4eb235178dc558c55b9e61ff1  $NEW/web/downloads/achuppori-x86_64.apk" | sha256sum -c -
 sudo cp -a "$NEW/web/." "$NEW_WEB/"
+
+# Replace every older asset folder with the redirect stub (not the old app).
 for d in "$OLD_WEB"/flutter-assets-*; do
   test -d "$d" || continue
   name=$(basename "$d")
   [[ "$name" =~ ^flutter-assets-[0-9a-f]{20}$ ]] || { echo 'Unexpected old asset directory'; exit 1; }
-  if ! test -e "$NEW_WEB/$name"; then sudo cp -a --reflink=auto "$d" "$NEW_WEB/"; fi
+  test -e "$NEW_WEB/$name" && continue
+  sudo install -d -m 0755 "$NEW_WEB/$name"
+  sudo install -m 0644 "$NEW/deploy/web/retired-bootstrap.js" "$NEW_WEB/$name/flutter_bootstrap.js"
 done
-sudo cmp "$NEW/web/downloads/achuppori.apk" "$NEW_WEB/downloads/achuppori.apk"
-sudo cmp "$NEW/web/downloads/achuppori-x86_64.apk" "$NEW_WEB/downloads/achuppori-x86_64.apk"
+ls -1d "$NEW_WEB"/flutter-assets-*
+python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["asset_directory"])' "$NEW_WEB/deployment.json"
 ```
 
-The website's Android button serves `/achuppori/downloads/achuppori.apk` (19,497,531 bytes) for both 32-bit and 64-bit ARM phones. Intel Android devices can use `/achuppori/downloads/achuppori-x86_64.apk` (11,816,798 bytes). Version 1.0.5 through 1.0.7 users can install 1.0.8 in place. The older 1.0.4 APK used a different signing key. Those users must finish active jobs and uninstall 1.0.4 once before installing 1.0.8 and signing in again. Uninstalling clears local app data.
+The `ls` lists the new asset folder, plus one stub folder for each older build (for example `flutter-assets-0ad91de6cd7b47321dae`). The last line prints the new folder's name.
 
-For verified Android links, merge the Achuppori fingerprint from `$NEW/deploy/android/assetlinks.json` into the college's existing association at `https://nec.edu.in/.well-known/assetlinks.json`. Preserve existing statements and fingerprints. Verify that the domain-root URL returns the JSON over HTTPS and that a supported link opens in the installed app. [Android App Links](https://developer.android.com/training/app-links/configure-assetlinks)
+## 3. Settings, keys and preflight (old release still online)
 
-## 3. Prepare credentials, keys and the Cloudflare rule
-
-Keep the existing MySQL URL, JWT signing secret, SMTP account, department settings and staff accounts. Use the original private environment to initialize the key pair only when this installation has never had one. If a previously used key is missing, recover it from the operator's key store.
+Create the keys only if this server never had them:
 
 ```bash
 if ! sudo test -e "$KEYS/otp-keys.json" && ! sudo test -e "$KEYS/backup.key"; then
@@ -113,43 +163,60 @@ sudo chmod 0600 "$KEYS/otp-keys.json" "$KEYS/backup.key"
 sudoedit "$ENV_FILE"
 ```
 
-Keep a separate encrypted operator recovery copy of both keys. In the existing environment file, edit entries in place. Use `ENVIRONMENT=production`, `ROOT_PATH=/achuppori`, `STORAGE_ROOT=/data/storage`, `ALLOWED_ORIGINS='["https://nec.edu.in"]'` and `EMAIL_PROVIDER=smtp`. Keep a working `ADMIN_EMAIL` for alerts. Clear the values of `DEFAULT_PRINT_SERVER_ID` and `INTERNAL_AGENT_TOKEN` to prevent the old dummy station being recreated at startup. Existing administrators do not need a new bootstrap password.
+Keep a separate, encrypted offline copy of both key files. In the editor, keep `DATABASE_URL`, `JWT_SECRET_KEY`, the SMTP settings and `ADMIN_EMAIL`. Then set or add these lines. Type secrets only in the editor, never in chat or on a command line.
 
-- Enter the college's actual `STAFF_ACCESS_TEAM` slug and `STAFF_ACCESS_AUDIENCE`. Protect `nec.edu.in/achuppori/api/auth/admin/login` with the staff Cloudflare Access application and college MFA. Staff identity emails must match their Achuppori accounts.
-- Supply the **test** `RAZORPAY_KEY_ID` (`rzp_test_…`), its matching `RAZORPAY_KEY_SECRET`, and the test webhook's `RAZORPAY_WEBHOOK_SECRET`. Configure `https://nec.edu.in/achuppori/api/payments/webhook` in the merchant's Test Mode for `payment.captured` and `order.paid`. Keep this endpoint outside the staff Access policy. Enter secrets using the editor, never in chat or inline shell commands.
-- Have the Cloudflare operator apply the path-specific bypass before cutover and perform the scoped purge after the switch. See [Cloudflare cache instructions](CLOUDFLARE_CACHE_RULE.md).
+```text
+ENVIRONMENT=production
+ROOT_PATH=/achuppori
+STORAGE_ROOT=/data/storage
+ALLOWED_ORIGINS='["https://nec.edu.in"]'
+EMAIL_PROVIDER=smtp
+STAFF_ACCESS_REQUIRED=false
+RAZORPAY_KEY_ID=rzp_live_xxxxxxxxxxxx
+RAZORPAY_KEY_SECRET=<live key secret>
+RAZORPAY_WEBHOOK_SECRET=<live webhook secret>
+DEFAULT_PRINT_SERVER_ID=
+INTERNAL_AGENT_TOKEN=
+```
 
-Run the candidate preflight with the real private settings while the previous release still serves traffic. It checks credentials' format and mode, MySQL connectivity, the keyring, writable storage and PDF processing. The following compares the selected MySQL instance and database with the running API.
+`STAFF_ACCESS_REQUIRED=false` lets admins sign in with email and password on `/achuppori/#/admin`. Without it, the new backend also demands a Cloudflare Access staff token, which needs the college Cloudflare team. Once the college creates that Access application, fill in `STAFF_ACCESS_TEAM` and `STAFF_ACCESS_AUDIENCE`, set it to `true`, and restart.
+
+Run the preflight against the real settings. It checks the live key format, MySQL, the keyring, storage and the PDF sandbox. It also confirms the old and new images see the same database.
 
 ```bash
 sudo chmod 0600 "$ENV_FILE"
 new config --quiet
-new run --rm --no-deps -T --pull never api python deployment_check.py --payment-mode test
+new run --rm --no-deps -T --pull never api python deployment_check.py --payment-mode live
 dbid='from app.config.database import engine; from sqlalchemy import text; c=engine.connect(); print(c.scalar(text("SELECT CONCAT(@@hostname, CHAR(47), @@port, CHAR(47), DATABASE())"))); c.close()'
 OLD_DB=$(old exec -T api python -c "$dbid")
 NEW_DB=$(new run --rm --no-deps -T --pull never api python -c "$dbid")
 test -n "$OLD_DB" && test "$OLD_DB" = "$NEW_DB" || { echo 'Database identity mismatch'; exit 1; }
 DB_NAME=$(old exec -T api python -c 'from app.config.database import engine; from sqlalchemy import text; c=engine.connect(); print(c.scalar(text("SELECT DATABASE()"))); c.close()')
-test -n "$DB_NAME"
+echo "Database: $DB_NAME"
 ```
 
-## 4. Pause new writes and back up before changing MySQL
+The preflight prints a warning about password-only admin sign-in. That warning is expected while `STAFF_ACCESS_REQUIRED=false`.
 
-Finish active prints. Have the operator verify that **all existing orders and payments are pre-launch test data**, including any captures or refunds that need reconciliation. The cleanup covers every transaction in the selected database. A new test key cannot establish the mode of historical records. Stop here if any real transactions must be retained. Stop the old Pi agents after their queues drain.
-
-The temporary Apache include blocks API writes on the college hostname. The persistent include sets the app's cache headers. Keep the working Alias, ProxyPass, TLS configuration and other college sites in place.
+Check MySQL access for the later SQL steps, and list the admin accounts that will be kept:
 
 ```bash
-CACHE=/etc/apache2/conf-available/achuppori-cache-only.conf
+MYSQL=(sudo mysql "$DB_NAME")
+"${MYSQL[@]}" -e "SELECT id, email, role, is_active FROM users WHERE role IN ('ADMIN','SUPER_ADMIN')"
+```
+
+If `sudo mysql` is refused, use the app account instead: `MYSQL=(mysql -h 127.0.0.1 -u achuppori_app -p "$DB_NAME")`. It asks for the password stored in `DATABASE_URL` in `$ENV_FILE`. Make sure at least one listed account is an admin you can sign in with.
+
+## 4. Pause writes, stop the backend, back up
+
+Finish any print in progress. Confirm with the team that **every** order and payment in this database is test data. The next step deletes all of them.
+
+```bash
 GATE=/etc/apache2/conf-available/achuppori-cutover-write-gate.conf
 sudo test ! -e "$GATE"
 sudo test ! -e /etc/apache2/conf-enabled/achuppori-cutover-write-gate.conf
-if sudo test -e "$CACHE"; then sudo cp -a "$CACHE" "$REC/cache.conf.before"; fi
-if sudo test -e /etc/apache2/conf-enabled/achuppori-cache-only.conf; then sudo touch "$REC/cache.was-enabled"; fi
-sudo install -m 0644 "$NEW/deploy/apache/achuppori-cache-only.conf" "$CACHE"
 sudo install -m 0644 "$NEW/deploy/apache/achuppori-maintenance.conf" "$GATE"
 sudo a2enmod headers
-sudo a2enconf achuppori-cache-only achuppori-cutover-write-gate
+sudo a2enconf achuppori-cutover-write-gate
 sudo apache2ctl configtest
 sudo systemctl reload apache2
 test "$(origin -sS -D "$HANDOFF/gate.headers" -o /dev/null -w '%{http_code}' -X POST "$SITE/api/_deployment_gate")" = 403
@@ -161,45 +228,112 @@ printf '%s\n' "$SNAP" | sudo tee "$REC/before-schema.path"
 sudo "$PY" "$NEW/scripts/restore_production.py" --env-file "$ENV_FILE" --storage-dir "$STORE" --backup-dir "$SNAP" --dry-run
 ```
 
-## 5. Upgrade the schema and clear dummy transactions and mappings
+Stop the old Raspberry Pi agents now (`sudo systemctl stop print-agent` on each Pi). Their registrations are deleted in step 5.
 
-Keep all writers stopped. First add the new tables and columns, then inspect the actual row counts. No services start during either command.
+## 5. Update the database and wipe the test data
+
+First add the new tables and columns. Then preview the wipe. Nothing starts during these commands.
 
 ```bash
 new run --rm --no-deps -T --pull never api python -m app.db.migrate --schema-only
-clear_data() { sudo "$PY" "$NEW/scripts/clear_production_data.py" --env-file "$ENV_FILE" --storage-dir "$STORE" --scope transactions-and-mappings --expect-database "$DB_NAME" "$@"; }
-clear_data
+reset() { sudo "$PY" "$NEW/scripts/clear_production_data.py" --env-file "$ENV_FILE" --storage-dir "$STORE" --scope full-prelaunch-reset --expect-database "$DB_NAME" "$@"; }
+reset
 ```
 
-Review `delete_rows` and `preserved_rows`. The deletion covers orders, payments, refunds, jobs, release codes, printers, agent registrations, discovered queues and their pending notices/replay records. Accounts (including administrators), departments, settings, documents, stored files and audit logs are retained. Apply once after confirming the preview.
+Read the preview:
+
+- `delete_rows` covers orders, payments, refunds, print jobs, OTPs and release codes, printers, print servers and agents, and discovered printers. It also covers uploads, sessions, rate-limit counters, audit logs and `users (non-admin)`.
+- `preserved_rows` shows `users (admin)` (must be 1 or more), departments and platform settings (pricing).
+- `storage_files` counts the upload files that will be removed.
+
+Apply it once:
 
 ```bash
 test -z "$(sudo docker ps -q --filter label=com.docker.compose.project=achuppori)"
-clear_data --apply --services-stopped --confirm CLEAR-TRANSACTIONS-AND-MAPPINGS --backup-dir "$REC/before-clear"
-clear_data
+reset --apply --services-stopped --confirm RESET-ALL-EXCEPT-ADMINS --backup-dir "$REC/before-reset"
+reset
 new run --rm --no-deps -T --pull never api python -m app.db.migrate
 ```
 
-The apply step takes and verifies another encrypted snapshot, deletes in one transaction with foreign keys enabled, and records completion. The second preview must show zero in every `delete_rows` entry and `cutover_completed: true`. A repeat apply is refused. The full migration then completes the security and storage backfills.
+The apply step makes and checks another encrypted backup, then deletes everything in one database transaction. Any error rolls the whole delete back. After the commit, it empties the upload folders. The second preview must show `0` for every `delete_rows` entry and `cutover_completed: true`. Running the reset again is refused, which protects live data later.
 
-## 6. Start, switch and verify
+The same thing as plain SQL, to double-check by hand:
+
+```bash
+"${MYSQL[@]}" -e "
+SELECT 'orders' t, COUNT(*) n FROM orders UNION ALL SELECT 'payments', COUNT(*) FROM payments
+UNION ALL SELECT 'print_jobs', COUNT(*) FROM print_jobs UNION ALL SELECT 'printers', COUNT(*) FROM printers
+UNION ALL SELECT 'print_servers', COUNT(*) FROM print_servers UNION ALL SELECT 'discovered_printers', COUNT(*) FROM discovered_printers
+UNION ALL SELECT 'documents', COUNT(*) FROM documents UNION ALL SELECT 'non_admin_users', COUNT(*) FROM users WHERE role NOT IN ('ADMIN','SUPER_ADMIN')
+UNION ALL SELECT 'admin_users', COUNT(*) FROM users WHERE role IN ('ADMIN','SUPER_ADMIN')"
+```
+
+Every row except `admin_users` must be `0`.
+
+## 6. Add the SUPER_ADMIN account
+
+The release image makes the Argon2 password hash, so the plain password never reaches MySQL, the shell history or the process list. The SQL is `deploy/sql/create-super-admin.sql`.
+
+```bash
+read -rp 'Super admin email: ' SA_EMAIL
+read -rp 'Super admin display name: ' SA_NAME
+read -rsp 'Super admin password (12+ characters): ' SA_PW; echo
+SA_EMAIL=${SA_EMAIL,,}
+[[ "$SA_EMAIL" =~ ^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$ ]] || { echo 'Invalid email'; exit 1; }
+[[ "$SA_NAME" =~ ^[A-Za-z0-9\ .-]{1,80}$ ]] || { echo 'Use letters, digits, spaces, dots or hyphens'; exit 1; }
+(( ${#SA_PW} >= 12 )) || { echo 'Password too short'; exit 1; }
+SA_HASH=$(printf '%s' "$SA_PW" | new run --rm --no-deps -T --pull never api python -c 'import sys; from app.config.security import hash_password; print(hash_password(sys.stdin.read()))' | tail -n 1)
+unset SA_PW
+[[ "$SA_HASH" == '$argon2id$'* ]] || { echo 'Hashing failed'; exit 1; }
+{ printf "SET @email='%s', @name='%s', @hash='%s';\n" "$SA_EMAIL" "$SA_NAME" "$SA_HASH"; cat "$NEW/deploy/sql/create-super-admin.sql"; } | "${MYSQL[@]}"
+unset SA_HASH
+```
+
+The last output lists every admin-console account. It must include the new email with role `SUPER_ADMIN` and the kept `ADMIN`. If the email already belonged to the ADMIN, nothing is inserted. In that case, run the commented `UPDATE` from the SQL file to promote that account.
+
+## 7. Start, switch, verify
 
 ```bash
 new up -d --no-build --pull never --wait --wait-timeout 240 api worker
 new ps
 curl -fsS --max-time 10 http://127.0.0.1:8010/health
-curl -fsS --max-time 10 http://127.0.0.1:8010/api/payments/capabilities | python3 -c 'import json,sys; assert json.load(sys.stdin)["paymentMode"] == "test"'
+curl -fsS --max-time 10 http://127.0.0.1:8010/api/payments/capabilities | python3 -c 'import json,sys; assert json.load(sys.stdin)["paymentMode"] == "live"'
+
+# Switch the website atomically.
 test "$(readlink -e "$WEB/current")" = "$OLD_WEB"
 sudo ln -s "$NEW_WEB" "$WEB/.current-$R"
 sudo mv -Tf "$WEB/.current-$R" "$WEB/current"
 test "$(readlink -e "$WEB/current")" = "$NEW_WEB"
-python3.12 "$NEW/scripts/verify_served_release.py" --web "$NEW_WEB" --release "$R" --route origin
+
+# Install the new cache headers only after the switch. The old build's files must
+# never receive the one-year header, or Cloudflare would keep them.
+CACHE=/etc/apache2/conf-available/achuppori-cache-only.conf
+if sudo test -e "$CACHE"; then sudo cp -a "$CACHE" "$REC/cache.conf.before"; fi
+if sudo test -e /etc/apache2/conf-enabled/achuppori-cache-only.conf; then sudo touch "$REC/cache.was-enabled"; fi
+sudo install -m 0644 "$NEW/deploy/apache/achuppori-cache-only.conf" "$CACHE"
+sudo a2enconf achuppori-cache-only
+sudo apache2ctl configtest
+sudo systemctl reload apache2
+
+ASSETS=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["asset_directory"])' "$NEW_WEB/deployment.json")
+origin -sSI "$SITE/" | grep -iE '^(cache-control|cdn-cache-control|cloudflare-cdn-cache-control):'
+origin -sSI "$SITE/$ASSETS/main.dart.js" | grep -i '^cache-control:'
+python3.12 "$NEW/scripts/verify_served_release.py" --web "$NEW_WEB" --release "$R" --route origin --payment-mode live
 ```
 
-Have the Cloudflare operator purge the path, then run the public check. Both checks verify the release markers, versioned bootstrap and JavaScript, APK bytes, API, worker and test payment mode. A failure here occurs **after** the switch. Keep the write gate active while investigating.
+The first header check must show `no-store` on all three headers. The second shows `public, max-age=31536000, immutable`. If it shows `no-store`, the vhost's own `/achuppori/` block overrides it. That is still correct, just slower to load.
+
+Next, the public check through Cloudflare. No purge is needed.
 
 ```bash
-python3.12 "$NEW/scripts/verify_served_release.py" --web "$NEW_WEB" --release "$R" --route public
+python3.12 "$NEW/scripts/verify_served_release.py" --web "$NEW_WEB" --release "$R" --route public --payment-mode live
+```
+
+A `WARNING: Cloudflare still holds an old /achuppori/ page` line is acceptable. Browsers that get the old page move to the new build by themselves. Any `Verification failed` line is not acceptable: keep the write gate on and use the table at the end.
+
+Reopen writes:
+
+```bash
 sudo a2disconf achuppori-cutover-write-gate
 sudo apache2ctl configtest
 sudo systemctl reload apache2
@@ -209,36 +343,43 @@ sudo cmp "$NEW/deploy/apache/achuppori-maintenance.conf" "$GATE"
 sudo unlink "$GATE"
 ```
 
-## 7. Pair the physical printer and accept the release
+## 8. Set up production from zero
 
-In **Admin → Settings → Pricing**, save the college's black-and-white rate, colour rate and base fee. The public endpoint `/achuppori/api/print-servers/pricing` returns all three. On an Android phone, tap **Add document** on the website and the installed APK. Confirm both show **Scan & print** and **Upload & print**. Try a one-page scan and a file from the picker. On the website and the new APK, start a fresh order and compare its total with Razorpay Test Mode. For ₹1 per page in both modes, enter `1` in both rate fields and `0` in the base fee. Existing orders keep their original amount.
+1. Open `https://nec.edu.in/achuppori/#/admin` and sign in as the new SUPER_ADMIN. Also check the kept ADMIN signs in.
+2. **Admin → Settings → Pricing**: save the black-and-white rate, the colour rate and the base fee. `https://nec.edu.in/achuppori/api/print-servers/pricing` returns all three.
+3. **Printers → Agents → Add Agent**: register the station with its department. Save the one-time `AGENT_ID` and `AGENT_TOKEN` privately.
+4. On the Pi, use `print-agent/` from this release (`$NEW/print-agent`). In its `.env`, set `ENVIRONMENT=production`, `MOCK_CUPS=false`, `AGENT_ID`, `AGENT_TOKEN`, `BACKEND_URL=https://nec.edu.in/achuppori/api`, `KIOSK_WEB_URL=https://nec.edu.in/achuppori/` and `PORT=5001`.
 
-Open `https://nec.edu.in/achuppori/api/auth/admin/login` in the staff browser. In **Printers → Agents → Add Agent**, register the real station with its department and record its new one-time credentials privately. On the Pi, use the `print-agent/` directory from this verified release. Set `ENVIRONMENT=production`, `MOCK_CUPS=false`, `AGENT_ID` and `AGENT_TOKEN` from Admin, `BACKEND_URL=https://nec.edu.in/achuppori/api`, `KIOSK_WEB_URL=https://nec.edu.in/achuppori/` and `PORT=5001` in its private `.env`.
+   For an existing Pi, run these from the newly copied `print-agent` folder:
 
-For an installed Pi, run these commands **on the Pi from the newly extracted print-agent directory**, separate from the installed directory. The existing service's working directory contains the `.env` to edit.
+   ```bash
+   PI_INSTALL=$(systemctl show print-agent.service -p WorkingDirectory --value)
+   test -n "$PI_INSTALL" && sudo test -f "$PI_INSTALL/.env"
+   sudoedit "$PI_INSTALL/.env"
+   sudo chmod 0600 "$PI_INSTALL/.env"
+   sudo bash scripts/update.sh --maintenance
+   systemctl is-active cups print-agent
+   curl -fsS http://127.0.0.1:5001/health
+   lpstat -p -d
+   ```
 
-```bash
-PI_INSTALL=$(systemctl show print-agent.service -p WorkingDirectory --value)
-test -n "$PI_INSTALL" && sudo test -f "$PI_INSTALL/.env"
-sudoedit "$PI_INSTALL/.env"
-sudo chmod 0600 "$PI_INSTALL/.env"
-sudo bash scripts/update.sh --maintenance
-systemctl is-active cups print-agent
-curl -fsS http://127.0.0.1:5001/health
-lpstat -p -d
-```
-
-For a new Pi, place the provided directory at `~/print-agent`, run `cd ~/print-agent`, `cp -n .env.example .env` and `chmod 600 .env`, edit the same values, then run `sudo bash scripts/deploy.sh "$(id -un)"`. Confirm a fresh heartbeat in Admin, discover the real CUPS queue and register it under the correct department. Print a one-page test checkout using **Razorpay Test Mode**. Verify actual SMTP delivery, the test capture/webhook, the release code, paper output and the completed order before announcing availability.
+   For a new Pi, put the folder at `~/print-agent` and run `cd ~/print-agent`, `cp -n .env.example .env` and `chmod 600 .env`. Edit the values above, then run `sudo bash scripts/deploy.sh "$(id -un)"`.
+5. In Admin, confirm a fresh heartbeat, discover the real CUPS queue and register it under the correct department.
+6. Do a **real ₹1–₹2 payment** with a one-page print from the website and from the APK. Check that Razorpay Live shows the capture and that the webhook delivered with a 2xx response. Check that the release code email arrives and that paper comes out. If you want the money back, refund it from the Razorpay dashboard.
+7. On a phone, tap the Android download on the website. The installed app must show the new version.
 
 ## If a check fails
 
-| Observation | Operator action |
+| Observation | What to do |
 | --- | --- |
-| Preflight fails | Check the field names it reports, legacy key ownership, the existing dedicated MySQL account, `/data/storage` and the Linux PDF sandbox. Keep the old services running until preflight passes. |
-| `/health/live` passes but `/health` returns 503 | Run `new ps`, `new logs --tail=60 worker` and `new exec -T worker python -m app.services.worker_health`. Readiness requires a successful worker pass. |
-| Apache origin fails with a healthy loopback API | Inspect `sudo apache2ctl -S`, `new logs --tail=60 api` and `sudo journalctl -u apache2 -n 40`. Check the existing `/achuppori/api/` and `/achuppori/health` proxies to `127.0.0.1:8010`. |
-| Origin passes and public verification fails | Keep the release staged/selected and correct the Cloudflare rule, purge or TLS/origin connectivity as indicated by the public response. See [Cloudflare cache instructions](CLOUDFLARE_CACHE_RULE.md). |
+| Preflight fails | Read the setting name it prints. `rzp_live_` is required for `--payment-mode live`. Keep the old services running until it passes. |
+| `/health/live` passes but `/health` is 503 | `new ps`, `new logs --tail=60 worker`, `new exec -T worker python -m app.services.worker_health`. Readiness needs one successful worker pass. |
+| Admin sign-in says staff sign-in is unavailable | `STAFF_ACCESS_REQUIRED=false` is missing from `$ENV_FILE`. Add it, then run `new up -d --no-build --pull never --wait api worker`. |
+| Origin check fails with a healthy loopback API | `sudo apache2ctl -S`, `new logs --tail=60 api`, `sudo journalctl -u apache2 -n 40`. The vhost proxies `/achuppori/api/` and `/achuppori/health` to `127.0.0.1:8010`. |
+| `configtest` fails after installing the cache file | `sudo a2disconf achuppori-cache-only`, then restore `$REC/cache.conf.before` if it exists and re-enable it only if `$REC/cache.was-enabled` exists. Then `configtest` and reload. The site keeps working without the file. |
+| Public check reports `HIT` on a fixed-name file | The college zone has a rule that overrides origin headers for that path. Users still get the new app through `?v=`. Ask the Cloudflare administrator to apply [the bypass rule](CLOUDFLARE_CACHE_RULE.md) when they can. |
+| Webhook shows failures in Razorpay | The URL must be exactly `https://nec.edu.in/achuppori/api/payments/webhook` in **Live** mode, and `RAZORPAY_WEBHOOK_SECRET` must be the live webhook's secret. Restart the services after fixing `$ENV_FILE`. |
 
-**Before the first schema migration**, the database is still compatible with the old image. If abandoning the window, restore `$REC/backend.env.before` to `$ENV_FILE` with root ownership and mode `0600`, run `old up -d --no-build --pull never --wait`, verify loopback health, then disable the write gate and reload Apache after `configtest`. After confirming writes are open, remove the disabled gate file installed during this window. If the cache include itself caused a configuration failure, restore `$REC/cache.conf.before` when present and its prior enabled state recorded by `$REC/cache.was-enabled`. The original vhost and old web release are still available.
+**Before step 5 (no schema change yet).** Restore `$REC/backend.env.before` to `$ENV_FILE` (root, 0600). Run `old up -d --no-build --pull never --wait` and check loopback health. Then disable the write gate, reload Apache and remove the gate file. The website symlink still points at the old release.
 
-**After the first schema migration or cleanup**, keep writes paused and stop the candidate with `new stop worker api` while investigating. Prefer correcting the cause and resuming at the failed step. To roll back, have the DBA restore the **before-schema** snapshot identified by `$REC/before-schema.path` to a clean recovery database and separate storage, validate it with the preserved legacy keys, and reconcile any activity accepted since that snapshot. Only after selecting that compatible database/storage and the saved private environment, point the frontend symlink back to `$OLD_WEB` atomically, start `old`, and verify the old origin and public marker before reopening. Switching the symlink alone cannot undo database changes.
+**After step 5 started.** Keep writes paused and stop the candidate with `new stop worker api`. Prefer fixing the cause and resuming at the failed step. To go back to the old release: restore the **before-schema** snapshot named in `$REC/before-schema.path` with `sudo "$PY" "$NEW/scripts/restore_production.py" --env-file "$REC/backend.env.before" --storage-dir "$STORE" --backup-dir "$(sudo cat "$REC/before-schema.path")" --confirm`, after a `--dry-run` with the same arguments. Then restore `$REC/backend.env.before` to `$ENV_FILE`, point `$WEB/current` back to `$OLD_WEB` atomically, run `old up -d --no-build --pull never --wait`, and verify before reopening writes. Switching the symlink alone cannot undo database changes.

@@ -139,7 +139,7 @@ Local verification (Windows 11, Python 3.13.2, Flutter 3.47.5):
 
 | Command | Result |
 |---|---|
-| `cd backend; python -m pytest tests -q` | 315 passed (baseline before changes: 300 passed) |
+| `cd backend; python -m pytest tests -q` | 317 passed (baseline before changes: 300 passed) |
 | `cd print-agent; python -m pytest tests -q` | 58 passed, 1 skipped (Linux namespace sandbox test, needs Linux) |
 | `python -m pytest scripts/tests -q` | 36 passed |
 | `cd frontend; flutter analyze --no-pub` | No issues |

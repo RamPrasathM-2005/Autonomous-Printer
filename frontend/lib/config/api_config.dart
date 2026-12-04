@@ -8,7 +8,15 @@ const String kBackendUrl = String.fromEnvironment(
   defaultValue: 'https://nec.edu.in/achuppori',
 );
 
+// Release name injected by scripts/package_deployment.py. Appended to static
+// download URLs so every release gets a new CDN cache key.
+const String kAppRelease = String.fromEnvironment('APP_RELEASE');
+
 class ApiConfig {
+  static String get apkDownloadUrl => kAppRelease.isEmpty
+      ? '$baseUrl/downloads/achuppori.apk'
+      : '$baseUrl/downloads/achuppori.apk?v=${Uri.encodeQueryComponent(kAppRelease)}';
+
   static String normalizeBackendUrl(String url) {
     var cleaned = url.trim().replaceAll(RegExp(r'/+$'), '');
     if (cleaned.endsWith('/api')) {

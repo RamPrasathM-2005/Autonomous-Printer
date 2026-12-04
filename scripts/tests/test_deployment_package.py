@@ -47,6 +47,25 @@ class DeploymentPackageTests(unittest.TestCase):
                 self.assertEqual((web/prefix/name).read_text(), content[name])
             self.assertIn(f'{prefix}/vendor/pdfjs/pdf.worker.min.mjs', (web/prefix/'pdf_preview_renderer.js').read_text())
 
+    def test_icon_and_manifest_links_use_versioned_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            web = Path(folder)
+            (web / 'icons').mkdir()
+            (web / 'index.html').write_text(
+                '<link rel="canonical" href="https://example.test/">'
+                '<link rel="icon" href="favicon.png?v=3"><link rel="manifest" href="manifest.json">'
+                '<link rel="apple-touch-icon" href="icons/Icon-192.png"><link rel="preload" href="missing.css">',
+                encoding='utf-8')
+            for name in ('favicon.png', 'manifest.json', 'icons/Icon-192.png'):
+                (web / name).write_text(name, encoding='utf-8')
+            prefix = packager.version_web_assets(web)
+            html = (web / 'index.html').read_text()
+            for name in ('favicon.png', 'manifest.json', 'icons/Icon-192.png'):
+                self.assertIn(f'href="{prefix}/{name}"', html)
+            # Absolute URLs and files outside the build stay untouched.
+            self.assertIn('href="https://example.test/"', html)
+            self.assertIn('href="missing.css"', html)
+
     def test_copy_excludes_private_files_and_preserves_template(self):
         with tempfile.TemporaryDirectory() as folder:
             source, target = Path(folder) / 'source', Path(folder) / 'target'

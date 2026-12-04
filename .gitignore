@@ -87,6 +87,12 @@ graphify-out/
 !/deploy/docker/
 !/deploy/apache/
 !/deploy/android/
+!/deploy/web/
+/deploy/web/*
+!/deploy/web/retired-bootstrap.js
+!/deploy/sql/
+/deploy/sql/*
+!/deploy/sql/create-super-admin.sql
 /deploy/android/*
 !/deploy/android/assetlinks.json
 /deploy/docker/*

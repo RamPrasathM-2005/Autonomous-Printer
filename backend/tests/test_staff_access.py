@@ -42,3 +42,19 @@ def test_staff_sign_in_binds_verified_identity_and_rejects_old_sessions(client, 
     token = refreshed.json()['access_token']
     assert client.get('/api/auth/admin/me', headers={'Authorization':'Bearer '+token}).status_code == 200
     assert jwt.decode(token, options={'verify_signature': False})['admin_session_exp'] <= claims['exp']
+
+
+def test_explicit_opt_out_allows_password_only_admin_sign_in(client, db_session, monkeypatch):
+    email = 'operator@nec.edu.in'
+    credentials = {'email': email, 'password': 'synthetic-password-for-test'}
+    db_session.add(User(email=email, password_hash=hash_password(credentials['password']), role=UserRole.SUPER_ADMIN))
+    db_session.commit()
+    monkeypatch.setattr(settings, 'ENVIRONMENT', 'production')
+    # Default stays secure: production refuses admin sign-in without Access.
+    assert client.post('/api/auth/admin/login', json=credentials).status_code == 503
+    monkeypatch.setattr(settings, 'STAFF_ACCESS_REQUIRED', False)
+    assert not staff_access.required()
+    signed_in = client.post('/api/auth/admin/login', json=credentials)
+    assert signed_in.status_code == 200
+    token = signed_in.json()['access_token']
+    assert client.get('/api/auth/admin/me', headers={'Authorization': 'Bearer ' + token}).status_code == 200

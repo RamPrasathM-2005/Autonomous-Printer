@@ -300,7 +300,7 @@ class _UploadScreenState extends State<UploadScreen>
         return;
       }
       final launched = await launchUrl(
-        Uri.parse('${ApiConfig.baseUrl}/downloads/achuppori.apk'),
+        Uri.parse(ApiConfig.apkDownloadUrl),
         mode: LaunchMode.externalApplication,
       );
       if (!launched && mounted) {

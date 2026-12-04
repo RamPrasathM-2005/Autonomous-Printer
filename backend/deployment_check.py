@@ -9,11 +9,17 @@ class ConfigurationError(Exception):
     pass
 
 
+def staff_access_enabled(settings):
+    # Older settings objects (and tests) without the flag keep the secure default.
+    return getattr(settings, 'STAFF_ACCESS_REQUIRED', True) is not False
+
+
 def validate_configuration(settings, engine, payment_mode=None):
     required = ('JWT_SECRET_KEY', 'ADMIN_EMAIL', 'SMTP_HOST', 'SMTP_USER',
-                'STAFF_ACCESS_TEAM', 'STAFF_ACCESS_AUDIENCE',
                 'SMTP_PASSWORD', 'SMTP_FROM_EMAIL', 'RAZORPAY_KEY_ID',
                 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET')
+    if staff_access_enabled(settings):
+        required += ('STAFF_ACCESS_TEAM', 'STAFF_ACCESS_AUDIENCE')
     invalid = [key for key in required if not str(getattr(settings, key, '')).strip()
                or 'REPLACE_' in str(getattr(settings, key, ''))]
     if invalid:
@@ -27,7 +33,8 @@ def validate_configuration(settings, engine, payment_mode=None):
     if not settings.ALLOWED_ORIGINS or any(
             origin != 'https://nec.edu.in' for origin in settings.ALLOWED_ORIGINS):
         raise ConfigurationError('Set ALLOWED_ORIGINS=["https://nec.edu.in"].')
-    if not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', settings.STAFF_ACCESS_TEAM):
+    if staff_access_enabled(settings) and not re.fullmatch(
+            r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', settings.STAFF_ACCESS_TEAM):
         raise ConfigurationError('STAFF_ACCESS_TEAM must be the Cloudflare team slug, not a URL.')
     if not re.fullmatch(r'rzp_(test|live)_[A-Za-z0-9]+', settings.RAZORPAY_KEY_ID):
         raise ConfigurationError('Configure a valid Razorpay key ID; placeholder keys are not accepted.')
@@ -60,6 +67,8 @@ def main(argv=None):
         print('Configuration, database connection, storage access and document sandbox passed.')
         if args.payment_mode:
             print(f'Payment credentials: Razorpay {args.payment_mode} mode; application: production.')
+        if not staff_access_enabled(settings):
+            print('WARNING: STAFF_ACCESS_REQUIRED=false. Admin sign-in uses passwords only.')
         print('SMTP delivery, payments, Apache routing and physical printing still need live checks.')
         return 0
     except ConfigurationError as exc:

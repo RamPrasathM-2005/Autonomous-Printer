@@ -75,6 +75,15 @@ def version_web_assets(web):
             raise ValueError(f'Missing packaged script: {source}')
         return match.group(1) + prefix + '/' + source + match.group(3)
     html = re.sub(r'(<script\b[^>]*\bsrc=")([^":]+)(")', replace_script, html)
+
+    # Icons and the web manifest also have fixed names; point them into the hashed
+    # folder too. Absolute URLs (canonical, Open Graph) contain ':' and are skipped.
+    def replace_link(match):
+        source = match.group(2)
+        if not (web / prefix / source).is_file():
+            return match.group(0)
+        return match.group(1) + prefix + '/' + source + match.group(3)
+    html = re.sub(r'(<link\b[^>]*\bhref=")([^":?#]+)(?:\?[^"]*)?(")', replace_link, html)
     index.write_text(html, encoding='utf-8', newline='\n')
     renderer = web / prefix / 'pdf_preview_renderer.js'
     if renderer.exists():
@@ -132,7 +141,8 @@ def main():
         web = Path(web_tmp)
         for command in ([flutter, 'pub', 'get', '--enforce-lockfile'],
                         [flutter, 'build', 'web', '--release', '--output', str(web), '--base-href', base_href,
-                         f'--dart-define=BACKEND_URL={url}', '--no-web-resources-cdn', '--no-wasm-dry-run']):
+                         f'--dart-define=BACKEND_URL={url}', f'--dart-define=APP_RELEASE={args.release}',
+                         '--no-web-resources-cdn', '--no-wasm-dry-run']):
             subprocess.run(command, cwd=ROOT / 'frontend', check=True)
         if f'<base href="{base_href}">' not in (web / 'index.html').read_text(encoding='utf-8'):
             raise RuntimeError('Unexpected frontend base path.')
@@ -143,7 +153,8 @@ def main():
         if args.existing_nec:
             for name in ('docker/compose.yaml', 'docker/achuppori', 'docker/agent.env.example',
                          'docker/backend.env.example', 'apache/achuppori-cache-only.conf',
-                         'apache/achuppori-maintenance.conf'):
+                         'apache/achuppori-maintenance.conf', 'web/retired-bootstrap.js',
+                         'sql/create-super-admin.sql'):
                 dest = stage / 'deploy' / name
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_text((ROOT / 'deploy' / name).read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
@@ -151,6 +162,8 @@ def main():
         else:
             copy_tree(ROOT / 'deploy/docker', stage / 'deploy/docker')
             copy_tree(ROOT / 'deploy/apache', stage / 'deploy/apache')
+            copy_tree(ROOT / 'deploy/web', stage / 'deploy/web')
+            copy_tree(ROOT / 'deploy/sql', stage / 'deploy/sql')
         (stage / 'scripts').mkdir(exist_ok=True)
         copy_tree(ROOT / 'scripts/systemd', stage / 'scripts/systemd')
         for name in ('verify_parser_sandbox.py', 'security_monitor.py', 'backup_crypto.py', 'initialize_security_keys.py', 'monthly_backup.py', 'backup_production.py', 'restore_production.py', 'production_config.py', 'verify_docker_release.py', 'clear_production_data.py', 'verify_served_release.py'):

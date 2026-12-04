@@ -1,5 +1,7 @@
 # Cloudflare cutover for nec.edu.in/achuppori
 
+Optional since `release-20261204-r1`: versioned asset folders, `no-store` headers and the `?v=` self-correction keep users on the current build without this rule or a purge. Apply it when the college Cloudflare administrator is available, as extra protection.
+
 Before the maintenance window, create or update a Cache Rule in the `nec.edu.in` zone. Scope it to the campus printing application.
 
 ```text
@@ -28,7 +30,7 @@ https://nec.edu.in/achuppori/downloads/achuppori.apk
 https://nec.edu.in/achuppori/downloads/achuppori-x86_64.apk
 ```
 
-Run the origin and public checks in section 6 of the server-room guide (`docs/MANUAL_PRODUCTION_DEPLOYMENT.md` in GitHub, `MANUAL_DEPLOYMENT.md` in the handoff ZIP). Use the ordinary URL without a cache-busting query. Check the HTML entry point as well as the release marker: an old index can still load an old application. A response with `CF-Cache-Status: HIT` or `STALE`, or a repeat `MISS`, needs rule inspection. `DYNAMIC` and `BYPASS` are consistent with an uncached response. If campus DNS reaches the origin directly, repeat the public checks externally to exercise Cloudflare. [Cloudflare cache responses](https://developers.cloudflare.com/cache/concepts/cache-responses/)
+Run the origin and public checks in section 7 of the server-room guide (`docs/MANUAL_PRODUCTION_DEPLOYMENT.md` in GitHub, `MANUAL_DEPLOYMENT.md` in the handoff ZIP). Use the ordinary URL without a cache-busting query. Check the HTML entry point as well as the release marker: an old index can still load an old application. A response with `CF-Cache-Status: HIT` or `STALE`, or a repeat `MISS`, needs rule inspection. `DYNAMIC` and `BYPASS` are consistent with an uncached response. If campus DNS reaches the origin directly, repeat the public checks externally to exercise Cloudflare. [Cloudflare cache responses](https://developers.cloudflare.com/cache/concepts/cache-responses/)
 
 If only an existing browser shows old content, close its Achuppori tabs and reopen the app. If needed, unregister only the service worker scoped to `https://nec.edu.in/achuppori/` in the browser's developer tools and reload. The new build uses a versioned asset directory and retires the old app registration. Other services share this hostname.
 

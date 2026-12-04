@@ -8,10 +8,16 @@ import 'package:web/web.dart' as web;
 @JS('achupporiScanDocument')
 external JSPromise<JSArray<JSUint8Array>?> _scan();
 
+// Set by flutter_bootstrap.js to the release's content-hashed asset folder, so
+// the scanner URL changes with every build and a CDN cannot serve an old copy.
+@JS('achupporiAssetBase')
+external JSString? get _assetBase;
+
 Future<void>? _loading;
 
 Future<void> _loadScanner() async {
-  final script = web.HTMLScriptElement()..src = 'scanner/scanner.js';
+  final base = _assetBase?.toDart ?? '';
+  final script = web.HTMLScriptElement()..src = '${base}scanner/scanner.js';
   final loaded = script.onLoad.first;
   final failed = script.onError.first.then<void>(
     (_) => throw StateError('Scanner unavailable'),

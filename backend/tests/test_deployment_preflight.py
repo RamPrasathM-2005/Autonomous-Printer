@@ -69,3 +69,12 @@ def test_migration_cli_failure_does_not_log_sql_or_secrets(monkeypatch, capsys):
     monkeypatch.setattr(migrate, 'migrate', fail)
     assert migrate.main([]) == 1
     assert 'secret-password' not in capsys.readouterr().err
+
+
+def test_preflight_allows_missing_access_settings_only_when_explicitly_disabled():
+    mysql = SimpleNamespace(dialect=SimpleNamespace(name='mysql'))
+    unset = dict(STAFF_ACCESS_TEAM='', STAFF_ACCESS_AUDIENCE='')
+    validate_configuration(configuration(STAFF_ACCESS_REQUIRED=False, RAZORPAY_KEY_ID='rzp_live_example123', **unset), mysql, 'live')
+    for flag in ({}, {'STAFF_ACCESS_REQUIRED': True}):
+        with pytest.raises(ConfigurationError, match='STAFF_ACCESS_TEAM'):
+            validate_configuration(configuration(**flag, **unset), mysql, 'test')
