@@ -22,6 +22,7 @@ from app.services.settings_service import get_print_rates
 from app.services.storage_service import storage_service
 from app.services.refund_service import refund_service
 from app.utils.errors import AppException
+from app.utils.messages import message
 from app.utils.state_machine import validate_order_transition, validate_job_transition
 
 class OrderService:
@@ -67,22 +68,22 @@ class OrderService:
             raise AppException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 error_code="PRINT_SERVER_OFFLINE",
-                message="This print server station is currently offline."
+                message=message("STATION_OFFLINE")
             )
         heartbeat = server.last_heartbeat
         if heartbeat and heartbeat.tzinfo is None:
             heartbeat = heartbeat.replace(tzinfo=timezone.utc)
         if not heartbeat or heartbeat < datetime.now(timezone.utc) - timedelta(seconds=settings.HEARTBEAT_TIMEOUT_SECONDS):
-            raise AppException(409, "PRINT_SERVER_OFFLINE", "The station has not reported a recent heartbeat.")
+            raise AppException(409, "PRINT_SERVER_OFFLINE", message("STATION_OFFLINE"))
 
         if server.status == PrintServerStatus.MAINTENANCE:
-            raise AppException(409, "STATION_UNAVAILABLE", "This station is under maintenance.")
+            raise AppException(409, "STATION_UNAVAILABLE", message("STATION_MAINTENANCE"))
         from app.db.models.printer import Printer
-        available_printers = db.query(Printer).filter(Printer.server_id == server.id, Printer.is_enabled == True).all()
+        station_printers = db.query(Printer).filter(Printer.server_id == server.id, Printer.is_enabled == True).all()
         from app.services.printer_availability import available
-        available_printers = [p for p in available_printers if available(p, server)]
+        available_printers = [p for p in station_printers if available(p, server)]
         if not available_printers:
-            raise AppException(409, "PRINTER_UNAVAILABLE", "No printer is currently available at this station.")
+            raise AppException(409, "PRINTER_UNAVAILABLE", message("NO_PRINTER_READY"))
 
         # Determine items to process
         items_to_process: List[OrderItemConfig] = []
@@ -102,7 +103,10 @@ class OrderService:
                 message="No document provided in order request."
             )
 
-        # A merged document is sent to one physical queue.
+        # A merged document is sent to one physical queue, so one order is either
+        # all colour (colour printer) or all black and white (B&W printer).
+        if len({bool(item.settings.colour) for item in items_to_process}) > 1:
+            raise AppException(400, "MIXED_COLOUR", message("MIXED_COLOUR"))
         from app.services.printer_availability import supports_settings
         needs_color = any(item.settings.colour for item in items_to_process)
         needs_duplex = any(item.settings.sides != "one-sided" for item in items_to_process)
@@ -111,12 +115,14 @@ class OrderService:
         if not any(supports_settings(p, requirements) for p in available_printers):
             kind = {"colour": needs_color, "match_colour": True}
             if not any(supports_settings(p, kind) for p in available_printers):
+                # Say whether the department lacks this printer type or it is just not ready.
+                exists = any(supports_settings(p, kind) for p in station_printers)
                 if needs_color:
-                    raise AppException(400, "COLOR_UNAVAILABLE", "No colour printer is available at this location.")
-                raise AppException(400, "BW_UNAVAILABLE", "No black and white printer is available at this location.")
+                    raise AppException(400, "COLOR_UNAVAILABLE", message("COLOUR_NOT_READY" if exists else "COLOUR_NOT_OFFERED"))
+                raise AppException(400, "BW_UNAVAILABLE", message("BW_NOT_READY" if exists else "BW_NOT_OFFERED"))
             if not needs_color:
-                raise AppException(400, "DUPLEX_UNAVAILABLE", "No black and white printer here supports double-sided printing.")
-            raise AppException(400, "UNSUPPORTED_OPTIONS", "No colour printer here supports double-sided printing.")
+                raise AppException(400, "DUPLEX_UNAVAILABLE", message("DUPLEX_NOT_OFFERED_BW"))
+            raise AppException(400, "UNSUPPORTED_OPTIONS", message("DUPLEX_NOT_OFFERED_COLOUR"))
 
         rates = get_print_rates(db)
         # Case 1: Single Document Order
@@ -176,6 +182,8 @@ class OrderService:
             single_settings["base_fee"] = rates["base_fee"]
             single_settings["source_category"] = item.sourceCategory
             single_settings["match_colour"] = True
+            # Sheet sides the printer produces; partial refunds are measured against it.
+            single_settings["output_pages"] = total_pages * item.settings.copies
             if session_token:
                 single_settings["session_token"] = session_token
             notification_email = req.email.strip().lower() if getattr(req, "email", None) else None
@@ -338,6 +346,9 @@ class OrderService:
         combined_settings["page_range"] = "all"
         combined_settings["items"] = items_summary
         combined_settings["base_fee"] = rates["base_fee"]
+        # The merged file may hold blank pages that keep single-sided files one-sided
+        # on a duplex printer. They are printed but never counted as pages.
+        combined_settings["output_pages"] = page_count
         if session_token:
             combined_settings["session_token"] = session_token
         notification_email = req.email.strip().lower() if getattr(req, "email", None) else None
@@ -357,7 +368,7 @@ class OrderService:
             document_id=merged_document.id,
             print_server_id=server.id,
             print_settings=combined_settings,
-            total_pages=page_count,
+            total_pages=total_print_pages,
             copies=1,
             amount=round(total_amount + rates["base_fee"], 2),
             currency="INR",

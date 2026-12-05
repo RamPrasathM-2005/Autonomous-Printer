@@ -53,6 +53,8 @@ class ApiConfig {
   // Only the physical kiosk uses a loopback hardware connection.
   static const String agentUrl = 'http://127.0.0.1:5001';
   static String? selectedStationId;
+  // Department chosen on the front page; null means all departments.
+  static int? selectedDepartmentId;
 
   static Uri runtimeConfigUri(String backendUrl) =>
       Uri.parse('${normalizeBackendUrl(backendUrl)}/env.json');
@@ -113,9 +115,22 @@ class ApiConfig {
         await SessionStore.clear(key);
       }
     }
-    selectedStationId =
-        (kIsWeb ? Uri.base.queryParameters['station'] : null) ??
-        prefs.getString('selected_station_id');
+    final stationLink = kIsWeb ? Uri.base.queryParameters['station'] : null;
+    selectedStationId = stationLink ?? prefs.getString('selected_station_id');
+    // A station link decides the department; otherwise keep the last choice.
+    selectedDepartmentId = stationLink == null
+        ? prefs.getInt('selected_department_id')
+        : null;
+  }
+
+  static Future<void> updateSelectedDepartmentId(int? departmentId) async {
+    selectedDepartmentId = departmentId;
+    final prefs = await SharedPreferences.getInstance();
+    if (departmentId == null) {
+      await prefs.remove('selected_department_id');
+    } else {
+      await prefs.setInt('selected_department_id', departmentId);
+    }
   }
 
   static Future<void> updateSelectedStationId(String stationId) async {

@@ -297,33 +297,11 @@ class OTPService:
         client_ip: str | None = None
     ) -> PrintJob:
         """
-        Transactional verification of OTP by print server or kiosk web interface.
-        Enforces attempt counting, lockout, cooldowns, and rate limiting across both kiosk
-        and agent verification endpoints.
+        Verifies a release code entered at an authenticated station.
+        Wrong codes are not throttled: a shared kiosk must never make other
+        students wait because of one mistyped code.
         """
         raw_otp = plaintext_otp.strip()
-        rate_key = f"server:{server_id}:ip:{client_ip or 'unknown'}"
-        attempt_limit = min(settings.MAX_OTP_ATTEMPTS, settings.OTP_RATE_LIMIT_ATTEMPTS)
-
-        from app.utils.rate_limit import auth_limiter
-        auth_limiter.check(('release-station', server_id),
-                           settings.OTP_RATE_LIMIT_ATTEMPTS * 6, settings.OTP_RATE_LIMIT_WINDOW_SECONDS, db=db)
-        auth_limiter.check(('release-attempt', server_id, client_ip),
-                           settings.OTP_RATE_LIMIT_ATTEMPTS, settings.OTP_RATE_LIMIT_WINDOW_SECONDS, db=db)
-        # 0. Cooldown and rate limit check
-        allowed, retry_after = _otp_rate_limiter.check_rate_limit(
-            rate_key,
-            max_attempts=attempt_limit,
-            window_seconds=settings.OTP_RATE_LIMIT_WINDOW_SECONDS,
-            cooldown_seconds=settings.OTP_COOLDOWN_SECONDS
-        )
-        if not allowed:
-            logger.warning(f"[SECURITY] OTP release rate-limited for {rate_key}. Cooldown: {retry_after}s remaining.")
-            raise AppException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                error_code="TOO_MANY_ATTEMPTS",
-                message=f"Too many failed OTP attempts. Please wait {retry_after} seconds before trying again."
-            )
 
         from app.utils.crypto import release_code_hashes
         if not server_id:
@@ -378,23 +356,7 @@ class OTPService:
         if not matching_entry:
             from app.utils.security_events import emit
             emit("otp_invalid")
-            failed_count = _otp_rate_limiter.record_failed_attempt(
-                rate_key,
-                max_attempts=attempt_limit,
-                window_seconds=settings.OTP_RATE_LIMIT_WINDOW_SECONDS,
-                cooldown_seconds=settings.OTP_COOLDOWN_SECONDS
-            )
-
-            # An unknown code identifies no order. Throttle the requesting station;
-            # do not invalidate other customers' paid release codes.
-            logger.warning("Invalid release code; failures=%s", failed_count)
-
-            if failed_count >= attempt_limit:
-                raise AppException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    error_code="TOO_MANY_ATTEMPTS",
-                    message=f"Maximum OTP attempts exceeded. Please wait {settings.OTP_COOLDOWN_SECONDS} seconds before trying again."
-                )
+            logger.warning("Invalid release code at station %s", server_id)
 
             raise AppException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -432,16 +394,6 @@ class OTPService:
         if code_expired(otp_rec):
             raise AppException(400, "OTP_EXPIRED", "This code was refreshed. Open your order to see the new code.")
 
-        # 6. Check attempts lockout
-        if otp_rec.attempt_count >= settings.MAX_OTP_ATTEMPTS:
-            otp_rec.active = False
-            db.commit()
-            raise AppException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                error_code="TOO_MANY_ATTEMPTS",
-                message="Maximum OTP attempts exceeded. Please generate/request a new OTP."
-            )
-
         # 7. Check if inactive
         if not otp_rec.active:
             raise AppException(
@@ -476,8 +428,7 @@ class OTPService:
 
         # 9. Successful Verification: Reset attempts & clear rate limiter
         otp_rec.attempt_count = 0
-        _otp_rate_limiter.reset(rate_key)
-        logger.info(f"[SECURITY] OTP successfully verified and released for order {order_rec.id} (Identifier: {rate_key})")
+        logger.info(f"[SECURITY] OTP successfully verified and released for order {order_rec.id} (Station: {server_id})")
 
         # Revalidate assignment at release; administrators may have changed it since payment.
         from app.db.models.printer import Printer

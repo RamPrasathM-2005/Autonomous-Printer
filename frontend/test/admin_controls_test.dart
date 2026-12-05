@@ -85,6 +85,13 @@ void main() {
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);
             await capture(tester, boundary, '$screen-${width.toInt()}');
+            if (screen == 'printers') {
+              expect(find.text('Validation pending'), findsOneWidget);
+              expect(
+                find.text('Printer offline or asleep · Paper low'),
+                findsOneWidget,
+              );
+            }
             if (screen == 'printers' || screen == 'users') {
               final menu = find.byType(PopupMenuButton<int>).first;
               await tester.ensureVisible(menu);
@@ -242,6 +249,21 @@ void main() {
                   'department_id': 1,
                   'is_active': true,
                   'is_enabled': true,
+                },
+                {
+                  'id': 'printer-2',
+                  'display_name': 'Colour Printer',
+                  'cups_printer_name': 'Canon_Colour',
+                  'server_name': 'Central Library Station',
+                  'server_id': 'agent-1',
+                  'is_active': false,
+                  'is_enabled': true,
+                  'test_status': 'PENDING',
+                  'printer_state': 'OFFLINE',
+                  'status_reason_code': 'PRINTER_OFFLINE',
+                  'status_reason':
+                      'Printer offline, powered off or asleep. Check power and network.',
+                  'printer_alerts': ['PAPER_LOW'],
                 },
               ],
               '/api/admin/print-agents' => [

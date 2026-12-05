@@ -3,6 +3,22 @@ import '../config/order_limits.dart';
 import 'dart:async';
 import 'dart:io';
 
+/// Error codes whose server message is shown as written.
+const serverWorded = {
+  'COLOR_UNAVAILABLE',
+  'BW_UNAVAILABLE',
+  'DUPLEX_UNAVAILABLE',
+  'UNSUPPORTED_OPTIONS',
+  'MIXED_COLOUR',
+  'PRINTER_MISMATCH',
+  'PRINTER_UNAVAILABLE',
+  'PRINTER_LOCKED',
+  'INVALID_PAGE_RANGE',
+  'PRINT_SERVER_OFFLINE',
+  'STATION_UNAVAILABLE',
+  'NO_SUITABLE_PRINTER',
+};
+
 class ApiError implements Exception {
   final String message;
   final String? code;
@@ -68,6 +84,16 @@ class ApiError implements Exception {
     if (authentication && code == 'OTP_EXPIRED') {
       return const ApiError('Verification code expired. Request a new code.');
     }
+    // Print eligibility messages are written on the server, where the reason is
+    // known (no such printer, printer not ready, wrong printer type).
+    final serverMessage = data is Map && data['message'] is String
+        ? (data['message'] as String).trim()
+        : '';
+    if (code != null &&
+        serverWorded.contains(code) &&
+        serverMessage.isNotEmpty) {
+      return ApiError(serverMessage, code: code);
+    }
     if (code != null) return ApiError.fromCode(code);
     return ApiError(switch (statusCode) {
       401 => 'Your session has expired. Sign in again.',
@@ -123,6 +149,9 @@ class ApiError implements Exception {
     'COLOR_UNAVAILABLE' => "This department doesn't have a colour printer available. Choose another department.",
     'BW_UNAVAILABLE' => "This department doesn't have a black and white printer available. Choose another department.",
     'UNSUPPORTED_OPTIONS' => 'No colour printer here prints double-sided. Choose single-sided or another department.',
+    'MIXED_COLOUR' => 'Colour and black and white files need separate orders. Use one colour setting for all files.',
+    'PRINTER_MISMATCH' =>
+      'This printer does not match your order. Choose another printer.',
     'INVALID_EMAIL_DOMAIN' =>
       'Only institutional email addresses ending with @nec.edu.in are allowed.',
     'ORDER_FILE_LIMIT' => orderFileLimitMessage,

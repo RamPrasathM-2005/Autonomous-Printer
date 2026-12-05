@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../config/theme.dart';
+import '../../config/messages.dart';
 import '../../config/api_config.dart';
 import '../../widgets/admin/admin_controls.dart';
 import '../../widgets/ui_feedback.dart';
@@ -91,6 +92,16 @@ class _PrintersScreenState extends State<PrintersScreen>
       }
     }
     _refreshInFlight = false;
+  }
+
+  /// Reason a printer is not ready, followed by current printer alerts.
+  static String? _printerStatusNote(dynamic p) {
+    final parts = <String>[
+      ?AppMessages.printerReason(p['status_reason_code'] as String?),
+      for (final alert in (p['printer_alerts'] as List?) ?? const [])
+        AppMessages.printerAlert(alert.toString()),
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   static bool _printerAvailable(dynamic p) =>
@@ -995,21 +1006,49 @@ class _PrintersScreenState extends State<PrintersScreen>
               DataCell(
                 Tooltip(
                   message: [
+                    p['status_reason'],
                     p['mismatch_details'],
                     p['health_detail'],
                     p['last_heartbeat'],
                   ].whereType<String>().where((v) => v.isNotEmpty).join('\n'),
-                  child: AdminBadge(
-                    isActive
-                        ? 'Active'
-                        : (!isEnabled
-                              ? 'Disabled'
-                              : p['test_status'] == 'PENDING'
-                              ? 'Validation pending'
-                              : p['printer_state'] ?? 'Unknown'),
-                    tone: isActive
-                        ? AdminTone.success
-                        : (isEnabled ? AdminTone.warning : AdminTone.neutral),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AdminBadge(
+                        isActive
+                            ? 'Active'
+                            : (!isEnabled
+                                  ? 'Disabled'
+                                  : p['test_status'] == 'PENDING'
+                                  ? 'Validation pending'
+                                  : p['printer_state'] ?? 'Unknown'),
+                        tone: isActive
+                            ? AdminTone.success
+                            : (isEnabled
+                                  ? AdminTone.warning
+                                  : AdminTone.neutral),
+                      ),
+                      if (_printerStatusNote(p) case final String note)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 220),
+                            child: Text(
+                              note,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: isActive
+                                    ? AppTheme.textMuted
+                                    : AppTheme.warning,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),

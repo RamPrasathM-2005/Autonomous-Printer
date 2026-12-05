@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/config/api_config.dart';
+import 'package:frontend/config/messages.dart';
 import 'package:frontend/models/document.dart';
 import 'package:frontend/models/print_server.dart';
 import 'package:frontend/models/pricing.dart';
@@ -56,10 +58,7 @@ void main() {
       duplex: false,
     );
     expect(colour.first.station?.id, 'art');
-    expect(
-      colour.last.problem,
-      "This department doesn't have a colour printer available.",
-    );
+    expect(colour.last.problem, AppMessages.noColourPrinter);
   });
 
   Future<void> pumpSummary(
@@ -118,19 +117,31 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('ART - Design').last);
     await tester.pumpAndSettle();
-    expect(
-      find.text(
-        "This department doesn't have a black and white printer available.",
-      ),
-      findsOneWidget,
-    );
+    expect(find.text(AppMessages.noBwPrinter), findsOneWidget);
     expect(slideEnabled(tester), isFalse);
 
     await tester.tap(find.byType(DropdownButton<String>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('LIB - Library').last);
     await tester.pumpAndSettle();
-    expect(find.textContaining("doesn't have"), findsNothing);
+    expect(find.text(AppMessages.noBwPrinter), findsNothing);
+    expect(slideEnabled(tester), isTrue);
+  });
+
+  testWidgets('Front-page department is chosen on the summary', (
+    tester,
+  ) async {
+    ApiConfig.selectedDepartmentId = 2;
+    ApiConfig.selectedStationId = 'art';
+    addTearDown(() {
+      ApiConfig.selectedDepartmentId = null;
+      ApiConfig.selectedStationId = null;
+    });
+    await pumpSummary(tester, [
+      station('art', 1, colour: false),
+      station('lib', 2, colour: false),
+    ]);
+    expect(find.text('LIB - Library'), findsOneWidget);
     expect(slideEnabled(tester), isTrue);
   });
 

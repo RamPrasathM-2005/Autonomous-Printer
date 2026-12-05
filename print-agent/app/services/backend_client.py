@@ -122,10 +122,13 @@ class BackendClient:
         status: str,
         cups_job_id: Optional[str] = None,
         error_code: Optional[str] = None,
-        message: Optional[str] = None
+        message: Optional[str] = None,
+        pages_printed: Optional[int] = None
     ) -> bool:
         url = f"{self.base_url}/agent/jobs/{job_id}/status"
         payload = {"status": status, "eventId": uuid.uuid4().hex}
+        if pages_printed is not None:
+            payload["pagesPrinted"] = int(pages_printed)
         if cups_job_id:
             payload["cupsJobId"] = str(cups_job_id)
         if error_code:

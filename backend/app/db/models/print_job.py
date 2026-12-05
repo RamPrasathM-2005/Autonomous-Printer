@@ -24,6 +24,8 @@ class PrintJob(Base):
     last_status_event = Column(String(64), nullable=True)
     status = Column(Enum(PrintJobStatus), default=PrintJobStatus.QUEUED, nullable=False, index=True)
     retry_count = Column(Integer, default=0, nullable=False)
+    # Sheet sides the printer reported as printed when a job failed part-way.
+    pages_printed = Column(Integer, nullable=True)
     error_code = Column(String(128), nullable=True)
     error_message = Column(Text, nullable=True)
     

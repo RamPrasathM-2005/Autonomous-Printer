@@ -94,7 +94,7 @@ def test_color_receipt_and_checkout_follow_current_capabilities(client, test_pri
     db_session.commit()
     doc = client.post('/api/documents/upload', files={'file': ('a.pdf', create_sample_pdf(1), 'application/pdf')}).json()['documentId']
     items = [{'documentId': doc, 'settings': {'colour': True}},
-             {'documentId': doc, 'settings': {'sides': 'two-sided-long-edge'}}]
+             {'documentId': doc, 'settings': {'colour': True, 'sides': 'two-sided-long-edge'}}]
     assert client.post('/api/orders', json={'printServerId': test_print_server.id, 'items': items}).json()['error'] == 'UNSUPPORTED_OPTIONS'
     color.supports_duplex = True
     db_session.commit()
@@ -123,7 +123,7 @@ def test_color_receipt_and_checkout_follow_current_capabilities(client, test_pri
     color.supports_color = False
     db_session.commit()
     assert selectable() == []
-    assert client.post(f'/api/orders/{order_id}/printer', json={'printer_id': color.id}).status_code == 409
+    assert client.post(f'/api/orders/{order_id}/printer', json={'printer_id': color.id}).json()['error'] == 'PRINTER_MISMATCH'
 
 
 def test_black_and_white_orders_never_use_colour_printers(client, test_print_server, gateway, db_session):

@@ -17,6 +17,29 @@ from app.utils.state_machine import validate_job_transition, validate_order_tran
 
 class JobService:
     @staticmethod
+    def output_pages(order: Order) -> int:
+        """Sheet sides the printer produces for this order, including copies."""
+        cfg = order.print_settings or {}
+        return max(1, int(cfg.get("output_pages") or (order.total_pages or 1) * (order.copies or 1)))
+
+    @staticmethod
+    def refund_amount(order: Order, pages_printed):
+        """Refund only what did not print. Unknown or zero printed pages: full refund.
+
+        The base fee is kept once any page has printed.
+        """
+        from decimal import Decimal, ROUND_HALF_UP
+        amount = Decimal(str(order.amount))
+        if not pages_printed:
+            return amount
+        total = JobService.output_pages(order)
+        printed = min(int(pages_printed), total)
+        base_fee = Decimal(str((order.print_settings or {}).get("base_fee") or 0))
+        page_part = max(amount - base_fee, Decimal("0"))
+        refund = page_part * Decimal(total - printed) / Decimal(total)
+        return refund.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    @staticmethod
     def claim_job(db: Session, server_id: str, job_id: str) -> bool:
         candidate = db.query(PrintJob).filter(PrintJob.id == job_id, PrintJob.server_id == server_id).first()
         if not candidate:
@@ -107,6 +130,11 @@ class JobService:
             )
 
         target_status = update.status
+        # A failure after every page came out is a completed print.
+        if (target_status == PrintJobStatus.FAILED and update.pagesPrinted is not None
+                and update.pagesPrinted >= JobService.output_pages(order)):
+            job.pages_printed = update.pagesPrinted
+            target_status = PrintJobStatus.COMPLETED
         if target_status not in (PrintJobStatus.PRINTING, PrintJobStatus.COMPLETED, PrintJobStatus.FAILED):
             raise AppException(400, "INVALID_STATE", "Agents may report printing, completed, or failed jobs only.")
         validate_job_transition(job.status, target_status)
@@ -165,7 +193,9 @@ class JobService:
                     order.updated_at = now
 
                 reason = update.message or "Print failed after retries"
-                refund_service.request_refund(db, order.id, reason)
+                job.pages_printed = update.pagesPrinted
+                refund_service.request_refund(db, order.id, reason,
+                                              amount=JobService.refund_amount(order, update.pagesPrinted))
                 db.commit()
                 try:
                     refund_service.process_refund(db, order.id, reason)

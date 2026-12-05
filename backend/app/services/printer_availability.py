@@ -72,6 +72,13 @@ def order_problem(db, order, job):
     server = db.get(PrintServer, order.print_server_id)
     if not server or not recent(server.last_heartbeat) or not server.is_enabled:
         return 'STATION_OFFLINE', 'Print station offline. Waiting for it to reconnect.'
+    config = order.print_settings or {}
+    if order.status.value == 'WAITING_FOR_OTP' and not config.get('printer_selection_locked'):
+        # Before a printer is chosen, only "no suitable printer at all" matters.
+        if not eligible_order_printers(db, order):
+            from app.utils.messages import message
+            return 'NO_SUITABLE_PRINTER', message('NO_SUITABLE_PRINTER')
+        return (job.error_code, job.error_message) if job else (None, None)
     printer = db.get(Printer, job.printer_id) if job and job.printer_id else None
     if not printer:
         name = (order.print_settings or {}).get('cups_printer_name')

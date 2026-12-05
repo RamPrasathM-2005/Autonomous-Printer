@@ -50,10 +50,14 @@ class AgentJobStatusUpdate(BaseModel):
     errorCode: Optional[str] = Field(default=None, alias="errorCode", serialization_alias="errorCode")
     message: Optional[str] = None
     eventId: Optional[str] = Field(default=None, max_length=64)
+    # Pages the printer reported as printed before a failure; None when unknown.
+    pagesPrinted: Optional[int] = Field(default=None, alias="pagesPrinted", serialization_alias="pagesPrinted", ge=0)
 
     def __init__(self, **data):
         if "cups_job_id" in data and "cupsJobId" not in data:
             data["cupsJobId"] = data.pop("cups_job_id")
         if "error_code" in data and "errorCode" not in data:
             data["errorCode"] = data.pop("error_code")
+        if "pages_printed" in data and "pagesPrinted" not in data:
+            data["pagesPrinted"] = data.pop("pages_printed")
         super().__init__(**data)

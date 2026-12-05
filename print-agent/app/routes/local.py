@@ -1,8 +1,5 @@
-import time
 import re
 import hmac
-import threading
-from collections import deque
 from flask import Blueprint, jsonify, request
 from app.config import config
 from app.services.printer_monitor import printer_monitor
@@ -13,12 +10,6 @@ from app.utils.errors import BackendCommunicationException, OTPReleaseException
 from app.utils.logging import agent_logger
 
 local_bp = Blueprint("local", __name__, url_prefix="/local")
-
-# Rate limiting for local kiosk attempts (Sliding window of timestamps)
-_recent_attempts = deque()
-MAX_LOCAL_ATTEMPTS = 10
-LOCAL_WINDOW_SECONDS = 60
-_attempt_lock = threading.Lock()
 
 @local_bp.route("/status", methods=["GET", "OPTIONS"])
 def get_local_status():
@@ -33,6 +24,13 @@ def get_local_status():
         "active_jobs_count": len(job_poller.processing_jobs)
     }), 200
 
+@local_bp.route("/printer-problems", methods=["GET", "OPTIONS"])
+def get_printer_problems():
+    if request.method == "OPTIONS":
+        return "", 200
+    from app.services.printer_problems import printer_problem_service
+    return jsonify({"printers": printer_problem_service.current()}), 200
+
 @local_bp.route("/release", methods=["POST", "OPTIONS"])
 def local_station_otp_release():
     if request.method == "OPTIONS":
@@ -41,14 +39,6 @@ def local_station_otp_release():
     Endpoint for station touchscreen/keypad input.
     Receives OTP entered physically at the print kiosk.
     """
-    now = time.time()
-    with _attempt_lock:
-        while _recent_attempts and _recent_attempts[0] < now - LOCAL_WINDOW_SECONDS:
-            _recent_attempts.popleft()
-        if len(_recent_attempts) >= MAX_LOCAL_ATTEMPTS:
-            return jsonify(error="TOO_MANY_ATTEMPTS", message="Too many attempts. Please wait a minute."), 429
-        _recent_attempts.append(now)
-
     data = request.get_json(silent=True) or {}
     if not isinstance(data, dict):
         return jsonify(error='INVALID_REQUEST'), 400

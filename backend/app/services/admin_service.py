@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 from app.services.printer_availability import printer_state, recent
+from app.services.printer_diagnosis import describe_printer
 import io
 import re
 import csv
@@ -268,6 +269,7 @@ class AdminService:
                 has_mismatch=bool(p.has_mismatch) if p.has_mismatch is not None else False,
                 mismatch_details=p.mismatch_details,
                 health_detail=p.health_detail,
+                **describe_printer(p, server),
             ))
 
         return results

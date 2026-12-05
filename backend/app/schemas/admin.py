@@ -74,6 +74,11 @@ class AdminPrinterItem(BaseModel):
     has_mismatch: Optional[bool] = False
     health_detail: Optional[str] = None
     mismatch_details: Optional[str] = None
+    # Why the printer is not validated or not ready; None when ready.
+    status_reason_code: Optional[str] = None
+    status_reason: Optional[str] = None
+    # Current printer problems from the latest station report, e.g. PAPER_LOW.
+    printer_alerts: List[str] = []
 
 class PrinterInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_max_length=1024, str_strip_whitespace=True)

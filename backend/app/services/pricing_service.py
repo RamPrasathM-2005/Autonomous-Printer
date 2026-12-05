@@ -1,6 +1,7 @@
 from typing import List, Optional
 from app.config.settings import settings
 from app.utils.errors import AppException
+from app.utils.messages import message
 from fastapi import status
 
 class PricingService:
@@ -17,12 +18,16 @@ class PricingService:
         clean_str = page_range_str.strip().lower()
         if clean_str in ["all", "none"]:
             return list(range(1, total_doc_pages + 1))
-        if clean_str == "odd":
-            odd_pages = [p for p in range(1, total_doc_pages + 1) if p % 2 != 0]
-            return odd_pages if odd_pages else [1]
-        if clean_str == "even":
-            even_pages = [p for p in range(1, total_doc_pages + 1) if p % 2 == 0]
-            return even_pages if even_pages else [1]
+        if clean_str in ("odd", "even"):
+            parity = 1 if clean_str == "odd" else 0
+            chosen = [p for p in range(1, total_doc_pages + 1) if p % 2 == parity]
+            if not chosen:
+                raise AppException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    error_code="INVALID_PAGE_RANGE",
+                    message=message("NO_ODD_PAGES" if parity else "NO_EVEN_PAGES"),
+                )
+            return chosen
 
         pages_set = set()
         parts = [p.strip() for p in page_range_str.split(",") if p.strip()]
@@ -31,7 +36,7 @@ class PricingService:
             raise AppException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 error_code="INVALID_PAGE_RANGE",
-                message="Page range format is invalid."
+                message=message("PAGE_FORMAT")
             )
 
         for part in parts:
@@ -41,7 +46,7 @@ class PricingService:
                     raise AppException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         error_code="INVALID_PAGE_RANGE",
-                        message=f"Invalid page range token: '{part}'"
+                        message=message("PAGE_FORMAT")
                     )
                 try:
                     start_page = int(sub_parts[0].strip())
@@ -50,26 +55,26 @@ class PricingService:
                     raise AppException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         error_code="INVALID_PAGE_RANGE",
-                        message=f"Non-numeric page range token: '{part}'"
+                        message=message("PAGE_FORMAT")
                     )
 
                 if start_page < 1 or end_page < 1:
                     raise AppException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         error_code="INVALID_PAGE_RANGE",
-                        message="Page numbers must be 1 or greater."
+                        message=message("PAGE_START_AT_ONE")
                     )
                 if start_page > end_page:
                     raise AppException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         error_code="INVALID_PAGE_RANGE",
-                        message=f"Start page {start_page} cannot exceed end page {end_page}."
+                        message=message("PAGE_ORDER")
                     )
                 if end_page > total_doc_pages:
                     raise AppException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         error_code="INVALID_PAGE_RANGE",
-                        message=f"Page {end_page} exceeds document total page count of {total_doc_pages}."
+                        message=message("PAGE_OUT_OF_RANGE", pages=total_doc_pages)
                     )
                 pages_set.update(range(start_page, end_page + 1))
             else:
@@ -79,19 +84,19 @@ class PricingService:
                     raise AppException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         error_code="INVALID_PAGE_RANGE",
-                        message=f"Non-numeric page token: '{part}'"
+                        message=message("PAGE_FORMAT")
                     )
                 if page_num < 1:
                     raise AppException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         error_code="INVALID_PAGE_RANGE",
-                        message="Page numbers must be 1 or greater."
+                        message=message("PAGE_START_AT_ONE")
                     )
                 if page_num > total_doc_pages:
                     raise AppException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         error_code="INVALID_PAGE_RANGE",
-                        message=f"Page {page_num} exceeds document total page count of {total_doc_pages}."
+                        message=message("PAGE_OUT_OF_RANGE", pages=total_doc_pages)
                     )
                 pages_set.add(page_num)
 
@@ -99,7 +104,7 @@ class PricingService:
             raise AppException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 error_code="INVALID_PAGE_RANGE",
-                message="No valid pages selected."
+                message=message("PAGE_FORMAT")
             )
 
         return sorted(list(pages_set))

@@ -187,7 +187,7 @@ class RefundService:
         return refund.status != RefundStatus.FAILED
 
     @staticmethod
-    def request_refund(db: Session, order_id: str, reason: str = "Print failed") -> Refund:
+    def request_refund(db: Session, order_id: str, reason: str = "Print failed", amount=None) -> Refund:
         """Add a unique refund intent to the caller's transaction, without I/O or commit."""
         # Callers can mark a job/order failed in this same transaction with
         # autoflush disabled. Persist those changes before refreshing locks.
@@ -222,7 +222,8 @@ class RefundService:
                 id=refund_id,
                 order_id=order.id,
                 payment_id=payment.id,
-                amount=order.amount,
+                # A partial refund covers only pages that did not print.
+                amount=order.amount if amount is None else amount,
                 reason=reason,
                 status=RefundStatus.PENDING,
                 refund_requested_at=datetime.now(timezone.utc)
@@ -237,6 +238,8 @@ class RefundService:
                 validate_refund_transition(refund.status, RefundStatus.PENDING)
                 refund.status = RefundStatus.PENDING
                 refund.reason = reason
+                if amount is not None:
+                    refund.amount = amount
                 refund.error_message = None
                 refund.refund_requested_at = datetime.now(timezone.utc)
 

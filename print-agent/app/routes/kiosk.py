@@ -803,6 +803,61 @@ KIOSK_HTML = """<!DOCTYPE html>
       .key-btn { height: 100%; min-height: 44px; }
       .otp-slot { height: 46px; }
     }
+
+    /* Printer problems card: compact, keeps the keypad usable. */
+    .printer-alert {
+      display: none;
+      position: fixed;
+      left: 12px;
+      bottom: 12px;
+      z-index: 50;
+      width: min(300px, calc(100vw - 24px));
+      max-height: 46vh;
+      overflow-y: auto;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--warning);
+      border-radius: 14px;
+      padding: 8px 12px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+      cursor: pointer;
+      animation: slideIn 0.25s ease-out;
+    }
+    .printer-alert.show { display: block; }
+    .printer-alert.error { border-left-color: var(--danger); background: #fff7f7; }
+    .printer-alert-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #b45309;
+      margin-bottom: 4px;
+    }
+    .printer-alert.collapsed .printer-alert-title { margin-bottom: 0; }
+    .printer-alert.collapsed ul { display: none; }
+    .printer-alert.error .printer-alert-title { color: #dc2626; }
+    .printer-alert-title svg { width: 16px; height: 16px; fill: currentColor; flex: none; }
+    .printer-alert ul { list-style: none; }
+    .printer-alert li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; padding: 4px 0; border-top: 1px solid var(--border); }
+    .printer-alert li:first-child { border-top: 0; }
+    .printer-alert-name { font-size: 0.86rem; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+    .printer-alert-queue { font-size: 0.7rem; color: var(--text-muted); overflow-wrap: anywhere; }
+    .printer-alert-tags { display: flex; flex-wrap: wrap; gap: 4px; flex-basis: 100%; }
+    .printer-alert-tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.14);
+      color: #92400e;
+    }
+    .printer-alert-tag.error { background: var(--danger-bg); color: #b91c1c; border: 1px solid rgba(239, 68, 68, 0.3); }
+    @media (max-width: 599px) {
+      .printer-alert { top: 64px; bottom: auto; max-height: 30vh; }
+    }
   </style>
 </head>
 <body oncontextmenu="return false;">
@@ -902,6 +957,15 @@ KIOSK_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </main>
+
+  <!-- Printer problems at this station -->
+  <aside class="printer-alert" id="printerAlert" role="status" aria-live="polite" aria-label="Printer status" tabindex="0">
+    <div class="printer-alert-title">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+      <span id="printerAlertTitle">Printer attention</span>
+    </div>
+    <ul id="printerAlertList"></ul>
+  </aside>
 
   <!-- Fullscreen Printing Status / Modal -->
   <div class="modal-overlay" id="statusModal">
@@ -1334,6 +1398,64 @@ KIOSK_HTML = """<!DOCTYPE html>
       setTimeout(pollStationHealth, 5000);
     }
     setTimeout(pollStationHealth, 5000);
+
+    // Printer problems card: refreshed independently of the release flow.
+    let printerProblemKey = '';
+    document.getElementById('printerAlert').addEventListener('click', e => e.currentTarget.classList.toggle('collapsed'));
+    function renderPrinterProblems(printers) {
+      const card = document.getElementById('printerAlert');
+      const list = document.getElementById('printerAlertList');
+      if (!printers.length) {
+        card.classList.remove('show', 'error', 'collapsed');
+        list.replaceChildren();
+        printerProblemKey = '';
+        return;
+      }
+      // A new or changed problem reopens a card the assistant minimised.
+      const key = JSON.stringify(printers.map(p => [p.queue, (p.problems || []).map(x => x.key)]));
+      if (key !== printerProblemKey) card.classList.remove('collapsed');
+      printerProblemKey = key;
+      const urgent = printers.some(p => p.severity === 'error');
+      card.classList.toggle('error', urgent);
+      document.getElementById('printerAlertTitle').textContent =
+        (urgent ? 'Printer needs attention' : 'Printer supplies low') + (printers.length > 1 ? ` (${printers.length})` : '');
+      list.replaceChildren(...printers.map(p => {
+        const item = document.createElement('li');
+        const name = document.createElement('div');
+        name.className = 'printer-alert-name';
+        name.textContent = p.name;
+        item.appendChild(name);
+        if (p.queue && p.queue !== p.name) {
+          const queue = document.createElement('div');
+          queue.className = 'printer-alert-queue';
+          queue.textContent = p.queue;
+          item.appendChild(queue);
+        }
+        const tags = document.createElement('div');
+        tags.className = 'printer-alert-tags';
+        (p.problems || []).forEach(problem => {
+          const tag = document.createElement('span');
+          tag.className = 'printer-alert-tag' + (problem.severity === 'error' ? ' error' : '');
+          tag.textContent = problem.label;
+          tags.appendChild(tag);
+        });
+        item.appendChild(tags);
+        return item;
+      }));
+      card.classList.add('show');
+    }
+
+    async function pollPrinterProblems() {
+      try {
+        const res = await fetch('/local/printer-problems', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          renderPrinterProblems(Array.isArray(data.printers) ? data.printers : []);
+        }
+      } catch (e) {}
+      setTimeout(pollPrinterProblems, 4000);
+    }
+    pollPrinterProblems();
 
     updateDisplay();
   </script>

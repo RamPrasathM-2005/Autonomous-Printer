@@ -4,6 +4,7 @@ import '../widgets/help_action.dart';
 
 import 'package:flutter/material.dart';
 
+import '../config/messages.dart';
 import '../config/theme.dart';
 import '../models/document.dart';
 import '../widgets/real_document_preview.dart';
@@ -372,9 +373,13 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
                 const SizedBox(height: 18),
 
                 if (_calculatedPages == 0)
-                  const Text(
-                    'Enter valid pages within this document.',
-                    style: TextStyle(color: AppTheme.danger),
+                  Text(
+                    _rangeOption == 'even'
+                        ? AppMessages.noEvenPages
+                        : _rangeOption == 'odd'
+                        ? AppMessages.noOddPages
+                        : AppMessages.invalidPages,
+                    style: const TextStyle(color: AppTheme.danger),
                   ),
 
                 // Copies & Paper

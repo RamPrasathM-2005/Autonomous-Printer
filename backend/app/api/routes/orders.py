@@ -18,6 +18,7 @@ from app.services.order_service import order_service
 from app.services.otp_service import code_expired, otp_service
 from app.utils.crypto import hash_sha256, encrypt_value
 from app.utils.errors import AppException
+from app.utils.messages import message, PRINTER_REASON_KEYS
 from app.api.customer_access import customer_access, identity, check_owner
 from fastapi import Request
 
@@ -505,7 +506,7 @@ def select_order_printer(
         raise AppException(
             status_code=status.HTTP_400_BAD_REQUEST,
             error_code="PRINTER_LOCKED",
-            message="Printer selection has already been locked and cannot be switched again."
+            message=message("PRINTER_ALREADY_CONFIRMED")
         )
 
     if order.status != OrderStatus.WAITING_FOR_OTP:
@@ -513,10 +514,15 @@ def select_order_printer(
     chosen_printer = payload.cups_printer_name or payload.printer_name
     query = db.query(Printer).filter(Printer.server_id == order.print_server_id, Printer.is_enabled == True)
     p = query.filter(Printer.id == payload.printer_id).first() if payload.printer_id else query.filter(Printer.cups_printer_name == chosen_printer).first()
-    if not p or p.cups_printer_name not in current_settings.get("printer_otps", {}):
+    if not p:
+        raise AppException(400, "INVALID_PRINTER", "Choose a registered printer at this station.")
+    reason = mismatch_reason(p, current_settings)
+    if reason:
+        raise AppException(400, "PRINTER_MISMATCH", message(PRINTER_REASON_KEYS[reason]))
+    if p.cups_printer_name not in current_settings.get("printer_otps", {}):
         raise AppException(400, "INVALID_PRINTER", "Choose a registered printer at this station.")
     if p not in eligible_order_printers(db, order):
-        raise AppException(409, "PRINTER_UNAVAILABLE", "This printer is currently unavailable. Choose an available printer.")
+        raise AppException(409, "PRINTER_UNAVAILABLE", message("PRINTER_NOT_READY"))
     chosen_printer = p.cups_printer_name
 
     current_settings["printer_name"] = p.display_name

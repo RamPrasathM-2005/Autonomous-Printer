@@ -6,7 +6,7 @@ import subprocess
 import uuid
 import threading
 from pathlib import Path
-from typing import Dict, Any, Tuple
+from typing import Dict, Any, Optional, Tuple
 from app.config import config
 from app.utils.errors import CupsException
 from app.utils.logging import agent_logger
@@ -25,6 +25,20 @@ class CupsService:
     def is_physical_uri(uri: str) -> bool:
         """Reject file sinks and missing devices in physical mode."""
         return str(uri or "").lower().startswith(("usb://", "hp:/", "hpfax:/", "ipp://", "ipps://", "socket://", "lpd://", "dnssd://", "parallel:/", "serial:/"))
+
+    def pages_completed(self, cups_job_id) -> Optional[int]:
+        """Sheet sides the printer reported as printed for a job, or None when unknown."""
+        if self.mock_mode or not self.has_pycups or not cups_job_id:
+            return None
+        try:
+            conn = self.cups.Connection(host=config.CUPS_SERVER)
+            job_id = int(str(cups_job_id).rsplit("-", 1)[-1])
+            attrs = conn.getJobAttributes(job_id, requested_attributes=["job-impressions-completed"])
+            value = attrs.get("job-impressions-completed")
+            return int(value) if value is not None else None
+        except Exception as exc:
+            agent_logger.warning(f"Printed page count unavailable for CUPS job {cups_job_id}: {exc}")
+            return None
 
     def __init__(self):
         self._local = threading.local()

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config/messages.dart';
 import '../config/theme.dart';
 import '../models/print_server.dart';
 
@@ -57,7 +58,6 @@ List<DepartmentOption> buildDepartmentOptions({
       .toList();
   if (other.isNotEmpty) groups['other'] = ('Other locations', other);
 
-  final kind = colour ? 'colour' : 'black and white';
   return groups.entries.map((entry) {
     final (label, members) = entry.value;
     int matching(PrintServer s) => s.isOnline
@@ -81,24 +81,30 @@ List<DepartmentOption> buildDepartmentOptions({
       );
     }
     final online = members.any((s) => s.canAcceptJobs);
+    // A printer of this type is installed, whatever its current state.
     final hasKind = members.any(
+      (s) => s.printers.any((p) => p.supportsColor == colour),
+    );
+    final kindReady = members.any(
       (s) =>
           s.isOnline &&
           s.printers.any(
             (p) => printerMatches(p, colour: colour, duplex: false),
           ),
     );
-    final (status, problem) = !online
-        ? ('Offline', 'Printers in this department are offline right now.')
-        : !hasKind
+    final (status, problem) = !hasKind
         ? (
-            colour ? 'No colour' : 'No B&W',
-            "This department doesn't have a $kind printer available.",
+            colour ? AppMessages.noColour : AppMessages.noBw,
+            colour ? AppMessages.noColourPrinter : AppMessages.noBwPrinter,
           )
-        : (
-            'No double-sided',
-            'No $kind printer in this department prints double-sided.',
-          );
+        : !online
+        ? (AppMessages.offline, AppMessages.departmentOffline)
+        : !kindReady
+        ? (
+            AppMessages.printerNotReady,
+            colour ? AppMessages.colourNotReady : AppMessages.bwNotReady,
+          )
+        : (AppMessages.noDoubleSided, AppMessages.noDuplex(colour));
     return DepartmentOption(
       key: entry.key,
       label: label,

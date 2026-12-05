@@ -689,14 +689,19 @@ class _OrdersSheetContentState extends State<_OrdersSheetContent> {
                                     style: FilledButton.styleFrom(
                                       backgroundColor: AppTheme.primary,
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 6,
+                                        horizontal: 14,
+                                        vertical: 8,
                                       ),
-                                      minimumSize: Size.zero,
+                                      minimumSize: const Size(0, 34),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
                                       tapTargetSize:
                                           MaterialTapTargetSize.shrinkWrap,
                                       textStyle: const TextStyle(
-                                        fontSize: 11,
+                                        fontFamily: AppTheme.userFont,
+                                        fontSize: 12.5,
+                                        height: 1.2,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -713,14 +718,19 @@ class _OrdersSheetContentState extends State<_OrdersSheetContent> {
                                     style: FilledButton.styleFrom(
                                       backgroundColor: AppTheme.primary,
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 6,
+                                        horizontal: 14,
+                                        vertical: 8,
                                       ),
-                                      minimumSize: Size.zero,
+                                      minimumSize: const Size(0, 34),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
                                       tapTargetSize:
                                           MaterialTapTargetSize.shrinkWrap,
                                       textStyle: const TextStyle(
-                                        fontSize: 11,
+                                        fontFamily: AppTheme.userFont,
+                                        fontSize: 12.5,
+                                        height: 1.2,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),

@@ -3,6 +3,7 @@ import '../widgets/app_scaffold.dart';
 import '../widgets/help_action.dart';
 import '../widgets/user_action.dart';
 import '../widgets/user_orders_dock.dart';
+import '../widgets/station_status_bar.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +21,7 @@ import 'package:file_picker/file_picker.dart';
 import '../config/api_config.dart';
 import '../config/theme.dart';
 import '../models/document.dart';
+import '../models/print_server.dart';
 import '../services/api_service.dart';
 import '../services/document_bytes_cache.dart';
 import '../services/document_scan_stub.dart'
@@ -62,11 +64,19 @@ class SelectedDocItem {
 }
 
 class UploadScreen extends StatefulWidget {
-  const UploadScreen({super.key, this.pickFiles, this.uploadDocument});
+  const UploadScreen({
+    super.key,
+    this.pickFiles,
+    this.uploadDocument,
+    this.loadDepartments,
+    this.loadStations,
+  });
 
   final Future<List<PlatformFile>> Function()? pickFiles;
   final Future<UploadedDocument> Function(Uint8List bytes, String filename)?
   uploadDocument;
+  final Future<List<Map<String, dynamic>>> Function()? loadDepartments;
+  final Future<List<PrintServer>> Function()? loadStations;
 
   @override
   State<UploadScreen> createState() => _UploadScreenState();
@@ -560,6 +570,10 @@ class _UploadScreenState extends State<UploadScreen>
         progress: _uploadProgress,
         child: Column(
           children: [
+            StationStatusBar(
+              loadDepartments: widget.loadDepartments,
+              loadStations: widget.loadStations,
+            ),
             // Scrollable body
             Expanded(
               child: SingleChildScrollView(

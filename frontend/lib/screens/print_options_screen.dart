@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../config/messages.dart';
 import '../config/theme.dart';
 import '../config/order_limits.dart';
 import '../services/print_file.dart';
@@ -289,7 +290,14 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
       _addDocuments(() => _appendFile(filename, bytes));
 
   void _continueToSummary() {
-    if (_pricing == null || _configs.any((c) => c.calculatedPages == 0)) return;
+    if (_pricing == null) return;
+    final empty = _configs.where((c) => c.calculatedPages == 0).firstOrNull;
+    if (empty != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppMessages.noPagesIn(empty.document.filename))),
+      );
+      return;
+    }
     if (_configs.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please upload at least one document.')),

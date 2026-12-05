@@ -165,7 +165,8 @@ class PrintService:
             result = cups_service.monitor_job(cups_id, target_printer=entry["printer_name"], on_status_callback=report)
             status = "COMPLETED" if result == "COMPLETED" else ("FAILED" if result == "FAILED" else "PRINTING")
             backend_client.update_job_status(job_id, status, cups_job_id=cups_id,
-                error_code=None if status == "COMPLETED" else result)
+                error_code=None if status == "COMPLETED" else result,
+                pages_printed=cups_service.pages_completed(cups_id) if status == "FAILED" else None)
             self.set_job_state(job_id, {"job_id": job_id, "status": "PAUSED" if status == "PRINTING" else status,
                 "error_code": None if status == "COMPLETED" else result,
                 "message": "Printer status unconfirmed. Ask the attendant to check it." if status == "PRINTING" else None,
@@ -364,7 +365,8 @@ class PrintService:
                     status="FAILED",
                     cups_job_id=cups_job_id,
                     error_code="PRINT_ERROR",
-                    message=f"CUPS reported status: {cups_status}"
+                    message=f"CUPS reported status: {cups_status}",
+                    pages_printed=cups_service.pages_completed(cups_job_id)
                 )
                 job_journal.remove("submissions", job_id)
                 return False

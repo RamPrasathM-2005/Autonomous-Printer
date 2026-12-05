@@ -37,7 +37,7 @@ def test_task1_production_startup_validation():
     )
     assert dev_settings.ENVIRONMENT == "development"
 
-def test_task2_otp_kiosk_brute_force_lockout_and_reset(client, test_print_server, db_session):
+def test_task2_kiosk_wrong_codes_keep_paid_code_valid(client, test_print_server, db_session):
     # Create order and OTP
     pdf_bytes = create_sample_pdf(1)
     up = client.post("/api/documents/upload", files={"file": ("doc_sec.pdf", pdf_bytes, "application/pdf")}).json()
@@ -58,12 +58,12 @@ def test_task2_otp_kiosk_brute_force_lockout_and_reset(client, test_print_server
         assert res.status_code == 400
         assert res.json()["error"] == "INVALID_OTP"
 
-    # 5th attempt must trigger lockout (429 TOO_MANY_ATTEMPTS)
+    # Further wrong codes are still answered normally; no station lockout.
     res5 = client.post("/api/agent/release-kiosk", headers={"Authorization": "Bearer test-agent-device-token-secret"}, json={"otp": "888885"})
-    assert res5.status_code == 429
-    assert res5.json()["error"] == "TOO_MANY_ATTEMPTS"
+    assert res5.status_code == 400
+    assert res5.json()["error"] == "INVALID_OTP"
 
-    # Locked OTP in DB
+    # The paid code is untouched
     otp_record = db_session.query(OTP).filter(OTP.order_id == order["id"]).first()
     assert otp_record.attempt_count == 0
     assert otp_record.active is True

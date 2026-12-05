@@ -1,3 +1,4 @@
+import '../config/messages.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -157,7 +158,7 @@ class _AuthDialogState extends State<AuthDialog> {
       _otpController.clear();
       setState(() {
         _otpSent = true;
-        _info = 'Verification code sent to $email';
+        _info = AppMessages.codeSent(email);
       });
       _startCooldown();
 

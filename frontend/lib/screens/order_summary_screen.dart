@@ -107,8 +107,11 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
         _loadingStations = false;
         final options = _departmentOptions;
         if (!options.any((o) => o.key == _departmentKey)) {
+          // The front-page department choice comes first.
+          final chosen = 'd${ApiConfig.selectedDepartmentId}';
           final preferred = ApiConfig.selectedStationId;
           _departmentKey =
+              options.where((o) => o.key == chosen).firstOrNull?.key ??
               options
                   .where((o) => o.stationIds.contains(preferred))
                   .firstOrNull

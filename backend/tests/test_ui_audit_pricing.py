@@ -77,7 +77,11 @@ def test_saved_admin_prices_reach_new_gateway_orders(client, db_session, test_pr
     assert_payment(order([colour], 1), 100)
     assert_payment(order([mono], 6), 600)
     save(color_page_rate=3.75, base_fee=0.50)
-    assert_payment(order([mono, colour], 10.25), 1025)
+    # Colour and black and white are paid as separate orders.
+    mixed = client.post("/api/orders", json={"printServerId": test_print_server.id, "items": [mono, colour]})
+    assert mixed.json()["error"] == "MIXED_COLOUR"
+    assert_payment(order([mono], 6.5), 650)
+    assert_payment(order([colour], 4.25), 425)
     # Older admin clients send only the monochrome field.
     assert save(per_page_rate=1.25)["color_page_rate"] == 3.75
     assert client.patch("/api/admin/settings", headers=headers, json={"color_page_rate": -1}).status_code == 422

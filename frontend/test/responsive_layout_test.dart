@@ -83,7 +83,7 @@ void main() {
         if (screen == 'upload') {
           expect(find.text('Add document'), findsOneWidget);
           expect(find.text('Scan pages'), findsNothing);
-          expect(find.byTooltip('Select Department'), findsNothing);
+          expect(find.byTooltip('Select Department'), findsOneWidget);
           expect(find.text('Local connection'), findsNothing);
           expect(find.text('Cloud connection'), findsNothing);
         }

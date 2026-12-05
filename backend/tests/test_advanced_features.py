@@ -6,7 +6,7 @@ from app.db.models.document import Document, DocumentStatus
 from app.db.models.user import UserRole
 from tests.conftest import create_sample_pdf, get_auth_token
 
-def test_otp_attempt_lockout(client, test_print_server, test_agent_token, db_session):
+def test_wrong_codes_do_not_lock_the_station(client, test_print_server, test_agent_token, db_session):
     # Upload & Order & Payment without login
     pdf_bytes = create_sample_pdf(1)
     up = client.post("/api/documents/upload", files={"file": ("doc.pdf", pdf_bytes, "application/pdf")}).json()
@@ -25,14 +25,11 @@ def test_otp_attempt_lockout(client, test_print_server, test_agent_token, db_ses
     db_session.add(pj)
     db_session.commit()
 
-    # Submit 5 wrong OTPs
-    for i in range(5):
-        res = client.post("/api/agent/release", headers={"Authorization": f"Bearer {test_agent_token}"}, json={"otp": f"99999{i}"})
-        if i < 4:
-            assert res.status_code == 400
-        else:
-            assert res.status_code == 429
-            assert res.json()["error"] == "TOO_MANY_ATTEMPTS"
+    # A shared kiosk is never locked by wrong codes.
+    for i in range(15):
+        res = client.post("/api/agent/release", headers={"Authorization": f"Bearer {test_agent_token}"}, json={"otp": f"9999{i:02d}"})
+        assert res.status_code == 400
+        assert res.json()["error"] == "INVALID_OTP"
 
 def test_print_failure_retry_and_auto_refund(client, test_user, test_print_server, test_agent_token, db_session):
     from app.services.job_service import job_service

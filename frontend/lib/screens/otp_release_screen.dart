@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter/services.dart';
 
+import '../config/messages.dart';
 import '../config/theme.dart';
 import '../models/document.dart';
 import '../models/order.dart';
@@ -890,7 +891,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text(
-                  'Select Printer',
+                  'Printer',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -909,7 +910,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                       border: Border.all(color: AppTheme.successBorder),
                     ),
                     child: const Text(
-                      'Locked',
+                      AppMessages.printerLocked,
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
@@ -941,21 +942,12 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                         ),
                         const SizedBox(height: 8),
                         const Text(
-                          'No Printers Found on this Station',
+                          AppMessages.noPrintersAtStation,
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: AppTheme.textPrimary,
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Printers assigned to this station will appear here dynamically.',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppTheme.textMuted,
-                          ),
-                          textAlign: TextAlign.center,
                         ),
                       ],
                     ),
@@ -991,7 +983,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                       !_availablePrinters.any((p) => p.canSelect)) ...[
                     const SizedBox(height: 12),
                     const Text(
-                      'No matching printer is available right now.',
+                      AppMessages.noMatchingPrinter,
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12, color: AppTheme.danger),
                     ),
@@ -1032,8 +1024,8 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                             children: [
                               Text(
                                 _selectedPrinterName == null
-                                    ? 'Select a printer first'
-                                    : 'Confirm printer & view OTP',
+                                    ? AppMessages.selectPrinter
+                                    : AppMessages.confirmPrinter,
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
@@ -1059,18 +1051,14 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
     final isSelected = _selectedPrinterName == name;
     final isLocked = _isPrinterLocked;
     final accentColor = index % 2 == 0 ? AppTheme.primary : AppTheme.success;
-    final tag = name.contains('_')
-        ? name.split('_').last
-        : (name.length > 8 ? name.substring(name.length - 6) : name);
+    final tag = printer.supportsColor ? 'COLOUR' : 'B&W';
     final isReady = printer.isAvailable;
     final canSelect = printer.canSelect;
     final statusText =
         printer.unavailableReason ??
-        (!isReady
-            ? printer.state.replaceAll('_', ' ').toLowerCase()
-            : !canSelect
-            ? 'Unavailable'
-            : (printer.state == 'BUSY' ? 'Busy' : 'Available'));
+        (isReady && !canSelect
+            ? AppMessages.printerState('NOT_READY')
+            : AppMessages.printerState(printer.state));
 
     final card = GestureDetector(
       onTap: isLocked || !canSelect
@@ -1178,9 +1166,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
             Text(
               printer.model != null && printer.model!.isNotEmpty
                   ? printer.model!
-                  : (printer.location != null && printer.location!.isNotEmpty
-                        ? printer.location!
-                        : 'Unit ${index + 1}'),
+                  : (printer.location ?? ''),
               style: TextStyle(
                 fontSize: 11,
                 color: isSelected ? AppTheme.textSecondary : AppTheme.textMuted,
@@ -1191,46 +1177,6 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
             const SizedBox(height: 6),
             Row(
               children: [
-                if (printer.supportsColor)
-                  Container(
-                    margin: const EdgeInsets.only(right: 4),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 1.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.purple.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                    child: const Text(
-                      'Color',
-                      style: TextStyle(
-                        fontSize: 9,
-                        color: Colors.purple,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  )
-                else
-                  Container(
-                    margin: const EdgeInsets.only(right: 4),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 1.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                    child: const Text(
-                      'B&W',
-                      style: TextStyle(
-                        fontSize: 9,
-                        color: Colors.black87,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
                 if (printer.supportsDuplex)
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -1242,7 +1188,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                       borderRadius: BorderRadius.circular(3),
                     ),
                     child: const Text(
-                      'Duplex',
+                      'Double-sided',
                       style: TextStyle(
                         fontSize: 9,
                         color: Colors.blue,
