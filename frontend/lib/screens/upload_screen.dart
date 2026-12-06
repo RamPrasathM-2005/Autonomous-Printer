@@ -502,15 +502,18 @@ class _UploadScreenState extends State<UploadScreen>
       _uploadProgress = 0.0;
       for (final item in _selectedFiles) {
         item.isCompleted = false;
+        item.error = null;
       }
     });
 
+    SelectedDocItem? uploading;
     try {
       final List<UploadedDocument> uploadedDocs = [];
       final total = _selectedFiles.length;
 
       for (int i = 0; i < total; i++) {
         final item = _selectedFiles[i];
+        uploading = item;
         setState(() {
           _uploadStatusText = 'Uploading ${i + 1} of $total: ${item.name}';
           _uploadProgress = i / total;
@@ -555,6 +558,7 @@ class _UploadScreenState extends State<UploadScreen>
       setState(() {
         _isUploading = false;
         _uploadError = userError(e);
+        uploading?.error = _uploadError;
       });
     }
   }
@@ -1003,7 +1007,7 @@ class _UploadScreenState extends State<UploadScreen>
                   Expanded(
                     child: Text(
                       hasFiles
-                          ? '${_selectedFiles.length} ${_selectedFiles.length == 1 ? 'file' : 'files'} ready'
+                          ? '${_selectedFiles.length} ${_selectedFiles.length == 1 ? 'file' : 'files'} selected'
                           : 'No files selected',
                       style: TextStyle(
                         fontSize: 13,

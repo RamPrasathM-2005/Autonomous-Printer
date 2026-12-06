@@ -78,6 +78,7 @@ import json, os, time
 from pathlib import Path
 from app.services import cups_service as module
 from app.services import printer_problems
+from app.services.printer_monitor import PrinterMonitor
 
 CONTROL = Path(os.environ["DEMO_CONTROL"])
 STATION = os.environ["AGENT_ID"]
@@ -103,9 +104,15 @@ def detected(self, force=False):
         state = STATES.get(p["state"], (p["state"].upper(), []))[0]
         out.append({"cups_printer_name": p["queue"], "device_uri": f"socket://127.0.0.1:{port}",
                     "ip_address": "127.0.0.1", "status": state, "jobs": 0,
-                    "diagnostic": None if state == "READY" else state.lower().replace("_", " "),
+                    "diagnostic": ", ".join(STATES.get(p["state"], (state, []))[1]),
                     "supports_color": p["colour"], "supports_duplex": p["duplex"]})
     return out
+
+def station_status(self):
+    states = [printer["status"] for printer in detected(None)]
+    state = next((value for value in states if value in ("READY", "BUSY")), states[0] if states else "OFFLINE")
+    paper = "OUT_OF_PAPER" if state == "OUT_OF_PAPER" else "AVAILABLE" if state in ("READY", "BUSY") else "UNKNOWN"
+    return state, paper
 
 def monitor(self, cups_job_id, on_status_callback=None, target_printer=None):
     time.sleep(4)
@@ -135,6 +142,7 @@ def problem_attributes(self):
                                  "device-uri": f"socket://127.0.0.1:{port}"}))
     return out
 
+PrinterMonitor.get_printer_status = station_status
 module.CupsService.get_detected_printers = detected
 module.CupsService.monitor_job = monitor
 module.CupsService.pages_completed = pages

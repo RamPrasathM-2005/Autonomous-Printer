@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
+from uuid import UUID
 from typing import List
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Header, Request, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -10,8 +11,7 @@ from app.db.models.order import Order, OrderStatus
 from app.db.models.print_job import PrintJob, PrintJobStatus
 from app.db.models.document import Document
 from app.schemas.print_server import HeartbeatRequest, HeartbeatResponse
-from app.schemas.agent import AgentJobResponse, AgentReleaseRequest, AgentReleaseResponse, AgentJobStatusUpdate
-from app.schemas.common import MessageResponse
+from app.schemas.agent import AgentJobResponse, AgentReleaseRequest, AgentReleaseResponse, AgentJobStatusResponse, AgentJobStatusUpdate
 from app.schemas.order import sanitize_print_settings
 from app.services.otp_service import otp_service
 from app.services.job_service import job_service
@@ -173,25 +173,30 @@ def release_job_with_otp(
         settings=sanitize_print_settings(order.print_settings)
     )
 
-@router.post("/jobs/{job_id}/status", response_model=MessageResponse)
+@router.post("/jobs/{job_id}/status", response_model=AgentJobStatusResponse)
 def update_job_status(
     job_id: str,
     update: AgentJobStatusUpdate,
     server: PrintServer = Depends(get_authenticated_agent),
     db: Session = Depends(get_db)
 ):
-    job_service.update_job_status(
+    job = job_service.update_job_status(
         db=db,
         server_id=server.id,
         job_id=job_id,
         update=update
     )
-    return MessageResponse(message="Job status updated successfully.")
+    return AgentJobStatusResponse(message="Job status updated successfully.", status=job.status)
 
 
 @router.post("/jobs/{job_id}/claim")
-def claim_job(job_id: str, server: PrintServer = Depends(get_authenticated_agent), db: Session = Depends(get_db)):
-    return {"claimed": job_service.claim_job(db, server.id, job_id)}
+def claim_job(
+    job_id: str,
+    claim_token: UUID | None = Header(default=None, alias="X-Print-Claim"),
+    server: PrintServer = Depends(get_authenticated_agent),
+    db: Session = Depends(get_db),
+):
+    return {"claimed": job_service.claim_job(db, server.id, job_id, str(claim_token) if claim_token else None)}
 
 
 @router.get("/file/{storage_key:path}")

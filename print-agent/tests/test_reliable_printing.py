@@ -1,6 +1,7 @@
 from pathlib import Path
 from unittest.mock import Mock
 import pytest
+import requests
 from app.services.file_service import FileService
 from app.services.cups_service import CupsService
 from app.services.backend_client import BackendClient
@@ -68,6 +69,21 @@ def test_status_outbox_survives_restart_and_replays_same_event(tmp_path, monkeyp
     assert not restarted.entries("pending")
 
 
+@pytest.mark.parametrize("confirmed,display", [("COMPLETED", "COMPLETED"), ("FINAL_FAILED", "FAILED")])
+def test_replayed_page_count_updates_kiosk(confirmed, display):
+    from app.services.print_service import print_service
+
+    client = BackendClient()
+    client.session = Mock()
+    client.session.post.side_effect = requests.Timeout()
+    assert not client.update_job_status("padded", "FAILED", cups_job_id="42", pages_printed=9)
+    client.session.post.side_effect = None
+    client.session.post.return_value.status_code = 200
+    client.session.post.return_value.json.return_value = {"status": confirmed}
+    client.flush_status_updates()
+    assert print_service.get_job_state("padded")["status"] == display
+
+
 def test_cleanup_keeps_durable_journal(tmp_path):
     service = FileService(tmp_path)
     journal = JobJournal(tmp_path / "agent-journal.sqlite3")
@@ -80,11 +96,71 @@ def test_cleanup_keeps_durable_journal(tmp_path):
 
 def test_unclaimed_job_never_reaches_printer(monkeypatch):
     service = PrintService()
-    monkeypatch.setattr("app.services.print_service.backend_client.claim_job", lambda job: False)
+    monkeypatch.setattr("app.services.print_service.backend_client.claim_job", lambda job, token: False)
     execute = Mock()
     monkeypatch.setattr(service, "_do_execute", execute)
     assert service.execute_print_job({"jobId": "unclaimed-job"}) is False
     execute.assert_not_called()
+
+
+def test_lost_claim_response_replays_after_restart(tmp_path, monkeypatch):
+    from app.services.print_service import backend_client, cups_service, file_service
+
+    path = tmp_path / "journal.sqlite3"
+    journal = JobJournal(path)
+    monkeypatch.setattr("app.services.print_service.job_journal", journal)
+    accepted = Mock(status_code=200)
+    accepted.json.return_value = {"claimed": True}
+    denied = Mock(status_code=200)
+    denied.json.return_value = {"claimed": False}
+    request = Mock(side_effect=[requests.Timeout(), accepted, denied])
+    monkeypatch.setattr(backend_client.session, "post", request)
+    monkeypatch.setattr("app.services.backend_client.job_journal", journal)
+    monkeypatch.setattr(backend_client, "_deliver_status", Mock(return_value=False))
+    monkeypatch.setattr(cups_service, "mock_mode", True)
+    monkeypatch.setattr(cups_service, "prepare_printable_file", lambda path, settings: path)
+    submit = Mock(wraps=cups_service.submit_job)
+    monkeypatch.setattr(cups_service, "submit_job", submit)
+    monkeypatch.setattr(cups_service, "monitor_job", Mock(return_value="COMPLETED"))
+    monkeypatch.setattr(file_service, "resolve_and_verify_file", Mock(return_value=tmp_path / "input.pdf"))
+    job = {"jobId": "lost-ack", "orderId": "order", "storageKey": "input.pdf",
+           "settings": {"cups_printer_name": "Queue"}}
+    assert not PrintService().execute_print_job(job)
+    submit.assert_not_called()
+    reopened = JobJournal(path)
+    monkeypatch.setattr("app.services.print_service.job_journal", reopened)
+    _, intent = reopened.entries("claims")[0]
+    assert PrintService().execute_print_job(intent["job"])
+    assert request.call_args_list[0] == request.call_args_list[1]
+    assert not reopened.entries("claims")
+    assert not reopened.entries("submissions")
+    assert reopened.entries("pending")[0][1]["status"] == "COMPLETED"
+    assert not PrintService().execute_print_job(job)
+    submit.assert_called_once()
+
+
+def test_interrupted_submission_reports_uncertainty_without_reprinting(tmp_path, monkeypatch):
+    from app.services.print_service import backend_client, cups_service
+
+    path = tmp_path / "journal.sqlite3"
+    journal = JobJournal(path)
+    ident = "interrupted"
+    intent = journal.claim_intent(ident, {"jobId": ident})
+    entry = {"printer_name": "Queue", "order_id": "order"}
+    assert journal.begin_submission(ident, intent, entry)
+    assert not journal.begin_submission(ident, intent, entry)
+    reopened = JobJournal(path)
+    monkeypatch.setattr("app.services.backend_client.job_journal", reopened)
+    monkeypatch.setattr(backend_client, "_deliver_status", Mock(return_value=False))
+    submit = Mock()
+    monkeypatch.setattr(cups_service, "submit_job", submit)
+    service = PrintService()
+    service._resume_submission(*reopened.entries("submissions")[0])
+    assert reopened.entries("claims") == reopened.entries("submissions") == []
+    status = reopened.entries("pending")[0][1]
+    assert (status["status"], status["errorCode"]) == ("PRINTING", "SUBMISSION_UNKNOWN")
+    assert service.get_job_state(ident)["status"] == "PAUSED"
+    submit.assert_not_called()
 
 
 def test_file_sink_queue_cannot_print_or_advertise_ready(tmp_path, monkeypatch):
@@ -145,7 +221,7 @@ def test_journal_failure_after_submission_does_not_report_print_failure(tmp_path
     source = tmp_path / "document.pdf"
     source.write_bytes(b"document")
     monkeypatch.setattr("app.services.print_service.file_service.resolve_and_verify_file", lambda key: source)
-    monkeypatch.setattr("app.services.print_service.cups_service.submit_job", lambda *args: "42")
+    monkeypatch.setattr("app.services.print_service.cups_service.submit_job", lambda file, settings, guard: "42" if guard() else None)
     monkeypatch.setattr("app.services.print_service.cups_service.monitor_job", lambda *args, **kwargs: "COMPLETED")
     monkeypatch.setattr("app.services.print_service.cups_service.last_prepared_file", None)
     journal = Mock()
@@ -153,7 +229,7 @@ def test_journal_failure_after_submission_does_not_report_print_failure(tmp_path
     monkeypatch.setattr("app.services.print_service.job_journal", journal)
     report = Mock(return_value=True)
     monkeypatch.setattr("app.services.print_service.backend_client.update_job_status", report)
-    assert service._do_execute("job-42", "order-42", "document.pdf", {"cups_printer_name": "HP"})
+    assert service._do_execute("job-42", "order-42", "document.pdf", {"cups_printer_name": "HP"}, {"token": "test"})
     assert [call.kwargs["status"] for call in report.call_args_list] == ["PRINTING", "COMPLETED"]
 
 
@@ -169,3 +245,14 @@ def test_resume_printer_queue_calls_pycups_enable():
     mock_conn.enablePrinter.assert_called_once_with("Test_USB_Printer")
     mock_conn.acceptJobs.assert_called_once_with("Test_USB_Printer")
 
+
+
+@pytest.mark.parametrize("code,kept", [(409, False), (400, False), (503, True), (429, True)])
+def test_permanently_rejected_status_leaves_the_outbox(tmp_path, monkeypatch, code, kept):
+    journal = JobJournal(tmp_path / "journal.sqlite3")
+    monkeypatch.setattr("app.services.backend_client.job_journal", journal)
+    client = BackendClient()
+    client.session = Mock()
+    client.session.post.return_value.status_code = code
+    assert client.update_job_status("job-42", "COMPLETED", cups_job_id="99") is False
+    assert bool(journal.entries("pending")) is kept

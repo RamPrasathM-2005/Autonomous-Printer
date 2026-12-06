@@ -6,7 +6,7 @@ import subprocess
 import uuid
 import threading
 from pathlib import Path
-from typing import Dict, Any, Optional, Tuple
+from typing import Callable, Dict, Any, Optional, Tuple
 from app.config import config
 from app.utils.errors import CupsException
 from app.utils.logging import agent_logger
@@ -239,7 +239,8 @@ class CupsService:
 
         return resumed
 
-    def submit_job(self, file_path: Path, settings: Dict[str, Any]) -> str:
+    def submit_job(self, file_path: Path, settings: Dict[str, Any],
+                   before_submit: Optional[Callable[[], bool]] = None) -> Optional[str]:
         """
         Submits file to CUPS printer with formatted options.
         Supports dynamic selection between multiple printers connected to the station.
@@ -263,8 +264,8 @@ class CupsService:
                 raise CupsException(f"Assigned printer '{target_printer}' does not exist in CUPS.")
             if not self.is_physical_uri(printers[target_printer].get("device-uri")):
                 raise CupsException(f"Assigned printer '{target_printer}' has no physical device URI. Correct its CUPS queue.", error_code="INVALID_PRINTER_URI")
-            from app.services.printer_health import observe
-            state, message = observe(printers[target_printer], force=True)
+            from app.services.printer_health import observe, queue_attributes
+            state, message = observe(queue_attributes(conn, target_printer, printers[target_printer]), force=True)
             if state == "STOPPED":
                 # Auto-resume queue after USB reconnect or temporary pause
                 self.resume_printer_queue(target_printer)
@@ -281,6 +282,10 @@ class CupsService:
         agent_logger.info(f"Submitting {printable_file.name} to target printer '{target_printer}' with options: {options}")
 
         self.last_prepared_file = printable_file if printable_file != file_path else None
+
+        # File preparation and printer checks are replayable until the spooler call.
+        if before_submit is not None and not before_submit():
+            return None
 
         # If in Mock mode or Windows without native CUPS
         if self.mock_mode:
@@ -400,9 +405,9 @@ class CupsService:
                 conn = self.cups.Connection(host=config.CUPS_SERVER)
                 cups_printers = conn.getPrinters()
                 for name, info in cups_printers.items():
-                    details = conn.getPrinterAttributes(name)
-                    if isinstance(details, dict):
-                        info = {**info, **details}
+                    from app.services.printer_health import queue_attributes
+                    from app.services.printer_problems import heartbeat_diagnostic
+                    info = queue_attributes(conn, name, info)
                     uri = info.get("device-uri", "")
                     state_num = info.get("printer-state", 3)
                     state_str = "READY"
@@ -427,10 +432,7 @@ class CupsService:
                         "device_uri": uri,
                         "ip_address": ip,
                         "status": state_str,
-                        "diagnostic": "; ".join(filter(None, [
-                            ", ".join(map(str, info.get("printer-state-reasons") or [])),
-                            str(info.get("printer-state-message") or ""),
-                        ]))[:500],
+                        "diagnostic": heartbeat_diagnostic(info),
                         "jobs": 0,
                         "supports_color": info.get("color-supported") if isinstance(info.get("color-supported"), bool) else None,
                         "supports_duplex": any(s.startswith('two-sided') for s in info.get('sides-supported', [])) if 'sides-supported' in info else None,

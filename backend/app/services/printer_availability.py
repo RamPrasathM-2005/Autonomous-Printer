@@ -83,6 +83,9 @@ def order_problem(db, order, job):
     if not printer:
         name = (order.print_settings or {}).get('cups_printer_name')
         printer = db.query(Printer).filter_by(server_id=order.print_server_id, cups_printer_name=name).first() if name else None
+    if printer and order.status.value == 'WAITING_FOR_OTP' and not supports_settings(printer, config):
+        from app.utils.messages import message
+        return 'PRINTER_NO_LONGER_SUITABLE', message('PRINTER_NO_LONGER_SUITABLE')
     if printer:
         state = printer_state(printer, server)
         if state == 'ERROR':

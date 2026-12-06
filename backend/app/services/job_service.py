@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timezone
 from typing import List, Dict, Any
 import logging
@@ -23,6 +24,51 @@ class JobService:
         return max(1, int(cfg.get("output_pages") or (order.total_pages or 1) * (order.copies or 1)))
 
     @staticmethod
+    def billable_progress(order: Order, impressions: int) -> tuple[int, int]:
+        """Map the printer's output-side count to delivered customer pages."""
+        output = JobService.output_pages(order)
+        done = impressions or 0
+        items = (order.print_settings or {}).get("items") or []
+        if not any(item.get("sides", "one-sided") != "one-sided" for item in items):
+            return min(done, output), output
+
+        # Existing merged orders retain the ordered file settings. Each copy
+        # starts on a front side and simplex pages each get a blank back.
+        offset = delivered = total = 0
+        for item in items:
+            pages = item["pages"]
+            step = 2 if item.get("sides", "one-sided") == "one-sided" else 1
+            for _ in range(item.get("copies", 1)):
+                offset += offset % 2
+                sides = min(max(done - offset, 0), pages * step)
+                delivered += (sides + step - 1) // step
+                offset += pages * step
+                total += pages
+        return delivered, total
+
+    @staticmethod
+    def report_figures(db: Session, job: PrintJob, order: Order, doc: Document = None) -> tuple[int, float]:
+        """Printed pages and kept revenue for reports.
+
+        A completed job counts in full. A failed job counts the pages that came out
+        and the amount kept after its refund. Anything else counts nothing.
+        """
+        if not order:
+            return 0, 0.0
+        if job.status == PrintJobStatus.COMPLETED:
+            per_copy = order.total_pages or (doc.page_count if doc and doc.page_count else 1)
+            return per_copy * (order.copies or 1), float(order.amount or 0)
+        if job.status in (PrintJobStatus.FAILED, PrintJobStatus.FINAL_FAILED) and job.pages_printed:
+            pages, _ = JobService.billable_progress(order, job.pages_printed)
+            if pages <= 0:
+                return 0, 0.0
+            from app.db.models.refund import Refund
+            refund = db.query(Refund).filter(Refund.order_id == order.id).first()
+            kept = float(order.amount or 0) - (float(refund.amount) if refund else 0.0)
+            return pages, max(round(kept, 2), 0.0)
+        return 0, 0.0
+
+    @staticmethod
     def refund_amount(order: Order, pages_printed):
         """Refund only what did not print. Unknown or zero printed pages: full refund.
 
@@ -32,21 +78,35 @@ class JobService:
         amount = Decimal(str(order.amount))
         if not pages_printed:
             return amount
-        total = JobService.output_pages(order)
-        printed = min(int(pages_printed), total)
+        printed, total = JobService.billable_progress(order, pages_printed)
         base_fee = Decimal(str((order.print_settings or {}).get("base_fee") or 0))
         page_part = max(amount - base_fee, Decimal("0"))
         refund = page_part * Decimal(total - printed) / Decimal(total)
         return refund.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     @staticmethod
-    def claim_job(db: Session, server_id: str, job_id: str) -> bool:
+    def claim_job(db: Session, server_id: str, job_id: str, claim_token=None) -> bool:
         candidate = db.query(PrintJob).filter(PrintJob.id == job_id, PrintJob.server_id == server_id).first()
         if not candidate:
             return False
         order = db.query(Order).filter(Order.id == candidate.order_id).with_for_update().populate_existing().first()
         if not order:
             return False
+        current = db.query(PrintJob).filter_by(id=job_id, server_id=server_id).with_for_update().populate_existing().first()
+        if not current or current.status != PrintJobStatus.RELEASED:
+            # A committed claim can be acknowledged again until physical submission is reported.
+            owned = bool(current and claim_token and current.claim_token == claim_token and
+                         current.status == PrintJobStatus.PRINTING and not current.cups_job_id and
+                         current.error_code != "SUBMISSION_UNKNOWN")
+            db.commit()
+            return owned
+        if current.printer_id:
+            from app.db.models.printer import Printer
+            from app.services.printer_availability import supports_settings
+            printer = db.get(Printer, current.printer_id)
+            if not printer or not printer.is_enabled or not supports_settings(printer, order.print_settings or {}):
+                db.commit()
+                return False
         from app.services.document_retention import require_document
         require_document(db.get(Document, order.document_id))
         # A conditional UPDATE arbitrates duplicate pollers, kiosk threads, and
@@ -54,12 +114,10 @@ class JobService:
         result = db.execute(sql_update(PrintJob).where(
             PrintJob.id == job_id, PrintJob.server_id == server_id,
             PrintJob.status == PrintJobStatus.RELEASED,
-        ).values(status=PrintJobStatus.PRINTING, updated_at=datetime.now(timezone.utc)))
+        ).values(status=PrintJobStatus.PRINTING, claim_token=claim_token, updated_at=datetime.now(timezone.utc)))
         if result.rowcount != 1:
             db.commit()
             return False
-        job = db.get(PrintJob, job_id)
-        order = db.get(Order, job.order_id)
         order.status = OrderStatus.PRINTING
         order.updated_at = datetime.now(timezone.utc)
         db.commit()
@@ -116,10 +174,26 @@ class JobService:
                 message="Print job not found for this print server."
             )
 
-        if update.eventId and job.last_status_event == update.eventId:
+        seen = json.loads(job.status_events or "[]")
+        if update.eventId and (job.last_status_event == update.eventId or update.eventId in seen):
+            # A redelivered event from an earlier attempt must not act on the current one.
             return job
         if job.status == PrintJobStatus.FINAL_FAILED and update.status == PrintJobStatus.FAILED:
             return job
+        if job.status == PrintJobStatus.COMPLETED and update.status == PrintJobStatus.COMPLETED:
+            # Repeated completion must not restart document retention.
+            return job
+        if update.status == PrintJobStatus.FAILED and job.cups_job_id and not update.cupsJobId:
+            # A failure before submission belongs to an earlier attempt once this attempt reached CUPS.
+            return job
+        if job.cups_job_id and update.cupsJobId and update.cupsJobId != job.cups_job_id:
+            from app.services.audit_service import audit_service
+            audit_service.log(db, action="CUPS_JOB_MISMATCH", actor_type="AGENT",
+                              entity_type="PrintJob", entity_id=job.id,
+                              meta_data={"station_id": server_id, "recorded": job.cups_job_id,
+                                         "reported": update.cupsJobId, "status": update.status.value})
+            db.commit()
+            raise AppException(409, "CUPS_JOB_MISMATCH", "This status is for a different printer queue job.")
 
         order = db.query(Order).filter(Order.id == job.order_id).with_for_update().first()
         if not order:
@@ -131,10 +205,11 @@ class JobService:
 
         target_status = update.status
         # A failure after every page came out is a completed print.
-        if (target_status == PrintJobStatus.FAILED and update.pagesPrinted is not None
-                and update.pagesPrinted >= JobService.output_pages(order)):
-            job.pages_printed = update.pagesPrinted
-            target_status = PrintJobStatus.COMPLETED
+        if target_status == PrintJobStatus.FAILED and update.pagesPrinted is not None:
+            delivered, total = JobService.billable_progress(order, update.pagesPrinted)
+            if delivered >= total:
+                job.pages_printed = update.pagesPrinted
+                target_status = PrintJobStatus.COMPLETED
         if target_status not in (PrintJobStatus.PRINTING, PrintJobStatus.COMPLETED, PrintJobStatus.FAILED):
             raise AppException(400, "INVALID_STATE", "Agents may report printing, completed, or failed jobs only.")
         validate_job_transition(job.status, target_status)
@@ -142,6 +217,8 @@ class JobService:
         now = datetime.now(timezone.utc)
         job.updated_at = now
         job.last_status_event = update.eventId
+        if update.eventId:
+            job.status_events = json.dumps((seen + [update.eventId])[-50:])
         if update.cupsJobId:
             job.cups_job_id = update.cupsJobId
 

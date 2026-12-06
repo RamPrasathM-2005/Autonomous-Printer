@@ -807,12 +807,12 @@ KIOSK_HTML = """<!DOCTYPE html>
     /* Printer problems card: compact, keeps the keypad usable. */
     .printer-alert {
       display: none;
-      position: fixed;
-      left: 12px;
-      bottom: 12px;
-      z-index: 50;
-      width: min(300px, calc(100vw - 24px));
-      max-height: 46vh;
+      position: relative;
+      text-align: left;
+      margin: 4px auto;
+      flex: 0 0 auto;
+      width: min(300px, 100%);
+      max-height: 16vh;
       overflow-y: auto;
       background: #ffffff;
       border: 1px solid var(--border);
@@ -855,8 +855,16 @@ KIOSK_HTML = """<!DOCTYPE html>
       color: #92400e;
     }
     .printer-alert-tag.error { background: var(--danger-bg); color: #b91c1c; border: 1px solid rgba(239, 68, 68, 0.3); }
+    @media (min-width: 600px) and (max-height: 600px) {
+      .kiosk-card-left:has(.printer-alert.show) .qr-frame img {
+        width: clamp(120px, 28vh, 160px);
+        height: clamp(120px, 28vh, 160px);
+      }
+      .printer-alert { max-height: 20vh; }
+      .printer-alert-queue { display: none; }
+    }
     @media (max-width: 599px) {
-      .printer-alert { top: 64px; bottom: auto; max-height: 30vh; }
+      .printer-alert { max-height: 22vh; }
     }
   </style>
 </head>
@@ -880,7 +888,7 @@ KIOSK_HTML = """<!DOCTYPE html>
 
         <div class="status-badge" id="stationStatusBadge">
           <span class="status-dot" id="stationStatusDot"></span>
-          <span id="stationStatusText">READY</span>
+          <span id="stationStatusText">CHECKING</span>
         </div>
       </div>
     </div>
@@ -901,6 +909,15 @@ KIOSK_HTML = """<!DOCTYPE html>
         <div class="qr-frame">
           <img src="{{ qr_data_uri }}" alt="Scan QR Code to Print" id="kioskQrImg" />
         </div>
+
+  <!-- Printer problems at this station -->
+  <aside class="printer-alert" id="printerAlert" role="status" aria-live="polite" aria-label="Printer status" tabindex="0">
+    <div class="printer-alert-title">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+      <span id="printerAlertTitle">Printer attention</span>
+    </div>
+    <ul id="printerAlertList"></ul>
+  </aside>
 
         <div class="qr-url-pill" id="kioskQrUrlText">
           {{ web_url }}
@@ -957,15 +974,6 @@ KIOSK_HTML = """<!DOCTYPE html>
       </div>
     </div>
   </main>
-
-  <!-- Printer problems at this station -->
-  <aside class="printer-alert" id="printerAlert" role="status" aria-live="polite" aria-label="Printer status" tabindex="0">
-    <div class="printer-alert-title">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
-      <span id="printerAlertTitle">Printer attention</span>
-    </div>
-    <ul id="printerAlertList"></ul>
-  </aside>
 
   <!-- Fullscreen Printing Status / Modal -->
   <div class="modal-overlay" id="statusModal">
@@ -1196,9 +1204,12 @@ KIOSK_HTML = """<!DOCTYPE html>
           const jobId = data.jobId;
           let currentPct = 40;
           let pollAttempts = 0;
+          let readingJob = false;
           const maxPollAttempts = 600;
 
           const progressInterval = setInterval(async () => {
+            if (readingJob) return;
+            readingJob = true;
             pollAttempts += 1;
             try {
               if (jobId) {
@@ -1219,8 +1230,8 @@ KIOSK_HTML = """<!DOCTYPE html>
                     modalSpinner.style.display = 'none';
                     if (modalErrorIcon) modalErrorIcon.style.display = 'block';
                     return;
-                  } else if (jobData.status === 'PAUSED' || jobData.error_code) {
-                    clearInterval(progressInterval);
+                  } else if (jobData.status === 'PAUSED' || jobData.status === 'OUT_OF_PAPER' || jobData.error_code) {
+                    // Paper can be refilled while the same CUPS job is active.
                     document.getElementById('statusDismiss').style.display = 'block';
                     modalTitle.textContent = 'Printing paused';
                     modalMessage.textContent = jobData.message || 'Printer needs attention.';
@@ -1228,6 +1239,7 @@ KIOSK_HTML = """<!DOCTYPE html>
                     modalSpinner.style.display = 'none';
                     return;
                   } else if (jobData.progress) {
+                    document.getElementById('statusDismiss').style.display = 'none';
                     modalTitle.textContent = 'Printing';
                     modalMessage.textContent = jobData.message || 'Waiting for printer confirmation.';
                     modalSpinner.style.display = 'block';
@@ -1239,7 +1251,7 @@ KIOSK_HTML = """<!DOCTYPE html>
                   }
                 }
               }
-            } catch (_) {}
+            } catch (_) {} finally { readingJob = false; }
 
             if (pollAttempts >= maxPollAttempts) {
               clearInterval(progressInterval);
@@ -1251,6 +1263,7 @@ KIOSK_HTML = """<!DOCTYPE html>
 
           function finishJob(printer) {
             clearInterval(progressInterval);
+            document.getElementById('statusDismiss').style.display = 'none';
             modalProgressFill.className = 'kiosk-progress-fill completed';
             modalProgressFill.style.width = '100%';
             modalProgressPercent.textContent = '100%';
@@ -1281,7 +1294,9 @@ KIOSK_HTML = """<!DOCTYPE html>
           let errTitle = 'Invalid OTP';
           let errMsg = data.message || 'Incorrect OTP code. Please check your phone.';
 
-          if (errCode === 'OTP_EXPIRED') {
+          if (errCode === 'OUT_OF_PAPER') {
+            errTitle = 'Out of paper';
+          } else if (errCode === 'OTP_EXPIRED') {
             errTitle = 'Code Refreshed';
             errMsg = 'Open your order to see the new code.';
           } else if (errCode === 'DOCUMENT_MISSING') {
@@ -1293,6 +1308,8 @@ KIOSK_HTML = """<!DOCTYPE html>
           } else if (errCode === 'ORDER_PRINTING') {
             errTitle = 'Printing in Progress';
             errMsg = 'This order is currently printing. Please collect your document.';
+          } else if (errCode === 'PRINTER_UNAVAILABLE') {
+            errTitle = 'Printer needs attention';
           } else if (errCode === 'PRINTER_OFFLINE') {
             errTitle = 'Printer Offline';
             errMsg = data.message || 'Printer is currently offline. Please notify attendant.';
@@ -1366,6 +1383,7 @@ KIOSK_HTML = """<!DOCTYPE html>
           if (data.printer_state === 'READY') {
             dot.style.background = '#10b981';
             txt.textContent = 'READY';
+            if (['Out of paper', 'Printer Offline', 'Printer needs attention'].includes(alertTitle.textContent)) hideAlert();
           } else if (data.printer_state === 'BUSY') {
             dot.style.background = '#f59e0b';
             txt.textContent = 'BUSY';
@@ -1412,7 +1430,7 @@ KIOSK_HTML = """<!DOCTYPE html>
         return;
       }
       // A new or changed problem reopens a card the assistant minimised.
-      const key = JSON.stringify(printers.map(p => [p.queue, (p.problems || []).map(x => x.key)]));
+      const key = JSON.stringify(printers.map(p => [p.name, p.queue, p.severity, (p.problems || []).map(x => [x.key, x.severity])]));
       if (key !== printerProblemKey) card.classList.remove('collapsed');
       printerProblemKey = key;
       const urgent = printers.some(p => p.severity === 'error');
@@ -1448,11 +1466,13 @@ KIOSK_HTML = """<!DOCTYPE html>
     async function pollPrinterProblems() {
       try {
         const res = await fetch('/local/printer-problems', { cache: 'no-store' });
-        if (res.ok) {
-          const data = await res.json();
-          renderPrinterProblems(Array.isArray(data.printers) ? data.printers : []);
-        }
-      } catch (e) {}
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (!Array.isArray(data.printers)) throw new Error();
+        renderPrinterProblems(data.printers);
+      } catch (e) {
+        renderPrinterProblems([{name:"Printer status unavailable", severity:"error", problems:[]}]);
+      }
       setTimeout(pollPrinterProblems, 4000);
     }
     pollPrinterProblems();

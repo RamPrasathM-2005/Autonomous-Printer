@@ -166,7 +166,11 @@ def get_order_notifications(request: Request, db: Session = Depends(get_db)):
             if refund is not None:
                 done = refund.status == RefundStatus.COMPLETED
                 amount = f"Rs. {float(refund.amount):.2f}"
-                failed = order.status == OrderStatus.FAILED
+                # A settled refund changes the order status. The job retains its outcome.
+                failed = order.status == OrderStatus.FAILED or db.query(PrintJob.id).filter(
+                    PrintJob.order_id == order.id,
+                    PrintJob.status.in_((PrintJobStatus.FAILED, PrintJobStatus.FINAL_FAILED)),
+                ).first() is not None
                 items.append({
                     "id": f"{order.id}:CANCELLED", "orderId": order.id,
                     "kind": "PRINT_FAILED" if failed else "ORDER_CANCELLED",

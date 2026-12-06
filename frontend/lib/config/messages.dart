@@ -8,6 +8,11 @@ class AppMessages {
   static String codeSent(String email) =>
       'Code sent to $email. Not in your inbox? Check Spam.';
 
+  // Cancelled orders. A refund is complete only when the order is refunded.
+  static const orderRefunded = 'This order was cancelled and refunded.';
+  static const refundInProgress =
+      'This order was cancelled. Your refund is in progress.';
+
   // Page selection.
   static const noEvenPages = 'This document has no even pages.';
   static const noOddPages = 'This document has no odd pages.';
@@ -83,6 +88,8 @@ class AppMessages {
     'OUT_OF_PAPER': 'Out of paper',
     'PAPER_JAM': 'Paper jam',
     'COVER_OPEN': 'Cover open',
+    'TRAY_MISSING': 'Paper tray missing',
+    'OUTPUT_FULL': 'Output tray full',
     'TONER_EMPTY': 'Toner empty',
     'DRIVER_ERROR': 'Print filter failed',
     'PRINTER_ERROR': 'Needs attention',
@@ -97,6 +104,8 @@ class AppMessages {
   static const _printerAlerts = {
     'OUT_OF_PAPER': 'Out of paper',
     'PAPER_LOW': 'Paper low',
+    'TRAY_MISSING': 'Paper tray missing',
+    'OUTPUT_FULL': 'Output tray full',
     'TONER_EMPTY': 'Toner empty',
     'TONER_LOW': 'Toner low',
     'PAPER_JAM': 'Paper jam',

@@ -6,6 +6,7 @@ from app.services.backend_client import backend_client
 from app.services.printer_monitor import printer_monitor
 from app.services.print_service import print_service
 from app.services.file_service import file_service
+from app.services.job_journal import job_journal
 from app.utils.logging import agent_logger
 
 class JobPoller:
@@ -92,6 +93,9 @@ class JobPoller:
                         last_cleanup = time.monotonic()
                 backend_client.flush_status_updates()
                 print_service.recover_submissions()
+                # A committed claim disappears from the server's released-job list.
+                for _, intent in job_journal.entries("claims"):
+                    self.enqueue_job(intent["job"])
                 jobs = backend_client.poll_jobs()
                 current_interval = float(config.POLL_INTERVAL_SECONDS) # Reset backoff on successful query
 

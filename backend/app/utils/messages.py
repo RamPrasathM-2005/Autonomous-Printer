@@ -7,6 +7,7 @@ selection, release and refunds.
 MESSAGES = {
     # One order is printed by one printer type.
     "MIXED_COLOUR": "Colour and black and white files need separate orders. Use one colour setting for all files.",
+    "MIXED_PAPER_SIZE": "Files with different paper sizes need separate orders. Use one paper size for all files.",
 
     # Department and station capability, checked before payment.
     "COLOUR_NOT_OFFERED": "This department has no colour printer. Choose another department or switch to black and white.",
@@ -36,6 +37,7 @@ MESSAGES = {
     "PRINTER_SINGLE_SIDED": "This printer prints single-sided only. Your order is double-sided.",
     "PRINTER_NOT_READY": "This printer is not ready. Choose another printer or try again later.",
     "NO_SUITABLE_PRINTER": "No suitable printer is ready at this station. Wait for it, or cancel for a full refund.",
+    "PRINTER_NO_LONGER_SUITABLE": "Your printer can no longer print this order. Cancel for a full refund.",
 }
 
 # Admin console: why a mapped printer is not validated or not ready.
@@ -57,6 +59,8 @@ PRINTER_STATUS_REASONS = {
     "OUT_OF_PAPER": "Out of paper. Load paper.",
     "PAPER_JAM": "Paper jam. Clear the jam.",
     "COVER_OPEN": "Cover open. Close it.",
+    "TRAY_MISSING": "Paper tray missing.",
+    "OUTPUT_FULL": "Output tray full.",
     "TONER_EMPTY": "Toner empty. Replace the cartridge.",
     "DRIVER_ERROR": "Print filter failed. Check the printer driver.",
     "PRINTER_ERROR": "Printer needs attention.",

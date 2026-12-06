@@ -88,7 +88,7 @@ def test_endpoint_reports_only_printers_with_problems(monkeypatch, agent_client)
     assert printers[1]["name"] == "Lab B&W" and printers[1]["severity"] == "warning"
 
 
-def test_endpoint_is_empty_when_clear_or_unreadable(monkeypatch, agent_client):
+def test_endpoint_distinguishes_clear_from_unreadable(monkeypatch, agent_client):
     fake_printers(monkeypatch, [("LAB_OK", {"printer-state-reasons": ["none"]})])
     assert agent_client.get("/local/printer-problems").get_json() == {"printers": []}
 
@@ -96,7 +96,7 @@ def test_endpoint_is_empty_when_clear_or_unreadable(monkeypatch, agent_client):
         raise RuntimeError("cups down")
     monkeypatch.setattr(PrinterProblemService, "read_printers", broken)
     monkeypatch.setattr(printer_problem_service, "_cache", None)
-    assert agent_client.get("/local/printer-problems").get_json() == {"printers": []}
+    assert agent_client.get("/local/printer-problems").status_code == 503
 
 
 def test_endpoint_is_loopback_only(monkeypatch, agent_client):
@@ -131,9 +131,25 @@ def test_demo_printer_states_report_matching_problems(monkeypatch, tmp_path):
         for state in expected]}}}))
     monkeypatch.setenv("DEMO_CONTROL", str(control))
     monkeypatch.setenv("AGENT_ID", "DEMO-T")
+    from app.services.printer_monitor import PrinterMonitor
+    monkeypatch.setattr(PrinterMonitor, "get_printer_status", PrinterMonitor.get_printer_status)
     exec(demo.AGENT_WRAPPER.replace("from app.main import run_agent\nrun_agent()", ""), {})
     monkeypatch.setattr(printer_problem_service, "_cache", None)
     report = {p["queue"]: [x["key"] for x in p["problems"]] for p in printer_problem_service.current()}
     assert report == {f"Q_{state}": keys for state, keys in expected.items() if keys}
     statuses = {p["cups_printer_name"]: p["status"] for p in module.cups_service.get_detected_printers()}
     assert statuses["Q_paper_low"] == "READY" and statuses["Q_paper_jam"] == "ERROR"
+
+
+@pytest.mark.parametrize("attrs,key,state", [
+    ({"marker-levels": [0]}, "toner_empty", "ERROR"),
+    ({"printer-state-message": "Load paper in tray 1"}, "out_of_paper", "OUT_OF_PAPER"),
+    ({"printer-state-reasons": ["media-empty-report"]}, "out_of_paper", "READY"),
+    ({"printer-state-reasons": ["input-tray-missing"]}, "tray_missing", "ERROR"),
+    ({"printer-state-reasons": ["output-area-full"]}, "output_full", "ERROR"),
+    ({"printer-is-accepting-jobs": False}, "paused", "STOPPED"),
+])
+def test_release_state_matches_kiosk_diagnosis(attrs, key, state):
+    from app.services.printer_health import observe
+    assert printer_problems(attrs)[0]["key"] == key
+    assert observe(attrs)[0] == state

@@ -12,18 +12,20 @@ PHYSICAL_URI_PREFIXES = ("usb://", "hp:/", "hpfax:/", "ipp://", "ipps://", "sock
 
 # Diagnostic fragments reported by CUPS, checked in this order.
 _ALERT_PATTERNS = (
-    ("OUT_OF_PAPER", ("media-empty", "media-needed", "out of paper", "load paper")),
-    ("PAPER_LOW", ("media-low",)),
+    ("OUT_OF_PAPER", ("out-of-paper", "media-empty", "media-needed", "out of paper", "load paper")),
+    ("PAPER_LOW", ("paper-low", "media-low")),
     ("TONER_EMPTY", ("toner-empty", "marker-supply-empty")),
     ("TONER_LOW", ("toner-low", "marker-supply-low")),
-    ("PAPER_JAM", ("media-jam", "paper jam")),
+    ("PAPER_JAM", ("paper-jam", "media-jam", "paper jam")),
     ("COVER_OPEN", ("door-open", "cover-open", "cover open", "door open")),
+    ("TRAY_MISSING", ("tray-missing",)),
+    ("OUTPUT_FULL", ("output-full",)),
     ("SLEEP", ("sleep", "power-sav", "power sav", "standby")),
     ("OFFLINE", ("offline", "unreachable", "unable to connect", "not responding", "connecting-to-device",
                  "may not exist")),
     ("PAUSED", ("paused",)),
     ("NOT_ACCEPTING", ("rejecting", "not accepting")),
-    ("DRIVER_ERROR", ("filter failed",)),
+    ("DRIVER_ERROR", ("driver-error", "filter failed")),
 )
 
 # Alerts already stated by a reason are not repeated in the alert list.
@@ -34,6 +36,8 @@ _REASON_ALERTS = {
     "PAPER_JAM": {"PAPER_JAM"},
     "COVER_OPEN": {"COVER_OPEN"},
     "TONER_EMPTY": {"TONER_EMPTY"},
+    "TRAY_MISSING": {"TRAY_MISSING"},
+    "OUTPUT_FULL": {"OUTPUT_FULL"},
     "DRIVER_ERROR": {"DRIVER_ERROR"},
     "QUEUE_STOPPED": {"PAUSED", "NOT_ACCEPTING"},
 }
@@ -86,7 +90,7 @@ def _state_reason(printer, alerts):
     if state == "OUT_OF_PAPER":
         return "OUT_OF_PAPER"
     if state == "ERROR":
-        for code in ("PAPER_JAM", "COVER_OPEN", "TONER_EMPTY", "OUT_OF_PAPER", "DRIVER_ERROR"):
+        for code in ("PAPER_JAM", "COVER_OPEN", "TONER_EMPTY", "OUT_OF_PAPER", "DRIVER_ERROR", "TRAY_MISSING", "OUTPUT_FULL"):
             if code in alerts:
                 return code
         return "PRINTER_ERROR"

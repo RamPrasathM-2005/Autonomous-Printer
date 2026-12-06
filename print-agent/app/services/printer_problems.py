@@ -11,6 +11,7 @@ WARNING = "warning"
 # Problem key -> (keypad label, severity). All keypad wording lives here.
 PROBLEMS = {
     "offline": ("Offline", ERROR),
+    "driver_error": ("Driver error", ERROR),
     "out_of_paper": ("Out of paper", ERROR),
     "paper_jam": ("Paper jam", ERROR),
     "cover_open": ("Cover open", ERROR),
@@ -24,6 +25,7 @@ PROBLEMS = {
 
 # CUPS / IPP printer-state-reasons keyword (suffix removed) -> problem key.
 REASONS = {
+    "filter-failed": "driver_error",
     "media-empty": "out_of_paper",
     "media-needed": "out_of_paper",
     "media-low": "paper_low",
@@ -43,6 +45,15 @@ REASONS = {
     "connecting-to-device": "offline",
     "shutdown": "offline",
     "timed-out": "offline",
+}
+
+# Some drivers expose the fault only in their status message.
+MESSAGE_REASONS = {
+    "out of paper": "media-needed", "load paper": "media-needed",
+    "paper jam": "media-jam", "door open": "door-open", "cover open": "cover-open",
+    "toner empty": "toner-empty", "toner low": "toner-low",
+    "unreachable": "offline", "unable to connect": "offline", "not responding": "offline",
+    "may not exist": "offline", "offline": "offline", "filter failed": "filter-failed",
 }
 
 SUFFIXES = ("-error", "-warning", "-report")
@@ -77,6 +88,15 @@ def _as_list(value):
     return list(value) if isinstance(value, (list, tuple)) else [value]
 
 
+def heartbeat_diagnostic(attrs):
+    """Keep unknown driver reasons while publishing resolved supply and fault labels."""
+    raw = attrs.get("printer-state-reasons") or []
+    reasons = raw.replace(",", " ").split() if isinstance(raw, str) else raw
+    other = [str(r) for r in reasons if r != "none" and not problems_from_reasons([r])]
+    labels = [problem["key"].replace("_", "-") for problem in printer_problems(attrs)]
+    return "; ".join(filter(None, labels + other + [attrs.get("printer-state-message")]))[:500]
+
+
 def problems_from_markers(attrs):
     """Toner/ink level problems from marker-levels; negative levels mean unknown."""
     levels = _as_list(attrs.get("marker-levels"))
@@ -106,8 +126,15 @@ def problems_from_markers(attrs):
 
 def printer_problems(attrs):
     """All problems for one printer's CUPS attributes, most urgent first."""
+    from app.services.printer_health import device_media_status
+    raw = attrs.get("printer-state-reasons") or []
+    reasons = raw.replace(",", " ").split() if isinstance(raw, str) else list(raw)
+    message = str(attrs.get("printer-state-message") or "").lower()
+    reasons.extend(reason for text, reason in MESSAGE_REASONS.items() if text in message)
+    if any(str(r).startswith("media-empty") for r in reasons) and device_media_status(attrs.get("device-uri")) == "ready":
+        reasons = [r for r in reasons if not str(r).startswith("media-empty")]
     merged = {}
-    for problem in problems_from_reasons(attrs.get("printer-state-reasons")) + problems_from_markers(attrs):
+    for problem in problems_from_reasons(reasons) + problems_from_markers(attrs):
         current = merged.get(problem["key"])
         if not current or (problem["severity"] == ERROR and current["severity"] == WARNING):
             merged[problem["key"]] = problem
@@ -115,7 +142,7 @@ def printer_problems(attrs):
         merged.pop("toner_low", None)
     if "out_of_paper" in merged:
         merged.pop("paper_low", None)
-    if attrs.get("printer-state") == 5 and not any(p["severity"] == ERROR for p in merged.values()):
+    if (attrs.get("printer-state") == 5 or attrs.get("printer-is-accepting-jobs") is False) and not any(p["severity"] == ERROR for p in merged.values()):
         merged["paused"] = _problem("paused")
     if "offline" in merged and merged["offline"]["severity"] == ERROR:
         merged = {"offline": merged["offline"]}
@@ -135,7 +162,7 @@ class PrinterProblemService:
         from app.services.cups_service import cups_service
         if not cups_service.has_pycups:
             return []
-        from app.services.printer_health import reachable
+        from app.services.printer_health import queue_attributes, reachable
         conn = cups_service.cups.Connection(host=config.CUPS_SERVER)
         result = []
         for name, info in conn.getPrinters().items():
@@ -143,13 +170,7 @@ class PrinterProblemService:
                 continue
             if not cups_service.mock_mode and not cups_service.is_physical_uri(info.get("device-uri")):
                 continue
-            try:
-                details = conn.getPrinterAttributes(name, requested_attributes=[
-                    "printer-state", "printer-state-reasons", "printer-info", "device-uri",
-                    "marker-names", "marker-levels", "marker-low-levels", "marker-types"])
-                attrs = {**info, **(details if isinstance(details, dict) else {})}
-            except Exception:
-                attrs = dict(info)
+            attrs = queue_attributes(conn, name, info)
             if not cups_service.mock_mode and reachable(attrs.get("device-uri")) is False:
                 reasons = _as_list(attrs.get("printer-state-reasons"))
                 attrs["printer-state-reasons"] = reasons + ["offline-error"]
@@ -166,7 +187,7 @@ class PrinterProblemService:
             printers = self.read_printers()
         except Exception as exc:
             agent_logger.warning(f"Printer problem check failed: {exc}")
-            printers = []
+            raise RuntimeError("Cannot read printer status") from exc
         report = []
         for queue, attrs in printers:
             problems = printer_problems(attrs)
@@ -179,6 +200,8 @@ class PrinterProblemService:
                 "severity": ERROR if any(p["severity"] == ERROR for p in problems) else WARNING,
                 "problems": problems,
             })
+        if not printers and not config.MOCK_CUPS:
+            report.append({"queue": "", "name": "No printer detected", "severity": ERROR, "problems": []})
         report.sort(key=lambda p: (p["severity"] != ERROR, p["name"].lower()))
         with self._lock:
             self._cache = (now, report)

@@ -107,6 +107,9 @@ class OrderService:
         # all colour (colour printer) or all black and white (B&W printer).
         if len({bool(item.settings.colour) for item in items_to_process}) > 1:
             raise AppException(400, "MIXED_COLOUR", message("MIXED_COLOUR"))
+        # The merged job is printed on one paper size.
+        if len({item.settings.paperSize for item in items_to_process}) > 1:
+            raise AppException(400, "MIXED_PAPER_SIZE", message("MIXED_PAPER_SIZE"))
         from app.services.printer_availability import supports_settings
         needs_color = any(item.settings.colour for item in items_to_process)
         needs_duplex = any(item.settings.sides != "one-sided" for item in items_to_process)
@@ -339,6 +342,7 @@ class OrderService:
         # Save order with combined document and total amount
         combined_settings = req.settings.model_dump(by_alias=True) if req.settings else {}
         combined_settings["colour"] = any_colour
+        combined_settings["paperSize"] = items_to_process[0].settings.paperSize
         combined_settings["match_colour"] = True
         combined_settings["copies"] = 1
         combined_settings["sides"] = "two-sided-long-edge" if any_duplex else "one-sided"

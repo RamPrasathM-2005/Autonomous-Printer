@@ -539,7 +539,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
               children: [
                 if (items.isNotEmpty)
                   _summaryLine('Documents', '${items.length}'),
-                _summaryLine('Printed pages', '${order.totalPages}'),
+                _summaryLine('Order pages', '${order.totalPages}'),
 
                 const SizedBox(height: 12),
                 const Divider(height: 1, color: AppTheme.border),

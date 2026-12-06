@@ -602,7 +602,9 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                 ['CANCELLED', 'REFUNDED'].contains(_order!.status.toUpperCase())
           ? UiDisabledView(
               title: 'Order ${_order!.status.toUpperCase()}',
-              message: 'This order has been cancelled and refunded.',
+              message: _order!.status.toUpperCase() == 'REFUNDED'
+                  ? AppMessages.orderRefunded
+                  : AppMessages.refundInProgress,
               onAction: _printAnotherDocument,
               actionLabel: 'New Print Job',
             )
@@ -782,7 +784,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                   ),
                   const SizedBox(height: 10),
                 ],
-                _receiptLine('Printed pages', '${order.totalPages}'),
+                _receiptLine('Order pages', '${order.totalPages}'),
                 _receiptLine(
                   'Total paid',
                   '${order.currency} ${order.amount.toStringAsFixed(2)}',

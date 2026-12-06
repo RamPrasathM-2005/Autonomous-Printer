@@ -29,6 +29,8 @@ def ensure_budget(db, key):
 
 
 def reserve(db, amount, user_id, session, maximum=None):
+    if amount == 0:
+        raise AppException(400, 'INVALID_FILE', 'Uploaded file is empty.')
     if not isinstance(amount, int) or not 0 < amount <= (maximum or settings.MAX_UPLOAD_MB * MB):
         raise AppException(413, 'FILE_TOO_LARGE', 'File exceeds the upload limit.')
     key = owner_key(user_id, session)

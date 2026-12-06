@@ -115,7 +115,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final pages = data['total_pages_printed']?.toString() ?? '0';
     final successful = data['successful_print_jobs']?.toString() ?? '0';
     final failed = data['failed_print_jobs']?.toString() ?? '0';
-    final successRate = data['success_rate']?.toString() ?? '100';
+    final successRate = data['success_rate']?.toString() ?? '0';
 
     final cards = [
       StatCard(
@@ -190,7 +190,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         : '0.0';
     final bwPct = totalPages > 0
         ? (bwPages / totalPages * 100).toStringAsFixed(1)
-        : '100.0';
+        : '0.0';
 
     final successfulJobs =
         (data['successful_print_jobs'] as num?)?.toInt() ?? 0;
@@ -198,7 +198,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final totalDecided = successfulJobs + failedJobs;
     final successRate = totalDecided > 0
         ? (successfulJobs / totalDecided * 100).toStringAsFixed(1)
-        : '100.0';
+        : '0.0';
 
     return LayoutBuilder(
       builder: (context, constraints) {

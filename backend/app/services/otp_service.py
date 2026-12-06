@@ -444,8 +444,11 @@ class OTPService:
             raise AppException(409, "PRINTER_SELECTION_REQUIRED", "Confirm your printer in the order before using the release code.")
         if order_settings.get("cups_printer_name") != target_printer:
             raise AppException(400, "INVALID_OTP", "Use the release code for your selected printer.")
-        from app.services.printer_availability import available
+        from app.services.printer_availability import available, supports_settings
         from app.db.models.print_server import PrintServer
+        if not supports_settings(printer, order_settings):
+            from app.utils.messages import message
+            raise AppException(409, "PRINTER_NO_LONGER_SUITABLE", message("PRINTER_NO_LONGER_SUITABLE"))
         station = db.get(PrintServer, job_rec.server_id)
         if not available(printer, station):
             raise AppException(409, "PRINTER_UNAVAILABLE", "Printer unavailable. Your code remains valid; try again when the printer is ready.")

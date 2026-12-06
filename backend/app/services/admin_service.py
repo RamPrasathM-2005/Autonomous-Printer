@@ -172,7 +172,7 @@ class AdminService:
                 
         # Calculate success rate
         decided_jobs = successful_print_jobs + failed_print_jobs
-        success_rate = round((successful_print_jobs / decided_jobs * 100), 1) if decided_jobs > 0 else 100.0
+        success_rate = round((successful_print_jobs / decided_jobs * 100), 1) if decided_jobs > 0 else 0.0
         
         # Build department summaries
         all_departments = db.query(Department).all()

@@ -185,12 +185,13 @@ class DepartmentService:
                 else:
                     is_color = bool(c_val)
 
-            if status_val == PrintJobStatus.COMPLETED.value:
-                pages_count += total_job_pages
-                if is_color:
-                    color_pages += total_job_pages
-                else:
-                    bw_pages += total_job_pages
+            from app.services.job_service import job_service
+            printed_pages, _ = job_service.report_figures(db, job, order, doc)
+            pages_count += printed_pages
+            if is_color:
+                color_pages += printed_pages
+            else:
+                bw_pages += printed_pages
 
             if idx < 50:
                 printer_name = p.display_name if p else (

@@ -78,13 +78,18 @@ class BackendClient:
         except Exception as e:
             raise BackendCommunicationException("Job polling unavailable; retrying with backoff") from e
 
-    def claim_job(self, job_id: str) -> bool:
+    def claim_job(self, job_id: str, token: str) -> Optional[bool]:
         try:
-            resp = self.session.post(f"{self.base_url}/agent/jobs/{job_id}/claim", timeout=10)
-            return resp.status_code == 200 and resp.json().get("claimed") is True
+            resp = self.session.post(f"{self.base_url}/agent/jobs/{job_id}/claim",
+                                     headers={"X-Print-Claim": token}, timeout=10)
+            if resp.status_code in (404, 409, 410):
+                return False
+            resp.raise_for_status()
+            claimed = resp.json()["claimed"]
+            return claimed if isinstance(claimed, bool) else None
         except Exception as exc:
-            agent_logger.warning(f"Cannot claim job {job_id}: {exc}")
-            return False
+            agent_logger.warning(f"Cannot confirm claim for job {job_id}: {exc}")
+            return None
 
     def release_job(self, otp: str) -> Optional[Dict[str, Any]]:
         url = f"{self.base_url}/agent/release"
@@ -123,7 +128,8 @@ class BackendClient:
         cups_job_id: Optional[str] = None,
         error_code: Optional[str] = None,
         message: Optional[str] = None,
-        pages_printed: Optional[int] = None
+        pages_printed: Optional[int] = None,
+        journal_source=None
     ) -> bool:
         url = f"{self.base_url}/agent/jobs/{job_id}/status"
         payload = {"status": status, "eventId": uuid.uuid4().hex}
@@ -136,7 +142,10 @@ class BackendClient:
         if message:
             payload["message"] = message
 
-        job_journal.put("pending", job_id, payload)
+        if journal_source is None:
+            job_journal.put("pending", job_id, payload)
+        elif not job_journal.stage_status(job_id, payload, journal_source):
+            return False
         return self._deliver_status(job_id, payload)
 
     def _deliver_status(self, job_id, payload):
@@ -144,9 +153,21 @@ class BackendClient:
         try:
             resp = self.session.post(url, json=payload, timeout=10)
             if resp.status_code == 200:
+                if payload["status"] == "FAILED" and payload.get("cupsJobId"):
+                    from app.services.print_service import print_service
+                    completed = resp.json().get("status") == "COMPLETED"
+                    print_service.set_job_state(job_id, {"job_id": job_id,
+                        "status": "COMPLETED" if completed else "FAILED",
+                        "progress": 100 if completed else 0,
+                        "message": None if completed else "Printing stopped. Check your order for refund details."})
                 job_journal.remove("pending", job_id, payload)
                 agent_logger.info(f"Updated job {job_id} status to {payload['status']}")
                 return True
+            if resp.status_code in (400, 404, 409, 410, 422):
+                # The backend refused this event for good; retrying it can never succeed.
+                job_journal.remove("pending", job_id, payload)
+                agent_logger.error(f"Backend rejected job {job_id} status {payload['status']} ({resp.status_code}): {resp.text}")
+                return False
             agent_logger.error(f"Failed to update job status ({resp.status_code}): {resp.text}")
             return False
 

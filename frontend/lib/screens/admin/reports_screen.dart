@@ -862,10 +862,10 @@ class _ReportsScreenState extends State<ReportsScreen>
     final totalAmount = (s['total_amount'] as num?)?.toDouble() ?? 0.0;
     final successJobs = s['successful_jobs'] ?? 0;
     final failedJobs = (s['failed_jobs'] ?? 0) + (s['cancelled_jobs'] ?? 0);
-    final decided = successJobs + (s['failed_jobs'] ?? 0);
+    final decided = successJobs + failedJobs;
     final successRate = decided > 0
         ? (successJobs / decided * 100).toStringAsFixed(1)
-        : '100.0';
+        : '0.0';
 
     final isDeptSelected = _selectedDepartmentId != null;
 
@@ -898,7 +898,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             StatCard(
               title: 'Success rate',
               value: '$successRate%',
-              subtitle: '$successJobs completed, $failedJobs failed',
+              subtitle: '$successJobs completed, $failedJobs failed or cancelled',
               icon: Icons.insights_rounded,
               iconColor: AppTheme.success,
             ),
@@ -957,7 +957,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             StatCard(
               title: 'Success rate',
               value: '$successRate%',
-              subtitle: '$successJobs successful, $failedJobs failed',
+              subtitle: '$successJobs successful, $failedJobs failed or cancelled',
               icon: Icons.check_circle_rounded,
               iconColor: AppTheme.success,
             ),

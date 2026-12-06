@@ -132,12 +132,16 @@ class PrintService:
 
         succeeded = False
         try:
-            if not backend_client.claim_job(job_id):
+            intent = job_journal.claim_intent(job_id, job)
+            claimed = backend_client.claim_job(job_id, intent["token"])
+            if not claimed:
+                if claimed is False:
+                    job_journal.remove("claims", job_id, intent)
                 agent_logger.warning(f"Job {job_id} was not claimed; no document will be submitted.")
                 self.set_job_state(job_id, {"job_id": job_id, "order_id": order_id, "status": "PAUSED",
                     "progress": 0, "message": "Waiting for job confirmation. Check the station connection."})
                 return False
-            succeeded = self._do_execute(job_id, order_id, storage_key, settings)
+            succeeded = self._do_execute(job_id, order_id, storage_key, settings, intent)
             return succeeded
         finally:
             with self._lock:
@@ -155,7 +159,17 @@ class PrintService:
 
     def _resume_submission(self, job_id, entry):
         try:
-            cups_id = entry["cups_job_id"]
+            cups_id = entry.get("cups_job_id")
+            if not cups_id:
+                # A restart during submission needs a queue inspection before any reprint.
+                message = "Submission interrupted. Ask the attendant to inspect the print queue."
+                self.set_job_state(job_id, {"job_id": job_id, "order_id": entry.get("order_id"),
+                    "printer_name": entry.get("printer_name"), "status": "PAUSED", "progress": 50,
+                    "error_code": "SUBMISSION_UNKNOWN", "message": message})
+                backend_client.update_job_status(job_id, "PRINTING", error_code="SUBMISSION_UNKNOWN", message=message,
+                    journal_source=("submissions", entry))
+                return
+
             def report(status, error_code=None, message=None):
                 backend_client.update_job_status(job_id, status, cups_job_id=cups_id,
                                                  error_code=error_code, message=message)
@@ -163,16 +177,17 @@ class PrintService:
                     "printer_name": entry["printer_name"], "status": "PAUSED" if error_code else "PRINTING",
                     "error_code": error_code, "message": message or "Printing in progress.", "progress": 75})
             result = cups_service.monitor_job(cups_id, target_printer=entry["printer_name"], on_status_callback=report)
-            status = "COMPLETED" if result == "COMPLETED" else ("FAILED" if result == "FAILED" else "PRINTING")
+            if result == "FAILED":
+                self._report_spool_failure(job_id, cups_id, ("submissions", entry))
+                return
+            status = "COMPLETED" if result == "COMPLETED" else "PRINTING"
             backend_client.update_job_status(job_id, status, cups_job_id=cups_id,
                 error_code=None if status == "COMPLETED" else result,
-                pages_printed=cups_service.pages_completed(cups_id) if status == "FAILED" else None)
+                journal_source=("submissions", entry) if status == "COMPLETED" else None)
             self.set_job_state(job_id, {"job_id": job_id, "status": "PAUSED" if status == "PRINTING" else status,
                 "error_code": None if status == "COMPLETED" else result,
                 "message": "Printer status unconfirmed. Ask the attendant to check it." if status == "PRINTING" else None,
                 "progress": 100 if status == "COMPLETED" else 75, "printer_name": entry["printer_name"]})
-            if status in ("COMPLETED", "FAILED"):
-                job_journal.remove("submissions", job_id)
         except Exception:
             # Preserve the journal so a later poll can resume observation.
             agent_logger.exception("Failed to resume CUPS monitoring for job %s", job_id)
@@ -180,7 +195,15 @@ class PrintService:
             with self._lock:
                 self.active_jobs.discard(job_id)
 
-    def _do_execute(self, job_id: str, order_id: str, storage_key: str, settings: Dict[str, Any]) -> bool:
+    def _report_spool_failure(self, job_id, cups_id, source):
+        # The backend decides whether the missing sides contained any billable pages.
+        self.set_job_state(job_id, {"job_id": job_id, "status": "PAUSED", "progress": 85,
+                                    "message": "Confirming how many pages printed."})
+        backend_client.update_job_status(job_id, "FAILED", cups_job_id=cups_id, error_code="PRINT_ERROR",
+            message="Printer stopped before confirming completion.", pages_printed=cups_service.pages_completed(cups_id),
+            journal_source=source)
+
+    def _do_execute(self, job_id: str, order_id: str, storage_key: str, settings: Dict[str, Any], intent: dict) -> bool:
         started = time.monotonic()
         agent_logger.info(f"Starting execution of job {job_id} (Order {order_id})")
         raw_printer = settings.get("cups_printer_name") or settings.get("printer_name") or settings.get("selected_printer") or config.PRINTER_NAME
@@ -217,7 +240,7 @@ class PrintService:
                     job_id=job_id,
                     status="FAILED",
                     error_code="FILE_NOT_FOUND",
-                    message=str(e)
+                    message=str(e), journal_source=("claims", intent)
                 )
                 return False
 
@@ -231,11 +254,27 @@ class PrintService:
                 "friendly_printer": friendly_printer,
                 "message": f"Sending job to {friendly_printer}..."
             })
-            try:
-                cups_job_id = cups_service.submit_job(local_file, settings)
+            entry = {"printer_name": raw_printer, "order_id": order_id}
+            source = ("claims", intent)
+
+            def before_submit():
+                nonlocal source
                 try:
-                    job_journal.put("submissions", job_id, {"cups_job_id": cups_job_id, "printer_name": raw_printer,
-                                                           "order_id": order_id})
+                    if job_journal.begin_submission(job_id, intent, entry):
+                        source = ("submissions", entry)
+                        return True
+                except Exception:
+                    agent_logger.exception("Could not record submission intent for job %s", job_id)
+                return False
+
+            try:
+                cups_job_id = cups_service.submit_job(local_file, settings, before_submit)
+                if cups_job_id is None:
+                    return False
+                try:
+                    submitted = {**entry, "cups_job_id": cups_job_id}
+                    job_journal.put("submissions", job_id, submitted)
+                    source = ("submissions", submitted)
                 except Exception:
                     # CUPS already accepted the document. A journal write failure
                     # must never convert that into a refundable submission failure.
@@ -247,7 +286,8 @@ class PrintService:
                 if getattr(e, "error_code", "") == "SUBMISSION_UNKNOWN":
                     self.set_job_state(job_id, {"job_id": job_id, "status": "PRINTING", "progress": 50,
                         "printer_name": raw_printer, "message": "Submission outcome unknown. Ask the attendant to inspect CUPS."})
-                    backend_client.update_job_status(job_id, "PRINTING", error_code="SUBMISSION_UNKNOWN", message=str(e))
+                    backend_client.update_job_status(job_id, "PRINTING", error_code="SUBMISSION_UNKNOWN", message=str(e),
+                                                     journal_source=source)
                     return False
                 self.set_job_state(job_id, {
                     "job_id": job_id,
@@ -262,7 +302,7 @@ class PrintService:
                     job_id=job_id,
                     status="FAILED",
                     error_code="CUPS_SUBMISSION_FAILED",
-                    message=str(e)
+                    message=str(e), journal_source=source
                 )
                 return False
 
@@ -317,9 +357,8 @@ class PrintService:
                 backend_client.update_job_status(
                     job_id=job_id,
                     status="COMPLETED",
-                    cups_job_id=cups_job_id
+                    cups_job_id=cups_job_id, journal_source=source
                 )
-                job_journal.remove("submissions", job_id)
                 agent_logger.info(f"Successfully finished job {job_id} (CUPS ID {cups_job_id})")
                 return True
             elif cups_status == "OUT_OF_PAPER":
@@ -351,24 +390,7 @@ class PrintService:
                     error_code="STATUS_UNKNOWN", message="CUPS outcome could not be confirmed. Inspect the queue before retrying.")
                 return False
             else:
-                self.set_job_state(job_id, {
-                    "job_id": job_id,
-                    "order_id": order_id,
-                    "status": "FAILED",
-                    "progress": 0,
-                    "printer_name": raw_printer,
-                    "friendly_printer": friendly_printer,
-                    "message": f"CUPS error: {cups_status}"
-                })
-                backend_client.update_job_status(
-                    job_id=job_id,
-                    status="FAILED",
-                    cups_job_id=cups_job_id,
-                    error_code="PRINT_ERROR",
-                    message=f"CUPS reported status: {cups_status}",
-                    pages_printed=cups_service.pages_completed(cups_job_id)
-                )
-                job_journal.remove("submissions", job_id)
+                self._report_spool_failure(job_id, cups_job_id, source)
                 return False
         finally:
             agent_logger.info("Print execution finished", extra={"job_id": job_id, "order_id": order_id,

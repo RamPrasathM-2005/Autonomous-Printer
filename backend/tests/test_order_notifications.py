@@ -52,3 +52,18 @@ def test_cancelled_paid_order_shows_refund_notice(client, test_user, test_print_
     # The earlier payment notice no longer carries a usable code.
     paid = next(item for item in items if item["kind"] == "PAYMENT_CONFIRMED")
     assert paid["code"] is None
+
+
+def test_refunded_printer_failure_keeps_failure_notice(client, test_user, test_print_server, gateway):
+    headers = {"Authorization": f"Bearer {get_auth_token(client, test_user)}"}
+    order_id = owned_paid_order(client, headers, test_print_server, gateway)
+    confirm_printer(client, order_id, headers=headers)
+    code = client.get(f"/api/orders/{order_id}/otp", headers=headers).json()["otp"]
+    job = client.post("/api/agent/release", headers=AGENT, json={"otp": code}).json()["jobId"]
+    assert client.post(f"/api/agent/jobs/{job}/claim", headers=AGENT).json()["claimed"]
+    assert client.post(f"/api/agent/jobs/{job}/status", headers=AGENT, json={
+        "status": "FAILED", "cupsJobId": "1", "errorCode": "PRINT_ERROR", "pagesPrinted": 0,
+    }).status_code == 200
+    notices = client.get("/api/orders/notifications", headers=headers).json()
+    failure = next(item for item in notices if item["kind"] == "PRINT_FAILED")
+    assert failure["note"].endswith("completed") and failure["code"] is None

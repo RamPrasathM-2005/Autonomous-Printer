@@ -10,6 +10,8 @@ const serverWorded = {
   'DUPLEX_UNAVAILABLE',
   'UNSUPPORTED_OPTIONS',
   'MIXED_COLOUR',
+  'MIXED_PAPER_SIZE',
+  'PRINTER_NO_LONGER_SUITABLE',
   'PRINTER_MISMATCH',
   'PRINTER_UNAVAILABLE',
   'PRINTER_LOCKED',
@@ -150,6 +152,9 @@ class ApiError implements Exception {
     'BW_UNAVAILABLE' => "This department doesn't have a black and white printer available. Choose another department.",
     'UNSUPPORTED_OPTIONS' => 'No colour printer here prints double-sided. Choose single-sided or another department.',
     'MIXED_COLOUR' => 'Colour and black and white files need separate orders. Use one colour setting for all files.',
+    'MIXED_PAPER_SIZE' => 'Files with different paper sizes need separate orders. Use one paper size for all files.',
+    'PRINTER_NO_LONGER_SUITABLE' => 'Your printer can no longer print this order. Cancel for a full refund.',
+    'CUPS_JOB_MISMATCH' => 'The printer status could not be confirmed. Ask the attendant.',
     'PRINTER_MISMATCH' =>
       'This printer does not match your order. Choose another printer.',
     'INVALID_EMAIL_DOMAIN' =>

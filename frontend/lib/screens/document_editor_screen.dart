@@ -79,7 +79,6 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
       hasCustomSettings:
           widget.defaultConfig == null ||
           _sides != widget.defaultConfig!.sides ||
-          _paperSize != widget.defaultConfig!.paperSize ||
           _orientation != widget.defaultConfig!.orientation ||
           _rangeOption != 'all',
       hasCustomCopies: _copies != (widget.defaultConfig?.copies ?? 1),
@@ -382,7 +381,7 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
                     style: const TextStyle(color: AppTheme.danger),
                   ),
 
-                // Copies & Paper
+                // Copies (paper size is set once for the whole order)
                 Row(
                   children: [
                     Expanded(
@@ -396,16 +395,7 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _sectionLabel('Paper Size'),
-                          const SizedBox(height: 8),
-                          _paperSizeDropdown(),
-                        ],
-                      ),
-                    ),
+                    const Spacer(),
                   ],
                 ),
                 const SizedBox(height: 18),
@@ -576,38 +566,6 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _paperSizeDropdown() {
-    return Container(
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceSubtle,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.border),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: _paperSize,
-          isExpanded: true,
-          style: const TextStyle(
-            fontFamily: AppTheme.userFont,
-            fontSize: 13,
-            color: AppTheme.textPrimary,
-            fontWeight: FontWeight.w500,
-          ),
-          items: const [
-            DropdownMenuItem(value: 'A4', child: Text('A4')),
-            DropdownMenuItem(value: 'Letter', child: Text('Letter')),
-            DropdownMenuItem(value: 'Legal', child: Text('Legal')),
-          ],
-          onChanged: (val) {
-            if (val != null) setState(() => _paperSize = val);
-          },
-        ),
       ),
     );
   }

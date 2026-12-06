@@ -88,18 +88,18 @@ def observe(info, force=False):
     uri = info.get('device-uri', '')
     if reachable(uri, force) is False:
         return 'OFFLINE', 'Printer offline. Reconnect or turn on the printer.'
-    raw_reasons = info.get('printer-state-reasons') or []
-    reasons = raw_reasons.lower() if isinstance(raw_reasons, str) else ' '.join(str(x).lower() for x in raw_reasons)
-    message = str(info.get('printer-state-message') or '').lower()
-    text = reasons + ' ' + message
-    if any(x in text for x in ('offline', 'unreachable', 'unable to connect', 'not responding', 'may not exist', 'connecting-to-device')):
-        return 'OFFLINE', 'Printer offline. Reconnect or turn on the printer.'
-    if any(x in text for x in ('media-empty', 'media-needed', 'out of paper', 'load paper')):
-        if device_media_status(uri) != 'ready' or 'load paper' in message or 'media-needed' in reasons:
-            return 'OUT_OF_PAPER', 'Check the requested paper size and input tray.'
-        # A clear device can override a stale supply warning, while other faults still apply.
-    if any(x in text for x in ('media-jam', 'paper jam', 'door-open', 'cover-open', 'toner-empty', 'filter failed')):
-        return 'ERROR', 'Printer needs attention. Check paper, covers and toner.'
-    if info.get('printer-state') == 5 or info.get('printer-is-accepting-jobs') is False:
-        return 'STOPPED', 'Printer queue paused. Ask the attendant to resume it.'
-    return ('BUSY' if info.get('printer-state') == 4 else 'READY'), None
+    from app.services.printer_problems import printer_problems
+    for problem in printer_problems(info):
+        if problem["severity"] == "error":
+            state = {"offline": "OFFLINE", "out_of_paper": "OUT_OF_PAPER", "paused": "STOPPED"}.get(problem["key"], "ERROR")
+            return state, problem["label"]
+    return ("BUSY" if info.get("printer-state") == 4 else "READY"), None
+
+
+def queue_attributes(connection, name, summary):
+    """CUPS may expose supply levels only through the per-queue request."""
+    try:
+        details = connection.getPrinterAttributes(name)
+    except Exception:
+        details = None
+    return {**summary, **details} if isinstance(details, dict) else summary

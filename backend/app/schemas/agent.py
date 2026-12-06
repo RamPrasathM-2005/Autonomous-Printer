@@ -42,6 +42,11 @@ class AgentReleaseResponse(BaseModel):
             data["storageKey"] = data.pop("storage_key")
         super().__init__(**data)
 
+class AgentJobStatusResponse(BaseModel):
+    message: str
+    status: PrintJobStatus
+
+
 class AgentJobStatusUpdate(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 

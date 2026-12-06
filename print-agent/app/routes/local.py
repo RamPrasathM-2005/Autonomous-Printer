@@ -29,7 +29,10 @@ def get_printer_problems():
     if request.method == "OPTIONS":
         return "", 200
     from app.services.printer_problems import printer_problem_service
-    return jsonify({"printers": printer_problem_service.current()}), 200
+    try:
+        return jsonify({"printers": printer_problem_service.current()}), 200
+    except RuntimeError:
+        return jsonify(error="PRINTER_STATUS_UNAVAILABLE"), 503
 
 @local_bp.route("/release", methods=["POST", "OPTIONS"])
 def local_station_otp_release():
@@ -53,6 +56,10 @@ def local_station_otp_release():
 
     # Verify physical printer is online
     printer_state, _ = printer_monitor.get_printer_status()
+    if printer_state == "OUT_OF_PAPER":
+        return jsonify(error="OUT_OF_PAPER", message="Load paper and try again."), 503
+    if printer_state in {"ERROR", "STOPPED"}:
+        return jsonify(error="PRINTER_UNAVAILABLE", message="Check the printer warning on this station."), 503
     if printer_state not in {"READY", "BUSY"}:
         return jsonify({
             "error": "PRINTER_OFFLINE",

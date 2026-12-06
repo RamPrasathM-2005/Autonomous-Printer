@@ -79,7 +79,8 @@ class OrderCreateRequest(BaseModel):
         if "items" in data and isinstance(data["items"], list) and len(data["items"]) > 0:
             if not data.get("documentId"):
                 first_item = data["items"][0]
-                data["documentId"] = first_item.get("documentId") or first_item.get("document_id")
+                if isinstance(first_item, dict):
+                    data["documentId"] = first_item.get("documentId") or first_item.get("document_id")
         
         # If settings is missing, automatically construct it from top-level fields
         if "settings" not in data or (not isinstance(data["settings"], dict) and not isinstance(data["settings"], PrintSettingsSchema)):

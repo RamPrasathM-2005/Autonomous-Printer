@@ -14,7 +14,11 @@ from app.config.security import hash_password
 
 def test_analytics_and_scheduled_reports_flow(db_session, monkeypatch):
     from app.services.schedule_service import schedule_service
-    monkeypatch.setattr(schedule_service, "_send_email_with_attachment", lambda *args, **kwargs: True)
+    attachments = {}
+    def capture(**kwargs):
+        attachments[kwargs["attachment_filename"]] = kwargs["attachment_bytes"]
+        return True
+    monkeypatch.setattr(schedule_service, "_send_email_with_attachment", capture)
 
     admin = User(
         email='admin_analytics@nec.edu.in',
@@ -153,6 +157,12 @@ def test_analytics_and_scheduled_reports_flow(db_session, monkeypatch):
         trigger_res = client.post('/api/reports/scheduled/trigger?period=last_month', headers=headers)
         assert trigger_res.status_code == 200
         trigger_data = trigger_res.json()
+        from io import BytesIO
+        from pypdf import PdfReader
+        fleet = attachments["achuppori_printer_fleet_health.pdf"]
+        assert fleet != attachments["achuppori_college_overall_report.pdf"]
+        content = " ".join(page.extract_text() for page in PdfReader(BytesIO(fleet)).pages)
+        assert "Printer fleet health" in content and printer.display_name in content
         assert trigger_data['success'] is True
         assert trigger_data['dispatched_count'] >= 4  # Principal, HODs, Accounts, SysAdmin
     finally:

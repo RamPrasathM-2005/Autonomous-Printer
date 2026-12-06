@@ -21,7 +21,10 @@ class PrintJob(Base):
     printer_id = Column(String(64), ForeignKey("printers.id", ondelete="SET NULL"), nullable=True, index=True)
     
     cups_job_id = Column(String(128), nullable=True)
+    claim_token = Column(String(36), nullable=True)
     last_status_event = Column(String(64), nullable=True)
+    # Recent agent event IDs already applied, as a JSON list; redelivered events are ignored.
+    status_events = Column(Text, nullable=True)
     status = Column(Enum(PrintJobStatus), default=PrintJobStatus.QUEUED, nullable=False, index=True)
     retry_count = Column(Integer, default=0, nullable=False)
     # Sheet sides the printer reported as printed when a job failed part-way.

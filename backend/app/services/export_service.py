@@ -412,6 +412,37 @@ class ExportService:
         return output.getvalue()
 
     @staticmethod
+    def generate_fleet_health_pdf(db: Session, period_preset: str) -> bytes:
+        start, end, label = report_service.resolve_period_dates(period_preset)
+        # The report query accepts zoned ISO bounds. The resolver returns naive UTC.
+        def utc_bound(value):
+            return value.replace(tzinfo=timezone.utc).isoformat() if value else None
+
+        printers = report_service.generate_printer_level_reports(
+            db, start_date=utc_bound(start), end_date=utc_bound(end))
+        output = io.BytesIO()
+        styles = getSampleStyleSheet()
+        story = [Paragraph("Printer fleet health", styles["Title"]),
+                 Paragraph(escape(label), styles["Heading2"]),
+                 Paragraph("Status is the last reported queue state. Job counts cover the selected period.",
+                           styles["BodyText"]), Spacer(1, 12)]
+        if printers:
+            rows = [["Printer / station", "Last state", "Jobs", "Pages", "Failed", "Cancelled"]]
+            for printer in printers:
+                identity = Paragraph(escape(printer.printer_name) + "<br/>" +
+                                     escape(printer.server_name or "Unassigned"), styles["BodyText"])
+                rows.append([identity, printer.status, printer.total_jobs, printer.total_pages,
+                             printer.failed_jobs, printer.cancelled_jobs])
+            table = Table(rows, colWidths=[160, 96, 42, 42, 48, 60], repeatRows=1)
+            table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+                                       ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+            story.append(table)
+        else:
+            story.append(Paragraph("No printers in this report.", styles["BodyText"]))
+        SimpleDocTemplate(output, pagesize=A4, title="Printer fleet health").build(story)
+        return output.getvalue()
+
+    @staticmethod
     def generate_pdf_report(
         db: Session,
         department_id: Optional[int] = None,

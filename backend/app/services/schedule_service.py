@@ -141,7 +141,7 @@ class ScheduleService:
             to_email=sysadmin_email,
             subject="Achuppori - Printer Fleet Hardware Health & Telemetry Audit",
             body_text="Dear System Administrator,\n\nPlease find attached the monthly hardware utilization, error metrics, and kiosk printer status report.\n\nAchuppori Autonomous Cloud Print",
-            attachment_bytes=college_pdf,
+            attachment_bytes=export_service.generate_fleet_health_pdf(db, period_preset),
             attachment_filename="achuppori_printer_fleet_health.pdf",
         )
         dispatched_recipients.append({

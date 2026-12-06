@@ -128,9 +128,13 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
 
   void _applyGlobalSettingsToDefaults() {
     for (int i = 0; i < _configs.length; i++) {
-      // Colour applies to the whole order: one printer type prints it.
-      if (_configs[i].isColor != _globalIsColor) {
-        _configs[i] = _configs[i].copyWith(isColor: _globalIsColor);
+      // Colour and paper size apply to the whole order: one printer prints it.
+      if (_configs[i].isColor != _globalIsColor ||
+          _configs[i].paperSize != _globalPaperSize) {
+        _configs[i] = _configs[i].copyWith(
+          isColor: _globalIsColor,
+          paperSize: _globalPaperSize,
+        );
       }
       if (!_configs[i].hasCustomSettings) {
         _configs[i] = _configs[i].copyWith(
@@ -196,7 +200,10 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
 
     if (result != null && mounted) {
       setState(() {
-        _configs[index] = result.copyWith(isColor: _globalIsColor);
+        _configs[index] = result.copyWith(
+          isColor: _globalIsColor,
+          paperSize: _globalPaperSize,
+        );
       });
     }
   }

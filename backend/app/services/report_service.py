@@ -27,6 +27,7 @@ from app.schemas.report import (
     CollegeAnalyticsReportResponse,
 )
 from app.utils.errors import AppException
+from app.services.job_service import job_service
 from app.utils.report_time import IST, format_report_time, parse_report_bound
 from fastapi import status
 
@@ -157,16 +158,11 @@ class ReportService:
                 cancelled_jobs += 1
 
             # Pages calculation
-            copies = order.copies if (order and order.copies) else 1
-            pages_per_copy = (order.total_pages if order and order.total_pages else (doc.page_count if doc and doc.page_count else 1))
-            job_pages = pages_per_copy * copies
-            # College reports count printed pages and collected revenue only.
-            if (job.status.value if hasattr(job.status, "value") else str(job.status)) != PrintJobStatus.COMPLETED.value:
-                job_pages = 0
+            # College reports count printed pages and kept revenue only.
+            job_pages, job_amount = job_service.report_figures(db, job, order, doc)
             total_pages += job_pages
 
-            if order and order.amount and job_pages:
-                total_amount += float(order.amount)
+            total_amount += job_amount
 
             if job_is_color:
                 color_jobs += 1
@@ -228,8 +224,7 @@ class ReportService:
                 }
             printer_data_map[p_id]["total_jobs"] += 1
             printer_data_map[p_id]["total_pages"] += job_pages
-            if order and order.amount and job_pages:
-                printer_data_map[p_id]["total_amount"] += float(order.amount)
+            printer_data_map[p_id]["total_amount"] += job_amount
 
             if is_success:
                 printer_data_map[p_id]["successful_jobs"] += 1
@@ -604,12 +599,8 @@ class ReportService:
             if is_color is not None and job_is_color != is_color:
                 continue
 
-            copies = order.copies if (order and order.copies) else 1
-            pages_per_copy = (order.total_pages if order and order.total_pages else (doc.page_count if doc and doc.page_count else 1))
-            job_pages = pages_per_copy * copies
-            # College reports count printed pages and collected revenue only.
-            if (job.status.value if hasattr(job.status, "value") else str(job.status)) != PrintJobStatus.COMPLETED.value:
-                job_pages = 0
+            # College reports count printed pages and kept revenue only.
+            job_pages, job_amount = job_service.report_figures(db, job, order, doc)
             system_total_pages += job_pages
 
             p_id = printer.id if printer else (
@@ -638,8 +629,7 @@ class ReportService:
             stats = job_stats_by_printer[p_id]
             stats["total_jobs"] += 1
             stats["total_pages"] += job_pages
-            if order and order.amount and job_pages:
-                stats["total_amount"] += float(order.amount)
+            stats["total_amount"] += job_amount
 
             if is_success:
                 stats["successful_jobs"] += 1
@@ -844,16 +834,11 @@ class ReportService:
                 continue
 
             total_jobs += 1
-            copies = order.copies if (order and order.copies) else 1
-            pages_per_copy = (order.total_pages if order and order.total_pages else (doc.page_count if doc and doc.page_count else 1))
-            job_pages = pages_per_copy * copies
-            # College reports count printed pages and collected revenue only.
-            if (job.status.value if hasattr(job.status, "value") else str(job.status)) != PrintJobStatus.COMPLETED.value:
-                job_pages = 0
+            # College reports count printed pages and kept revenue only.
+            job_pages, job_amount = job_service.report_figures(db, job, order, doc)
             total_pages += job_pages
 
-            if order and order.amount and job_pages:
-                total_amount += float(order.amount)
+            total_amount += job_amount
 
             st_val = job.status.value if hasattr(job.status, "value") else str(job.status)
             is_success = st_val == PrintJobStatus.COMPLETED.value
@@ -1178,15 +1163,10 @@ class ReportService:
             elif is_cancelled:
                 cancelled_jobs += 1
 
-            copies = order.copies if (order and order.copies) else 1
-            pages_per_copy = (order.total_pages if order and order.total_pages else (doc.page_count if doc and doc.page_count else 1))
-            job_pages = pages_per_copy * copies
-            # College reports count printed pages and collected revenue only.
-            if (job.status.value if hasattr(job.status, "value") else str(job.status)) != PrintJobStatus.COMPLETED.value:
-                job_pages = 0
+            # College reports count printed pages and kept revenue only.
+            job_pages, job_amount = job_service.report_figures(db, job, order, doc)
             total_pages += job_pages
 
-            job_amount = float(order.amount) if order and order.amount and job_pages else 0.0
             total_amount += job_amount
 
             if job_is_color:
@@ -1503,7 +1483,7 @@ class ReportService:
             prev_end = parsed_start
             prev_start = prev_end - duration
             prev_count_query = db.query(PrintJob).filter(PrintJob.created_at >= prev_start, PrintJob.created_at < prev_end,
-                                                         PrintJob.status == PrintJobStatus.COMPLETED)
+                                                         PrintJob.status.in_((PrintJobStatus.COMPLETED, PrintJobStatus.FAILED, PrintJobStatus.FINAL_FAILED)))
             if dept:
                 prev_count_query = prev_count_query.join(Order, Order.id == PrintJob.order_id).outerjoin(User, User.id == Order.user_id).filter(
                     or_(User.department_id == dept.id, Order.department == dept.name, Order.department == dept.code)
@@ -1511,10 +1491,7 @@ class ReportService:
             prev_jobs = prev_count_query.all()
             for pj in prev_jobs:
                 p_order = db.query(Order).filter(Order.id == pj.order_id).first()
-                if p_order and p_order.total_pages:
-                    prev_pages += p_order.total_pages * (p_order.copies or 1)
-                else:
-                    prev_pages += 1
+                prev_pages += job_service.report_figures(db, pj, p_order)[0]
 
         if prev_pages > 0 and total_pages > 0:
             diff_pct = round(((total_pages - prev_pages) / prev_pages) * 100, 1)
@@ -1531,8 +1508,8 @@ class ReportService:
         color_pct = round(color_pages / total_pages * 100, 1) if total_pages > 0 else 0.0
         color_obs = f"Black and white documents accounted for {bw_pct}% of total pages ({bw_pages} pages), maintaining economical consumable costs. Color pages represented {color_pct}%."
 
-        decided_jobs = successful_jobs + failed_jobs
-        success_rate = round(successful_jobs / decided_jobs * 100, 1) if decided_jobs > 0 else (100.0 if total_jobs > 0 else 0.0)
+        decided_jobs = successful_jobs + failed_jobs + cancelled_jobs
+        success_rate = round(successful_jobs / decided_jobs * 100, 1) if decided_jobs > 0 else 0.0
         rev_obs = f"Total recorded order value of Rs {total_amount:.2f} with a {success_rate}% job success rate across {total_jobs} submissions."
 
         top_dept_obs = "Printing operations distributed evenly across all academic departments."
