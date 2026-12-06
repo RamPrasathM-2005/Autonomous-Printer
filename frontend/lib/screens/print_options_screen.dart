@@ -21,6 +21,7 @@ import '../widgets/real_document_preview.dart';
 import 'document_editor_screen.dart';
 import 'order_summary_screen.dart';
 import '../widgets/ui_state.dart';
+import '../widgets/pressable.dart';
 import '../services/web_drag_drop_service.dart';
 
 class PrintOptionsScreen extends StatefulWidget {
@@ -60,6 +61,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
   String _globalSides = 'one-sided';
 
   bool _isUploadingMore = false;
+  bool _pricingFailed = false;
   bool _isDragging = false;
   String? _errorMessage;
 
@@ -104,6 +106,12 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
   }
 
   Future<void> _loadPricing() async {
+    if (_pricingFailed) {
+      setState(() {
+        _pricingFailed = false;
+        _errorMessage = null;
+      });
+    }
     try {
       final pricing = await _apiService.fetchPricing();
       if (!mounted) return;
@@ -113,9 +121,10 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
       });
     } catch (_) {
       if (mounted) {
-        setState(
-          () => _errorMessage = 'Unable to load prices. Return and try again.',
-        );
+        setState(() {
+          _pricingFailed = true;
+          _errorMessage = 'Prices could not be loaded.';
+        });
       }
     }
   }
@@ -495,7 +504,9 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
               style: const TextStyle(fontSize: 12, color: AppTheme.danger),
             ),
           ),
-          GestureDetector(
+          Pressable(
+            label: 'Dismiss',
+            minSize: 32,
             onTap: () => setState(() => _errorMessage = null),
             child: const Icon(
               Icons.close_rounded,
@@ -723,11 +734,14 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
     required bool selected,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
+    return Pressable(
+      label: label,
+      selected: selected,
+      radius: 7,
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
-        height: 34,
+        height: 40,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? AppTheme.primarySurface : AppTheme.surfaceSubtle,
@@ -755,7 +769,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
     required VoidCallback? onIncrement,
   }) {
     return Container(
-      height: 34,
+      height: 40,
       decoration: BoxDecoration(
         color: AppTheme.surfaceSubtle,
         borderRadius: BorderRadius.circular(7),
@@ -763,10 +777,12 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
       ),
       child: Row(
         children: [
-          GestureDetector(
+          Pressable(
+            label: 'Fewer copies',
+            radius: 7,
             onTap: onDecrement,
             child: SizedBox(
-              width: 32,
+              width: 40,
               child: Icon(
                 Icons.remove_rounded,
                 size: 14,
@@ -787,10 +803,12 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
               ),
             ),
           ),
-          GestureDetector(
+          Pressable(
+            label: 'More copies',
+            radius: 7,
             onTap: onIncrement,
             child: SizedBox(
-              width: 32,
+              width: 40,
               child: Icon(
                 Icons.add_rounded,
                 size: 14,
@@ -811,7 +829,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
     required ValueChanged<T?> onChanged,
   }) {
     return Container(
-      height: 34,
+      height: 40,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: AppTheme.surfaceSubtle,
@@ -855,7 +873,9 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
     final doc = c.document;
     final hasCustom = c.hasCustomSettings;
 
-    return GestureDetector(
+    return Pressable(
+      label: 'Edit ${doc.filename}',
+      radius: 10,
       onTap: () => _openDocumentEditor(index),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -937,7 +957,9 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // quick copies stepper
-                    GestureDetector(
+                    Pressable(
+                      label: 'Fewer copies of ${doc.filename}',
+                      minSize: 32,
                       onTap: c.copies > 1
                           ? () => _updateDocumentCopies(index, -1)
                           : null,
@@ -960,7 +982,9 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
                         ),
                       ),
                     ),
-                    GestureDetector(
+                    Pressable(
+                      label: 'More copies of ${doc.filename}',
+                      minSize: 32,
                       onTap: () => _updateDocumentCopies(index, 1),
                       child: const Icon(
                         Icons.add_circle_outline_rounded,
@@ -975,7 +999,9 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
             const SizedBox(width: 6),
 
             // Remove
-            GestureDetector(
+            Pressable(
+              label: 'Remove ${doc.filename}',
+              minSize: 32,
               onTap: () => _removeDocument(index),
               child: const Padding(
                 padding: EdgeInsets.all(4),
@@ -1014,11 +1040,19 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
   }
 
   Widget _buildBottomBar() => PrintActionBar(
-    details: '${_configs.length} files \u00b7 $_totalCalculatedPages pages',
-    amount: _pricing == null
-        ? 'Loading prices'
-        : '\u20b9${_totalEstimatedTotal.toStringAsFixed(2)}',
-    action: 'Continue',
-    onPressed: _pricing == null || _isUploadingMore ? null : _continueToSummary,
+    details:
+        '${_configs.length} ${_configs.length == 1 ? 'file' : 'files'} \u00b7 '
+        '$_totalCalculatedPages ${_totalCalculatedPages == 1 ? 'page' : 'pages'}',
+    amount: _pricing != null
+        ? '\u20b9${_totalEstimatedTotal.toStringAsFixed(2)}'
+        : _pricingFailed
+        ? 'Prices unavailable'
+        : 'Loading prices',
+    action: _pricingFailed ? 'Retry' : 'Continue',
+    onPressed: _pricingFailed
+        ? _loadPricing
+        : _pricing == null || _isUploadingMore
+        ? null
+        : _continueToSummary,
   );
 }

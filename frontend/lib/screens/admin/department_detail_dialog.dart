@@ -292,7 +292,7 @@ class _DepartmentDetailDialogState extends State<DepartmentDetailDialog>
                   Text(
                     p['cups_printer_name'] ?? '',
                     style: const TextStyle(
-                      fontFamily: 'monospace',
+                      fontFamily: AppTheme.userFont, fontFeatures: [FontFeature.tabularFigures()],
                       fontSize: 12,
                     ),
                   ),
@@ -421,7 +421,7 @@ class _DepartmentDetailDialogState extends State<DepartmentDetailDialog>
                   Text(
                     j['id'] ?? '',
                     style: const TextStyle(
-                      fontFamily: 'monospace',
+                      fontFamily: AppTheme.userFont, fontFeatures: [FontFeature.tabularFigures()],
                       fontSize: 12,
                     ),
                   ),

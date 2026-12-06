@@ -4,6 +4,7 @@ import '../../widgets/admin/admin_badge.dart';
 import '../../widgets/admin/admin_toolbar.dart';
 import '../../widgets/admin/admin_table.dart';
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -35,6 +36,9 @@ class _UsersScreenState extends State<UsersScreen> {
   int _currentPage = 1;
   int _totalPages = 1;
   int _totalUsers = 0;
+  int _activeTotal = 0;
+  int _pagesPrintedTotal = 0;
+  double _spentTotal = 0;
   final int _limit = 15;
 
   String _searchQuery = '';
@@ -42,10 +46,19 @@ class _UsersScreenState extends State<UsersScreen> {
   String? _selectedRole;
   bool? _selectedIsActive;
 
+  Timer? _searchDebounce;
+  int _loadToken = 0;
+
   @override
   void initState() {
     super.initState();
     _loadInitialData();
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadInitialData() async {
@@ -61,6 +74,7 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   Future<void> _loadUsers() async {
+    final token = ++_loadToken;
     setState(() {
       _isLoading = true;
       _error = null;
@@ -76,16 +90,20 @@ class _UsersScreenState extends State<UsersScreen> {
         isActive: _selectedIsActive,
       );
 
-      if (mounted) {
+      if (mounted && token == _loadToken) {
         setState(() {
           _users = res['users'] as List<dynamic>? ?? [];
           _totalUsers = res['total'] as int? ?? 0;
           _totalPages = res['total_pages'] as int? ?? 1;
+          _activeTotal = (res['active_total'] as num?)?.toInt() ?? 0;
+          _pagesPrintedTotal =
+              (res['pages_printed_total'] as num?)?.toInt() ?? 0;
+          _spentTotal = (res['spent_total'] as num?)?.toDouble() ?? 0;
           _isLoading = false;
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && token == _loadToken) {
         setState(() {
           _error = userError(
             e,
@@ -693,7 +711,7 @@ class _UsersScreenState extends State<UsersScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           AdminToast(
             width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
-            content: Text('Failed to download template: $e'),
+            content: Text(userError(e, fallback: 'Template could not be downloaded.')),
             backgroundColor: AppTheme.danger,
           ),
         );
@@ -810,7 +828,7 @@ class _UsersScreenState extends State<UsersScreen> {
                               }
                             } catch (e) {
                               setDialogState(() {
-                                importError = 'Failed to select file: $e';
+                                importError = userError(e, fallback: 'File could not be selected.');
                               });
                             }
                           },
@@ -982,16 +1000,6 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   Widget _buildBody() {
-    final activeCount = _users.where((u) => u['is_active'] == true).length;
-    final totalPagesSum = _users.fold<int>(
-      0,
-      (sum, u) => sum + ((u['total_pages'] as num?)?.toInt() ?? 0),
-    );
-    final totalSpentSum = _users.fold<double>(
-      0.0,
-      (sum, u) => sum + ((u['total_spent'] as num?)?.toDouble() ?? 0.0),
-    );
-
     return RefreshIndicator(
       onRefresh: _loadUsers,
       child: SingleChildScrollView(
@@ -1010,20 +1018,19 @@ class _UsersScreenState extends State<UsersScreen> {
                 ),
                 StatCard(
                   title: 'Active Accounts',
-                  value: '$activeCount',
+                  value: '$_activeTotal',
                   icon: Icons.how_to_reg_outlined,
                   iconColor: AppTheme.success,
                 ),
                 StatCard(
                   title: 'Pages Printed',
-                  value: '$totalPagesSum',
+                  value: '$_pagesPrintedTotal',
                   icon: Icons.description_outlined,
                   iconColor: const Color(0xFF0284C7),
-                  subtitle: 'Across Loaded Users',
                 ),
                 StatCard(
                   title: 'Total Spending',
-                  value: '₹${totalSpentSum.toStringAsFixed(2)}',
+                  value: '₹${_spentTotal.toStringAsFixed(2)}',
                   icon: Icons.account_balance_wallet_outlined,
                   iconColor: const Color(0xFFF59E0B),
                 ),
@@ -1047,9 +1054,16 @@ class _UsersScreenState extends State<UsersScreen> {
                       child: AdminInput(
                         clearable: true,
                         onChanged: (val) {
-                          _searchQuery = val.trim();
-                          _currentPage = 1;
-                          _loadUsers();
+                          _searchDebounce?.cancel();
+                          _searchDebounce = Timer(
+                            const Duration(milliseconds: 300),
+                            () {
+                              if (!mounted) return;
+                              _searchQuery = val.trim();
+                              _currentPage = 1;
+                              _loadUsers();
+                            },
+                          );
                         },
                         decoration: const InputDecoration(
                           labelText: 'Search',

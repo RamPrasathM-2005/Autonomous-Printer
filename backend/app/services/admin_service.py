@@ -206,8 +206,28 @@ class AdminService:
             bw_jobs=bw_jobs,
             success_rate=success_rate,
             recent_activity=recent_activity,
-            department_summary=department_summaries
+            department_summary=department_summaries,
+            unavailable_printers=AdminService._unavailable_printers(db),
+            failed_today=AdminService._failed_today(db),
         )
+
+    @staticmethod
+    def _unavailable_printers(db: Session) -> List[str]:
+        servers = {s.id: s for s in db.query(PrintServer).all()}
+        names = []
+        for printer in db.query(Printer).filter(Printer.is_active.is_(True)).order_by(Printer.display_name):
+            state = printer_state(printer, servers.get(printer.server_id))
+            if state not in ('READY', 'BUSY', 'DISABLED'):
+                names.append(printer.display_name or printer.cups_printer_name)
+        return names
+
+    @staticmethod
+    def _failed_today(db: Session) -> int:
+        start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        return db.query(PrintJob).filter(
+            PrintJob.status.in_([PrintJobStatus.FAILED, PrintJobStatus.FINAL_FAILED]),
+            PrintJob.updated_at >= start.replace(tzinfo=None),
+        ).count()
 
     @staticmethod
     def get_printers(db: Session) -> List[AdminPrinterItem]:
@@ -891,6 +911,22 @@ class AdminService:
         total = query.count()
         total_pages = max(1, math.ceil(total / limit)) if limit > 0 else 1
 
+        # Summary figures over all matching users, using the same rules as the per-user rows.
+        active_total = query.filter(User.is_active == True).count()  # noqa: E712
+        matching_ids = query.with_entities(User.id)
+        paid_statuses = [
+            OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.WAITING_FOR_OTP,
+            OrderStatus.RELEASED, OrderStatus.PRINTING, OrderStatus.COMPLETED,
+        ]
+        spent_total = db.query(func.coalesce(func.sum(Order.amount), 0)).filter(
+            Order.user_id.in_(matching_ids), Order.status.in_(paid_statuses),
+        ).scalar()
+        pages_printed_total = db.query(
+            func.coalesce(func.sum(Order.total_pages * func.coalesce(Order.copies, 1)), 0)
+        ).filter(
+            Order.user_id.in_(matching_ids), Order.status == OrderStatus.COMPLETED,
+        ).scalar()
+
         users = query.order_by(User.id.desc()).offset((page - 1) * limit).limit(limit).all()
 
         user_items: List[AdminUserItem] = []
@@ -927,6 +963,9 @@ class AdminService:
             page=page,
             limit=limit,
             total_pages=total_pages,
+            active_total=active_total,
+            pages_printed_total=int(pages_printed_total or 0),
+            spent_total=round(float(spent_total or 0), 2),
         )
 
     @staticmethod

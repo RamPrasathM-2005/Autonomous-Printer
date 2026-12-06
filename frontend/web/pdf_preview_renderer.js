@@ -22,10 +22,22 @@
         return search(document.body);
     }
 
+    // PDF.js is ~350 KB; load it on first preview instead of on every page.
+    function ensurePdfJs() {
+        if (typeof pdfjsLib !== 'undefined' || window._pdfJsLoading) return;
+        window._pdfJsLoading = true;
+        var script = document.createElement('script');
+        script.type = 'module';
+        script.src = new URL('vendor/pdfjs/bootstrap.mjs', document.baseURI).href;
+        script.onerror = function() { window._pdfJsLoading = false; };
+        document.head.appendChild(script);
+    }
+
     window.renderPdfToCanvas = function(canvasId, base64Data, pageNumber, retryCount) {
-        retryCount = (typeof retryCount === 'number') ? retryCount : 15;
+        retryCount = (typeof retryCount === 'number') ? retryCount : 100;
 
         if (typeof pdfjsLib === 'undefined') {
+            ensurePdfJs();
             if (retryCount > 0) {
                 setTimeout(function() {
                     window.renderPdfToCanvas(canvasId, base64Data, pageNumber, retryCount - 1);

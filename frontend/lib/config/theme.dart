@@ -128,15 +128,15 @@ class AppTheme {
   // ── Text ──────────────────────────────────────────────────────────────────
   static const Color textPrimary = Color(0xFF0D1117); // near-black
   static const Color textSecondary = Color(0xFF4B5563);
-  static const Color textMuted = Color(0xFF9CA3AF);
+  static const Color textMuted = Color(0xFF6B7280);
   static const Color textOnPrimary = Colors.white;
 
   // ── Semantic Colors ───────────────────────────────────────────────────────
-  static const Color success = Color(0xFF059669);
+  static const Color success = Color(0xFF047857);
   static const Color successSurface = Color(0xFFF0FDF4);
   static const Color successBorder = Color(0xFFA7F3D0);
 
-  static const Color warning = Color(0xFFD97706);
+  static const Color warning = Color(0xFFB45309);
   static const Color warningSurface = Color(0xFFFFFBEB);
   static const Color warningBorder = Color(0xFFFCD34D);
 
@@ -460,7 +460,7 @@ class AppTheme {
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
-      fontFamily: 'Inter',
+      fontFamily: userFont,
       brightness: Brightness.light,
       scaffoldBackgroundColor: bgCanvas,
       primaryColor: primary,
@@ -481,7 +481,7 @@ class AppTheme {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           textStyle: const TextStyle(
-            fontFamily: 'Inter',
+            fontFamily: userFont,
             fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
@@ -493,7 +493,7 @@ class AppTheme {
           minimumSize: const Size(44, 40),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           textStyle: const TextStyle(
-            fontFamily: 'Inter',
+            fontFamily: userFont,
             fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
@@ -508,13 +508,13 @@ class AppTheme {
           side: const BorderSide(color: border),
         ),
         titleTextStyle: const TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: userFont,
           fontSize: 18,
           fontWeight: FontWeight.w600,
           color: textPrimary,
         ),
         contentTextStyle: const TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: userFont,
           fontSize: 14,
           height: 1.5,
           color: textSecondary,
@@ -529,7 +529,7 @@ class AppTheme {
           side: const BorderSide(color: border),
         ),
         textStyle: const TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: userFont,
           fontSize: 13,
           color: textPrimary,
         ),
@@ -551,12 +551,12 @@ class AppTheme {
         labelColor: primaryDark,
         unselectedLabelColor: textSecondary,
         labelStyle: const TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: userFont,
           fontSize: 13,
           fontWeight: FontWeight.w600,
         ),
         unselectedLabelStyle: const TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: userFont,
           fontSize: 13,
           fontWeight: FontWeight.w500,
         ),
@@ -593,7 +593,7 @@ class AppTheme {
         behavior: SnackBarBehavior.floating,
         backgroundColor: surfaceDark,
         contentTextStyle: const TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: userFont,
           color: Colors.white,
           fontSize: 13,
         ),
@@ -615,7 +615,7 @@ class AppTheme {
         centerTitle: false,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: userFont,
           color: textPrimary,
           fontSize: 16,
           fontWeight: FontWeight.w600,
@@ -632,7 +632,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(10),
           ),
           textStyle: const TextStyle(
-            fontFamily: 'Inter',
+            fontFamily: userFont,
             fontSize: 14,
             fontWeight: FontWeight.w600,
             letterSpacing: 0,
@@ -649,7 +649,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(10),
           ),
           textStyle: const TextStyle(
-            fontFamily: 'Inter',
+            fontFamily: userFont,
             fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
@@ -675,12 +675,12 @@ class AppTheme {
           borderSide: const BorderSide(color: primary, width: 1.5),
         ),
         hintStyle: const TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: userFont,
           color: textMuted,
           fontSize: 14,
         ),
         labelStyle: const TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: userFont,
           color: textSecondary,
           fontSize: 13,
         ),

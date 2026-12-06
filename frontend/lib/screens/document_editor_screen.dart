@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../config/messages.dart';
 import '../config/theme.dart';
+import '../widgets/pressable.dart';
 import '../models/document.dart';
 import '../widgets/real_document_preview.dart';
 
@@ -475,7 +476,7 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
     ];
 
     return Container(
-      height: 36,
+      height: 42,
       decoration: BoxDecoration(
         color: AppTheme.surfaceSubtle,
         borderRadius: BorderRadius.circular(8),
@@ -486,7 +487,10 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
         children: options.map((opt) {
           final isSelected = _rangeOption == opt['key'];
           return Expanded(
-            child: GestureDetector(
+            child: Pressable(
+              label: '${opt['label']} pages',
+              selected: isSelected,
+              radius: 5,
               onTap: () => setState(() => _rangeOption = opt['key']!),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 120),
@@ -520,7 +524,7 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
 
   Widget _copiesCounter() {
     return Container(
-      height: 38,
+      height: 42,
       decoration: BoxDecoration(
         color: AppTheme.surfaceSubtle,
         borderRadius: BorderRadius.circular(8),
@@ -528,10 +532,12 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
       ),
       child: Row(
         children: [
-          GestureDetector(
+          Pressable(
+            label: 'Fewer copies',
+            radius: 8,
             onTap: _copies > 1 ? () => setState(() => _copies--) : null,
             child: SizedBox(
-              width: 38,
+              width: 44,
               child: Icon(
                 Icons.remove_rounded,
                 size: 15,
@@ -552,10 +558,12 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
               ),
             ),
           ),
-          GestureDetector(
+          Pressable(
+            label: 'More copies',
+            radius: 8,
             onTap: _copies < 100 ? () => setState(() => _copies++) : null,
             child: SizedBox(
-              width: 38,
+              width: 44,
               child: Icon(
                 Icons.add_rounded,
                 size: 15,
@@ -575,11 +583,13 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
     required bool selected,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
+    return Pressable(
+      label: label,
+      selected: selected,
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
-        height: 38,
+        height: 42,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? AppTheme.primarySurface : AppTheme.surfaceSubtle,
@@ -602,7 +612,8 @@ class _DocumentEditorScreenState extends State<DocumentEditorScreen> {
   }
 
   Widget _buildBottomBar() => PrintActionBar(
-    details: '$_calculatedPages pages \u00d7 $_copies',
+    details:
+        '$_calculatedPages ${_calculatedPages == 1 ? 'page' : 'pages'} \u00d7 $_copies',
     amount: '\u20b9${_estimatedCost.toStringAsFixed(2)}',
     action: 'Apply Settings',
     onPressed: _calculatedPages == 0 ? null : _saveSettings,

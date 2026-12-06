@@ -107,6 +107,34 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     tone: isColor ? AdminTone.blue : AdminTone.neutral,
   );
 
+  List<Widget> _buildAttention(Map<String, dynamic> data) {
+    final printers = (data['unavailable_printers'] as List? ?? [])
+        .map((e) => e.toString())
+        .toList();
+    final failed = (data['failed_today'] as num?)?.toInt() ?? 0;
+    final items = <String>[
+      if (printers.isNotEmpty)
+        '${printers.length == 1 ? 'Printer' : '${printers.length} printers'} unavailable: ${printers.join(', ')}',
+      if (failed > 0) '$failed ${failed == 1 ? 'job' : 'jobs'} failed today',
+    ];
+    if (items.isEmpty) return const [];
+    return [
+      AdminAlert(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Needs attention',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            for (final item in items) Text(item),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+    ];
+  }
+
   Widget _buildMetricsGrid(Map<String, dynamic> data) {
     final depts = data['total_departments']?.toString() ?? '0';
     final users = data['total_users']?.toString() ?? '0';
@@ -974,7 +1002,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           Text(
                             act['id'] ?? '',
                             style: const TextStyle(
-                              fontFamily: 'monospace',
+                              fontFamily: AppTheme.userFont, fontFeatures: [FontFeature.tabularFigures()],
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),
@@ -1182,6 +1210,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  ..._buildAttention(_metrics!),
                   // Metrics Cards
                   _buildMetricsGrid(_metrics!),
                   const SizedBox(height: 16),

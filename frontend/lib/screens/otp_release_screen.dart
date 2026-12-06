@@ -16,6 +16,8 @@ import '../models/order.dart';
 import '../models/print_server.dart';
 import '../services/api_error.dart';
 import '../services/api_service.dart';
+import '../services/station_names.dart';
+import '../widgets/pressable.dart';
 import '../services/order_recovery_service.dart';
 import '../services/print_file.dart';
 import '../widgets/invoice_preview_dialog.dart';
@@ -78,6 +80,9 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
   @override
   void initState() {
     super.initState();
+    StationNames.load().then((_) {
+      if (mounted) setState(() {});
+    });
     if (widget.order != null) {
       _order = widget.order;
     }
@@ -249,7 +254,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
           _printStatus = status;
           _errorMessage =
               updated.errorMessage ??
-              'Order ${status.toLowerCase()}. Check your payment status or contact the attendant.';
+              'Order ${status.toLowerCase()}. Check your payment status or contact the helpdesk.';
           _otpData = null;
         });
         _pollingTimer?.cancel();
@@ -458,7 +463,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
     final buffer = StringBuffer();
     buffer.writeln('=== ACHUPPORI RECEIPT ===');
     buffer.writeln('Order ID: ${order.id}');
-    buffer.writeln('Station ID: ${order.printServerId}');
+    buffer.writeln('Station: ${StationNames.of(order.printServerId)}');
     buffer.writeln('Order status: ${order.statusLabel}');
     buffer.writeln('Assigned Printer: $_fullPrinterWithHardwareTag');
     if (_canShowReleaseCode) {
@@ -776,7 +781,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                     ),
                   ),
                   Text(
-                    '${item.pages} pages / ${item.copies} ${item.copies == 1 ? 'copy' : 'copies'} / ${item.colour ? 'Color' : 'B&W'}',
+                    '${item.pages} ${item.pages == 1 ? 'page' : 'pages'} / ${item.copies} ${item.copies == 1 ? 'copy' : 'copies'} / ${item.colour ? 'Color' : 'B&W'}',
                     style: const TextStyle(
                       fontSize: 11,
                       color: AppTheme.textSecondary,
@@ -801,7 +806,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                 const SizedBox(height: 6),
                 SelectableText(
                   order.id,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  style: const TextStyle(fontFamily: AppTheme.userFont, fontFeatures: [FontFeature.tabularFigures()], fontSize: 12),
                 ),
                 if (widget.paymentId?.isNotEmpty == true) ...[
                   const SizedBox(height: 12),
@@ -815,7 +820,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                   SelectableText(
                     widget.paymentId!,
                     style: const TextStyle(
-                      fontFamily: 'monospace',
+                      fontFamily: AppTheme.userFont, fontFeatures: [FontFeature.tabularFigures()],
                       fontSize: 11,
                     ),
                   ),
@@ -862,7 +867,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textPrimary,
-                    fontFamily: 'monospace',
+                    fontFamily: AppTheme.userFont, fontFeatures: [FontFeature.tabularFigures()],
                   ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1062,7 +1067,10 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
             ? AppMessages.printerState('NOT_READY')
             : AppMessages.printerState(printer.state));
 
-    final card = GestureDetector(
+    final card = Pressable(
+      label: '${printer.displayName}, $tag, $statusText',
+      selected: isSelected,
+      radius: 10,
       onTap: isLocked || !canSelect
           ? null
           : () => setState(() => _selectedPrinterName = name),
@@ -1231,7 +1239,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
           child: SelectableText(
             validCode ? code : '------',
             style: const TextStyle(
-              fontFamily: 'monospace',
+              fontFamily: AppTheme.userFont, fontFeatures: [FontFeature.tabularFigures()],
               fontSize: 34,
               fontWeight: FontWeight.w700,
               letterSpacing: 8,
@@ -1357,7 +1365,7 @@ class _OtpReleaseScreenState extends State<OtpReleaseScreen> {
                       isCompleted
                           ? 'Collect your pages from $_friendlyPrinterName.'
                           : (isStopped || needsAttention
-                                ? (_errorMessage ?? 'Contact the attendant.')
+                                ? (_errorMessage ?? 'Contact the helpdesk.')
                                 : _friendlyPrinterName),
                       style: const TextStyle(
                         fontSize: 12,

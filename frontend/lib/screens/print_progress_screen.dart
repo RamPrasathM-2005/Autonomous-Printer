@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
 import '../services/api_service.dart';
+import '../services/station_names.dart';
 import '../services/order_recovery_service.dart';
 import '../widgets/ui_state.dart';
 import 'upload_screen.dart';
@@ -40,6 +41,9 @@ class _PrintProgressScreenState extends State<PrintProgressScreen> {
   @override
   void initState() {
     super.initState();
+    StationNames.load().then((_) {
+      if (mounted) setState(() {});
+    });
     _startStatusPolling();
   }
 
@@ -219,7 +223,7 @@ class _PrintProgressScreenState extends State<PrintProgressScreen> {
                     children: [
                       _buildRow('Order', widget.orderId),
                       const Divider(height: 20),
-                      _buildRow('Station', widget.printServerId),
+                      _buildRow('Station', StationNames.of(widget.printServerId)),
                     ],
                   ),
                 ),

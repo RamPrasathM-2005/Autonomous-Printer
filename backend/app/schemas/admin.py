@@ -42,6 +42,8 @@ class AdminDashboardResponse(BaseModel):
     success_rate: float
     recent_activity: List[RecentPrintJob]
     department_summary: List[DepartmentSummary]
+    unavailable_printers: List[str] = []
+    failed_today: int = 0
 
 class AdminPrinterItem(BaseModel):
     id: str
@@ -248,6 +250,10 @@ class PaginatedAdminUsersResponse(BaseModel):
     page: int
     limit: int
     total_pages: int
+    # Totals across every user matching the filters, not just this page.
+    active_total: int = 0
+    pages_printed_total: int = 0
+    spent_total: float = 0.0
 
 class AdminSystemSettings(BaseModel):
     app_name: str

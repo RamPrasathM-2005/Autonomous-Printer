@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../models/document.dart';
 import '../models/order.dart';
+import '../services/api_error.dart';
 import '../services/invoice_service.dart';
 import '../utils/download_helper.dart';
 
@@ -102,7 +103,7 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Download failed: $e'),
+            content: Text(userError(e, fallback: 'Invoice could not be saved. Try again.')),
             backgroundColor: Colors.red,
             behavior: SnackBarBehavior.floating,
           ),
@@ -132,7 +133,7 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Unable to open PDF: $e'),
+            content: Text(userError(e, fallback: 'Invoice could not be opened. Try again.')),
             backgroundColor: Colors.red,
             behavior: SnackBarBehavior.floating,
           ),

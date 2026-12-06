@@ -3,7 +3,7 @@
 <head>
 <base href="$FLUTTER_BASE_HREF">
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Achuppori - AI & IoT Autonomous Campus Printing Platform | National Engineering College</title>
 <link rel="canonical" href="https://achuppori.vercel.app/">
 <meta name="description" content="Achuppori is the AI and IoT-powered autonomous campus printing platform developed for National Engineering College (NEC), Kovilpatti. Securely upload lab records, assignments, and project reports, pay via UPI, and collect physical prints at unattended kiosks using a single-use OTP.">
@@ -11,7 +11,7 @@
 <meta name="author" content="National Engineering College">
 <meta name="publisher" content="Achuppori Team, National Engineering College">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
-<meta name="theme-color" content="#2563EB">
+<meta name="theme-color" content="#1A56DB">
 
 <!-- Geographic and Institutional Metadata -->
 <meta name="geo.region" content="IN-TN">
@@ -151,10 +151,9 @@
 
 <style>
   html, body {
-    touch-action: pan-x pan-y;
+    touch-action: manipulation;
   }
 </style>
-<script src="vendor/pdfjs/bootstrap.mjs" type="module"></script>
 <script src="pdf_preview_renderer.js" defer></script>
 <script src="payment_bridge.js" defer></script>
 <script src="drag_drop_bridge.js" defer></script>

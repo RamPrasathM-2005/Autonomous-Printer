@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../config/theme.dart';
+import '../../services/api_error.dart';
 import '../../widgets/admin/admin_controls.dart';
 import '../../widgets/ui_feedback.dart';
 import '../../widgets/admin/admin_spinner.dart';
@@ -114,7 +115,7 @@ class _ReportsScreenState extends State<ReportsScreen>
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = e.toString();
+          _errorMessage = userError(e, fallback: 'Reports could not be loaded.');
           _isLoading = false;
         });
       }
@@ -184,7 +185,7 @@ class _ReportsScreenState extends State<ReportsScreen>
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = e.toString();
+          _errorMessage = userError(e, fallback: 'Reports could not be loaded.');
           _isLoading = false;
         });
       }
@@ -346,7 +347,7 @@ class _ReportsScreenState extends State<ReportsScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           AdminToast(
             width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
-            content: Text('Export failed: $e'),
+            content: Text(userError(e, fallback: 'Export failed. Try again.')),
             backgroundColor: AppTheme.danger,
           ),
         );
@@ -461,7 +462,7 @@ class _ReportsScreenState extends State<ReportsScreen>
       currentSection: AdminNavSection.reports,
       title: 'Reports',
       onRefresh: _fetchAnalyticsReport,
-      body: _isLoading
+      body: _isLoading && _reportData == null
           ? const AdminContentSkeleton(showMetrics: true)
           : _errorMessage != null
           ? _buildErrorView()
@@ -471,7 +472,15 @@ class _ReportsScreenState extends State<ReportsScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildHeaderFilterToolbar(),
-                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 12,
+                    child: _isLoading
+                        ? const Align(
+                            alignment: Alignment.center,
+                            child: LinearProgressIndicator(minHeight: 2),
+                          )
+                        : null,
+                  ),
                   _buildKPICardsGrid(),
                   const SizedBox(height: 16),
                   _buildVisualAnalyticsSection(),
@@ -636,6 +645,44 @@ class _ReportsScreenState extends State<ReportsScreen>
               },
             );
 
+            final statusDropdown = AdminSelect<String?>(
+              clearable: true,
+              value: _selectedStatus,
+              decoration: InputDecoration(
+                labelText: 'Status',
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                isDense: true,
+              ),
+              items: const [
+                DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text('All Statuses', overflow: TextOverflow.ellipsis),
+                ),
+                DropdownMenuItem<String?>(
+                  value: 'COMPLETED',
+                  child: Text('Completed', overflow: TextOverflow.ellipsis),
+                ),
+                DropdownMenuItem<String?>(
+                  value: 'FAILED',
+                  child: Text('Failed', overflow: TextOverflow.ellipsis),
+                ),
+                DropdownMenuItem<String?>(
+                  value: 'CANCELLED',
+                  child: Text('Cancelled', overflow: TextOverflow.ellipsis),
+                ),
+              ],
+              onChanged: (val) {
+                setState(() => _selectedStatus = val);
+                _fetchAnalyticsReport();
+              },
+            );
+
             final exportButtons = Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -721,6 +768,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                   printerDropdown,
                   const SizedBox(height: 16),
                   colorDropdown,
+                  const SizedBox(height: 16),
+                  statusDropdown,
                 ] else
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -730,6 +779,8 @@ class _ReportsScreenState extends State<ReportsScreen>
                       Expanded(flex: 3, child: printerDropdown),
                       const SizedBox(width: 12),
                       Expanded(flex: 2, child: colorDropdown),
+                      const SizedBox(width: 12),
+                      Expanded(flex: 2, child: statusDropdown),
                     ],
                   ),
                 const SizedBox(height: 14),
@@ -2027,7 +2078,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                                     .split('')
                                     .take(8)
                                     .join(),
-                                style: const TextStyle(fontFamily: 'monospace'),
+                                style: const TextStyle(fontFamily: AppTheme.userFont, fontFeatures: [FontFeature.tabularFigures()]),
                               ),
                             ),
                             DataCell(

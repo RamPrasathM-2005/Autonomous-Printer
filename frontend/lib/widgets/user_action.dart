@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../config/theme.dart';
 import '../models/order.dart';
 import '../models/user_profile.dart';
+import '../services/api_error.dart';
 import '../services/api_service.dart';
 import '../services/customer_auth_service.dart';
 import '../services/order_recovery_service.dart';
@@ -149,7 +150,7 @@ class _UserProfileModalState extends State<_UserProfileModal> {
       setState(() => _isEditing = false);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString().replaceAll('ApiError: ', ''));
+      setState(() => _error = userError(e, fallback: 'Profile could not be saved. Try again.'));
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
@@ -551,7 +552,7 @@ class _OrderHistoryDialogState extends State<_OrderHistoryDialog> {
       setState(() => _orders = list);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString().replaceAll('ApiError: ', ''));
+      setState(() => _error = userError(e, fallback: 'Orders could not be loaded. Try again.'));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -706,7 +707,7 @@ class _OrderHistoryDialogState extends State<_OrderHistoryDialog> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '${order.totalPages} pages · ${order.copies} ${order.copies == 1 ? 'copy' : 'copies'} · ${order.formattedAmount}',
+                                  '${order.totalPages} ${order.totalPages == 1 ? 'page' : 'pages'} · ${order.copies} ${order.copies == 1 ? 'copy' : 'copies'} · ${order.formattedAmount}',
                                   style: const TextStyle(
                                     fontSize: 12,
                                     color: AppTheme.textSecondary,

@@ -12,6 +12,7 @@ import '../config/theme.dart';
 import '../models/document.dart';
 import '../models/order.dart';
 import '../services/api_service.dart';
+import '../services/station_names.dart';
 import '../services/order_recovery_service.dart';
 import '../services/razorpay_web_service.dart';
 import 'otp_release_screen.dart';
@@ -43,6 +44,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
   @override
   void initState() {
     super.initState();
+    StationNames.load().then((_) {
+      if (mounted) setState(() {});
+    });
     OrderRecoveryService().setActiveOrder(widget.order.id, stage: 'UNPAID');
     _check(initial: true);
   }
@@ -495,7 +499,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       ? 'Single-sided'
                       : 'Double-sided',
                 ),
-                _detailRow('Station', order.printServerId),
+                _detailRow('Station', StationNames.of(order.printServerId)),
               ],
             ),
           ),
@@ -631,7 +635,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   style: const TextStyle(
                     fontSize: 11,
                     color: AppTheme.textMuted,
-                    fontFamily: 'monospace',
+                    fontFamily: AppTheme.userFont, fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
               ],

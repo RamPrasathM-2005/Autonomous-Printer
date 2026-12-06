@@ -6,8 +6,10 @@ import '../../widgets/admin/admin_table.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../config/theme.dart';
+import '../../services/api_error.dart';
 import '../../config/messages.dart';
 import '../../config/api_config.dart';
 import '../../widgets/admin/admin_controls.dart';
@@ -30,6 +32,8 @@ class _PrintersScreenState extends State<PrintersScreen>
   bool _isLoading = true;
   Timer? _refreshTimer;
   bool _refreshInFlight = false;
+  bool _hasLoaded = false;
+  bool _refreshFailed = false;
   String? _error;
 
   List<dynamic> _printers = [];
@@ -77,6 +81,8 @@ class _PrintersScreenState extends State<PrintersScreen>
       if (mounted) {
         setState(() {
           _error = null;
+          _refreshFailed = false;
+          _hasLoaded = true;
           _printers = results[0];
           _agents = results[1];
           _departments = results[2];
@@ -84,7 +90,10 @@ class _PrintersScreenState extends State<PrintersScreen>
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && silent && _hasLoaded) {
+        // Keep the last known data on screen; flag the failed refresh inline.
+        setState(() => _refreshFailed = true);
+      } else if (mounted) {
         setState(() {
           _error = e.toString().replaceAll('Exception: ', '');
           _isLoading = false;
@@ -158,7 +167,7 @@ class _PrintersScreenState extends State<PrintersScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           AdminToast(
             width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
-            content: Text('Failed to update status: $e'),
+            content: Text(userError(e, fallback: 'Status could not be updated.')),
             backgroundColor: AppTheme.danger,
           ),
         );
@@ -376,7 +385,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                               width: MediaQuery.sizeOf(ctx).width >= 480
                                   ? 420
                                   : null,
-                              content: Text('Error: $e'),
+                              content: Text(userError(e, fallback: 'Request failed. Try again.')),
                               backgroundColor: AppTheme.danger,
                             ),
                           );
@@ -595,7 +604,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                               width: MediaQuery.sizeOf(ctx).width >= 480
                                   ? 420
                                   : null,
-                              content: Text('Failed: $e'),
+                              content: Text(userError(e, fallback: 'Request failed. Try again.')),
                               backgroundColor: AppTheme.danger,
                             ),
                           );
@@ -649,7 +658,7 @@ class _PrintersScreenState extends State<PrintersScreen>
           ScaffoldMessenger.of(context).showSnackBar(
             AdminToast(
               width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
-              content: Text('Delete failed: $e'),
+              content: Text(userError(e, fallback: 'Delete failed. Try again.')),
               backgroundColor: AppTheme.danger,
             ),
           );
@@ -697,6 +706,21 @@ class _PrintersScreenState extends State<PrintersScreen>
 
     return Column(
       children: [
+        if (_refreshFailed)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: AdminAlert(
+              child: Row(
+                children: [
+                  const Expanded(child: Text('Couldn\'t refresh printers.')),
+                  TextButton(
+                    onPressed: _loadData,
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ),
+          ),
         // Tabs Header
         Container(
           width: double.infinity,
@@ -967,7 +991,7 @@ class _PrintersScreenState extends State<PrintersScreen>
               DataCell(
                 Text(
                   p['cups_printer_name'] ?? '-',
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  style: const TextStyle(fontFamily: AppTheme.userFont, fontFeatures: [FontFeature.tabularFigures()], fontSize: 12),
                 ),
               ),
               DataCell(
@@ -1252,7 +1276,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                                   if (mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
-                                        content: Text('Update failed: $e'),
+                                        content: Text(userError(e, fallback: 'Update failed. Try again.')),
                                       ),
                                     );
                                   }
@@ -1410,7 +1434,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                               width: MediaQuery.sizeOf(ctx).width >= 480
                                   ? 420
                                   : null,
-                              content: Text('Error: $e'),
+                              content: Text(userError(e, fallback: 'Request failed. Try again.')),
                               backgroundColor: AppTheme.danger,
                             ),
                           );
@@ -1434,6 +1458,7 @@ class _PrintersScreenState extends State<PrintersScreen>
 
   Future<void> _showPairing(Map<String, dynamic> agent) => showDialog<void>(
     context: context,
+    barrierDismissible: false,
     builder: (ctx) => AdminDialog(
       title: const Text('Print agent credentials'),
       content: SelectableText(
@@ -1441,7 +1466,22 @@ class _PrintersScreenState extends State<PrintersScreen>
         'AGENT_ID=${agent['id']}\nBACKEND_URL=${ApiConfig.backendUrl}/api\nAGENT_TOKEN=${agent['token']}',
       ),
       actions: [
-        TextButton(
+        TextButton.icon(
+          onPressed: () {
+            Clipboard.setData(
+              ClipboardData(
+                text:
+                    'AGENT_ID=${agent['id']}\nBACKEND_URL=${ApiConfig.backendUrl}/api\nAGENT_TOKEN=${agent['token']}',
+              ),
+            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('Copied')));
+          },
+          icon: const Icon(Icons.copy_rounded, size: 16),
+          label: const Text('Copy'),
+        ),
+        FilledButton(
           onPressed: () => Navigator.pop(ctx),
           child: const Text('Done'),
         ),
@@ -1476,7 +1516,7 @@ class _PrintersScreenState extends State<PrintersScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Token rotation failed: $e')));
+            .showSnackBar(SnackBar(content: Text(userError(e, fallback: 'Token could not be rotated.'))));
       }
     }
   }
@@ -1839,7 +1879,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                                                             ? 420
                                                             : null,
                                                         content: Text(
-                                                          'Failed to map: $e',
+                                                          userError(e, fallback: 'Printer could not be mapped.'),
                                                         ),
                                                         backgroundColor:
                                                             AppTheme.danger,
@@ -1983,7 +2023,7 @@ class _PrintersScreenState extends State<PrintersScreen>
                               width: MediaQuery.sizeOf(ctx).width >= 480
                                   ? 420
                                   : null,
-                              content: Text('Failed: $e'),
+                              content: Text(userError(e, fallback: 'Request failed. Try again.')),
                               backgroundColor: AppTheme.danger,
                             ),
                           );
@@ -2005,7 +2045,9 @@ class _PrintersScreenState extends State<PrintersScreen>
       context: context,
       builder: (ctx) => AdminDialog(
         title: const Text('Delete Print Agent'),
-        content: Text('Delete "${agent['name']}"?'),
+        content: Text(
+          'Delete "${agent['name']}"? Its mapped printers are removed too.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -2037,7 +2079,7 @@ class _PrintersScreenState extends State<PrintersScreen>
           ScaffoldMessenger.of(context).showSnackBar(
             AdminToast(
               width: MediaQuery.sizeOf(context).width >= 480 ? 420 : null,
-              content: Text('Delete failed: $e'),
+              content: Text(userError(e, fallback: 'Delete failed. Try again.')),
               backgroundColor: AppTheme.danger,
             ),
           );
