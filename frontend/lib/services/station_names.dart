@@ -8,10 +8,10 @@ class StationNames {
   static String of(String id) => _names[id] ?? id;
 
   static Future<void> load() {
-    if (_names.isNotEmpty) return Future.value();
     return _loading ??= ApiService()
         .fetchPrintServers()
         .then((servers) {
+          _names.clear();
           for (final s in servers) {
             _names[s.id] = s.location.isEmpty
                 ? s.name

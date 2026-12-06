@@ -364,7 +364,9 @@ class _UserProfileModalState extends State<_UserProfileModal> {
                                     // this account's order in the recovery slot.
                                     OrderRecoveryService().clearAll();
                                     await ApiService().endGuestSessionIfIdle();
-                                    nav.pop();
+                                    if (nav.mounted) {
+                                      nav.pushNamedAndRemoveUntil('/', (_) => false);
+                                    }
                                   }
                                 },
                                 icon: const Icon(

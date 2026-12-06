@@ -33,7 +33,8 @@ class DeploymentPackageTests(unittest.TestCase):
                 'flutter_bootstrap.js': 'bootstrap', 'main.dart.js': 'application',
                 'assets/FontManifest.json': '[]', 'canvaskit/canvaskit.wasm': 'wasm',
                 'vendor/pdfjs/pdf.worker.min.mjs': 'worker',
-                'pdf_preview_renderer.js': "new URL('vendor/pdfjs/pdf.worker.min.mjs', document.baseURI)",
+                'pdf_preview_renderer.js': (packager.ROOT / 'frontend/web/pdf_preview_renderer.js').read_text(encoding='utf-8'),
+                'vendor/pdfjs/bootstrap.mjs': 'bootstrap',
             }
             for name, data in content.items():
                 path = web / name
@@ -45,7 +46,12 @@ class DeploymentPackageTests(unittest.TestCase):
             self.assertIn('<base href="/achuppori/">', (web/'index.html').read_text())
             for name in ('main.dart.js', 'assets/FontManifest.json', 'canvaskit/canvaskit.wasm'):
                 self.assertEqual((web/prefix/name).read_text(), content[name])
-            self.assertIn(f'{prefix}/vendor/pdfjs/pdf.worker.min.mjs', (web/prefix/'pdf_preview_renderer.js').read_text())
+            self.assertTrue((web/prefix/'vendor/pdfjs/pdf.worker.min.mjs').is_file())
+            self.assertTrue((web/prefix/'vendor/pdfjs/bootstrap.mjs').is_file())
+            renderer = (web/prefix/'pdf_preview_renderer.js').read_text()
+            self.assertIn('document.currentScript.src', renderer)
+            for module in ('bootstrap.mjs', 'pdf.worker.min.mjs'):
+                self.assertIn(f"new URL('vendor/pdfjs/{module}', assetRoot)", renderer)
 
     def test_icon_and_manifest_links_use_versioned_folder(self):
         with tempfile.TemporaryDirectory() as folder:

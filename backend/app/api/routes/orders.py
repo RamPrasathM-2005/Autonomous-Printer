@@ -2,6 +2,7 @@ from app.services.printer_availability import eligible_order_printers, mismatch_
 from app.db.models.print_server import PrintServer
 from app.schemas.print_server import PrinterResponse
 import uuid
+from app.config.security import guest_owner
 from datetime import datetime, timezone
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, Header, status
@@ -47,7 +48,7 @@ def create_order(
     """
     Public order creation - no login required.
     Creates an order for an uploaded document and calculates authoritative price.
-    Stores session_token for persistent customer order recovery.
+    Stores a guest ownership reference for order recovery.
     """
     session_token, customer = identity(request, db)
     user_id = customer.id if customer else None
@@ -219,10 +220,9 @@ def get_active_order(
         ).order_by(Order.created_at.desc()).first()
 
     if not order and session_token:
-        from app.db.models.document import Document
-        order = (db.query(Order).join(Document, Document.id == Order.document_id)
-                 .filter(Document.session_token == session_token,
-                         (Order.user_id.is_(None)) | (Order.user_id == user_id))
+        order = (db.query(Order)
+                 .filter(Order.user_id.is_(None),
+                         Order.print_settings["session_token"].as_string() == guest_owner(session_token))
                  .order_by(Order.created_at.desc()).first())
 
     if not order:
@@ -342,7 +342,7 @@ def list_orders(request: Request, db: Session = Depends(get_db)):
     query = db.query(Order)
     from app.db.models.user import UserRole
     if not user or user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
-        owner_filter = (Order.print_settings["session_token"].as_string() == session) & Order.user_id.is_(None)
+        owner_filter = (Order.print_settings["session_token"].as_string() == guest_owner(session)) & Order.user_id.is_(None)
         if user:
             owner_filter = owner_filter | (Order.user_id == user.id)
         query = query.filter(owner_filter)

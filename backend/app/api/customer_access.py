@@ -6,7 +6,7 @@ from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.config.security import decode_token
-from app.config.security import hash_token
+from app.config.security import hash_token, guest_owner
 from app.db.models.revoked_session import RevokedSession
 from app.db.models.order import Order
 from app.db.models.document import Document
@@ -66,7 +66,7 @@ def check_owner(resource, session, user):
     if resource.user_id is not None:
         raise AppException(404, "NOT_FOUND", "Record not found for this customer.")
     owner_session = (resource.print_settings or {}).get("session_token") if isinstance(resource, Order) else resource.session_token
-    if owner_session and session and hmac.compare_digest(owner_session, session):
+    if owner_session and session and hmac.compare_digest(owner_session, guest_owner(session)):
         return
     raise AppException(404, "NOT_FOUND", "Record not found for this customer.")
 

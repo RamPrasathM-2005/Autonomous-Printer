@@ -10,7 +10,9 @@ import secrets
 from urllib.parse import urlsplit
 from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
-from sqlalchemy import func, text
+from sqlalchemy import case, func, text
+from app.services.job_service import JobService
+from app.utils.report_time import IST
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
@@ -58,130 +60,133 @@ from app.utils.errors import AppException
 class AdminService:
     @staticmethod
     def get_dashboard_metrics(db: Session) -> AdminDashboardResponse:
-        total_departments = db.query(Department).count()
+        all_departments = db.query(Department).all()
+        total_departments = len(all_departments)
         total_users = db.query(User).count()
         total_printers = db.query(Printer).count()
-        
-        # Load all print jobs with linked order and document
-        query_results = (
-            db.query(PrintJob, Order, Document, User, Printer, Department)
-            .outerjoin(Order, Order.id == PrintJob.order_id)
-            .outerjoin(Document, Document.id == Order.document_id)
-            .outerjoin(User, User.id == Order.user_id)
-            .outerjoin(Printer, Printer.id == PrintJob.printer_id)
-            .outerjoin(Department, (Department.id == User.department_id) | (Department.name == Order.department) | (Department.code == Order.department))
-            .order_by(PrintJob.created_at.desc())
-            .all()
-        )
-        
-        total_print_jobs = len(query_results)
-        successful_print_jobs = 0
-        failed_print_jobs = 0
-        total_pages_printed = 0
-        color_pages = 0
-        bw_pages = 0
-        color_jobs = 0
-        bw_jobs = 0
-        
-        recent_activity: List[RecentPrintJob] = []
-        
-        # Maps for department aggregation
-        dept_jobs_map: Dict[int, int] = {}
-        dept_pages_map: Dict[int, int] = {}
-        
-        for idx, (job, order, doc, user, printer, dept) in enumerate(query_results):
-            # Status check
-            status_val = job.status.value if hasattr(job.status, "value") else str(job.status)
-            is_success = status_val == PrintJobStatus.COMPLETED.value
-            is_failed = status_val in [
-                PrintJobStatus.FAILED.value,
-                PrintJobStatus.FINAL_FAILED.value,
-                PrintJobStatus.CANCELLED.value
-            ]
-            
-            if is_success:
-                successful_print_jobs += 1
-            elif is_failed:
-                failed_print_jobs += 1
-                
-            # Pages & Color check
-            copies = order.copies if (order and order.copies) else 1
-            pages_per_copy = (order.total_pages if order and order.total_pages else (doc.page_count if doc and doc.page_count else 1))
-            job_pages = pages_per_copy * copies
-            
-            is_color = False
-            if order and order.print_settings:
-                c_val = order.print_settings.get("colour", order.print_settings.get("color", False))
-                if isinstance(c_val, str):
-                    is_color = c_val.lower() in ["true", "color", "colour", "1"]
-                else:
-                    is_color = bool(c_val)
-                    
-            if is_color:
-                color_jobs += 1
-            else:
-                bw_jobs += 1
-                
-            if is_success:
-                total_pages_printed += job_pages
-                if is_color:
-                    color_pages += job_pages
-                else:
-                    bw_pages += job_pages
-                    
-            # Department tracking
-            dept_id = dept.id if dept else (user.department_id if user and user.department_id else None)
-            if dept_id:
-                dept_jobs_map[dept_id] = dept_jobs_map.get(dept_id, 0) + 1
-                if is_success:
-                    dept_pages_map[dept_id] = dept_pages_map.get(dept_id, 0) + job_pages
-                    
-            # Recent items (limit to 100 for responsive department filtering)
-            if idx < 100:
-                # Find printer display name
-                printer_name = "Default Printer"
-                if printer and printer.display_name:
-                    printer_name = printer.display_name
-                elif order and order.print_settings:
-                    printer_name = order.print_settings.get("printer_name") or order.print_settings.get("cups_printer_name") or "Local Station Printer"
+        by_id = {d.id: d for d in all_departments}
+        by_label = {d.name.casefold(): d for d in all_departments}
+        by_label.update({d.code.casefold(): d for d in all_departments})
 
-                finish_dt = job.completed_at or (job.updated_at if status_val in [
-                    PrintJobStatus.COMPLETED.value,
-                    PrintJobStatus.CANCELLED.value,
-                    PrintJobStatus.FAILED.value,
-                    PrintJobStatus.FINAL_FAILED.value
-                ] else None)
-                    
-                recent_activity.append(RecentPrintJob(
-                    id=job.id,
-                    order_id=order.id if order else "",
-                    document_name=doc.original_filename if doc else (order.id if order else "Document"),
-                    user_name=(user.full_name or user.email) if user else "Walk-in Guest",
-                    user_email=user.email if user else None,
-                    department_id=dept_id,
-                    department_name=dept.name if dept else (order.department if order and order.department else (user.department if user and user.department else "General")),
-                    printer_name=printer_name,
-                    pages=job_pages,
-                    copies=copies,
-                    is_color=is_color,
-                    status=status_val,
-                    created_at=job.created_at.strftime("%Y-%m-%d %H:%M:%S") if job.created_at else "",
-                    completed_at=finish_dt.strftime("%Y-%m-%d %H:%M:%S") if finish_dt else None,
-                    error_message=job.error_message
-                ))
-                
+        def department(label, user_department_id, user_label):
+            return (by_label.get((label or "").casefold()) or by_id.get(user_department_id)
+                    or by_label.get((user_label or "").casefold()))
+
+        # Aggregate history in SQL. Only partially printed jobs need the file
+        # layout to translate physical impressions into customer pages.
+        colour = func.lower(func.coalesce(Order.print_settings["colour"].as_string(),
+                                          Order.print_settings["color"].as_string(), "false"))
+        colour = case((colour.in_(["true", "1", "color", "colour"]), 1), else_=0)
+        pages = func.coalesce(func.nullif(Order.total_pages, 0), Document.page_count, 1) * func.coalesce(Order.copies, 1)
+        groups = (Order.department, User.department_id, User.department, PrintJob.status, colour)
+        history = (db.query(*groups, func.count(PrintJob.id), func.sum(pages))
+                   .select_from(PrintJob)
+                   .outerjoin(Order, Order.id == PrintJob.order_id)
+                   .outerjoin(Document, Document.id == Order.document_id)
+                   .outerjoin(User, User.id == Order.user_id)
+                   .group_by(*groups))
+        failures = (PrintJobStatus.FAILED, PrintJobStatus.FINAL_FAILED)
+        total_print_jobs = successful_print_jobs = failed_print_jobs = 0
+        color_pages = bw_pages = color_jobs = bw_jobs = 0
+        dept_jobs_map = {}
+        dept_pages_map = {}
+        for label, uid, user_label, status, is_color, count, page_count in history:
+            dept = department(label, uid, user_label)
+            total_print_jobs += count
+            printed = int(page_count) if status == PrintJobStatus.COMPLETED else 0
+            if status == PrintJobStatus.COMPLETED:
+                successful_print_jobs += count
+            elif status in failures:
+                failed_print_jobs += count
+            if is_color:
+                color_jobs += count
+                color_pages += printed
+            else:
+                bw_jobs += count
+                bw_pages += printed
+            if dept:
+                dept_jobs_map[dept.id] = dept_jobs_map.get(dept.id, 0) + count
+                dept_pages_map[dept.id] = dept_pages_map.get(dept.id, 0) + printed
+
+        partial = (db.query(Order, PrintJob.pages_printed, User.department_id, User.department, colour)
+                   .join(PrintJob, PrintJob.order_id == Order.id)
+                   .outerjoin(User, User.id == Order.user_id)
+                   .filter(PrintJob.status.in_(failures), PrintJob.pages_printed > 0))
+        for order, impressions, uid, user_label, is_color in partial.yield_per(200):
+            printed, _ = JobService.billable_progress(order, impressions)
+            dept = department(order.department, uid, user_label)
+            if dept:
+                dept_pages_map[dept.id] = dept_pages_map.get(dept.id, 0) + printed
+            if is_color:
+                color_pages += printed
+            else:
+                bw_pages += printed
+        total_pages_printed = color_pages + bw_pages
+
+        recent_activity: List[RecentPrintJob] = []
+        latest = (db.query(PrintJob, Order, Document, User, Printer, colour)
+                  .select_from(PrintJob)
+                  .outerjoin(Order, Order.id == PrintJob.order_id)
+                  .outerjoin(Document, Document.id == Order.document_id)
+                  .outerjoin(User, User.id == Order.user_id)
+                  .outerjoin(Printer, Printer.id == PrintJob.printer_id)
+                  .order_by(PrintJob.created_at.desc(), PrintJob.id).limit(100))
+        for job, order, doc, user, printer, is_color in latest:
+            dept = department(order.department if order else None, user.department_id if user else None,
+                              user.department if user else None)
+            dept_id = dept.id if dept else None
+            status_val = job.status.value
+            copies = (order.copies or 1) if order else 1
+            job_pages = ((order.total_pages if order else None) or (doc.page_count if doc else 1)) * copies
+            if job.status in failures:
+                job_pages = JobService.billable_progress(order, job.pages_printed)[0] if order and job.pages_printed else 0
+            # Find printer display name
+            printer_name = "Default Printer"
+            if printer and printer.display_name:
+                printer_name = printer.display_name
+            elif order and order.print_settings:
+                printer_name = order.print_settings.get("printer_name") or order.print_settings.get("cups_printer_name") or "Local Station Printer"
+
+            finish_dt = job.completed_at or (job.updated_at if status_val in [
+                PrintJobStatus.COMPLETED.value,
+                PrintJobStatus.CANCELLED.value,
+                PrintJobStatus.FAILED.value,
+                PrintJobStatus.FINAL_FAILED.value
+            ] else None)
+
+            recent_activity.append(RecentPrintJob(
+                id=job.id,
+                order_id=order.id if order else "",
+                document_name=doc.original_filename if doc else (order.id if order else "Document"),
+                user_name=(user.full_name or user.email) if user else "Walk-in Guest",
+                user_email=user.email if user else None,
+                department_id=dept_id,
+                department_name=dept.name if dept else (order.department if order and order.department else (user.department if user and user.department else "General")),
+                printer_name=printer_name,
+                pages=job_pages,
+                copies=copies,
+                is_color=is_color,
+                status=status_val,
+                created_at=job.created_at.strftime("%Y-%m-%d %H:%M:%S") if job.created_at else "",
+                completed_at=finish_dt.strftime("%Y-%m-%d %H:%M:%S") if finish_dt else None,
+                error_message=job.error_message
+            ))
+
         # Calculate success rate
         decided_jobs = successful_print_jobs + failed_print_jobs
         success_rate = round((successful_print_jobs / decided_jobs * 100), 1) if decided_jobs > 0 else 0.0
         
         # Build department summaries
-        all_departments = db.query(Department).all()
         department_summaries: List[DepartmentSummary] = []
+        user_counts = {}
+        for uid, label, count in db.query(User.department_id, User.department, func.count()).group_by(User.department_id, User.department):
+            dept = department(None, uid, label)
+            if dept:
+                user_counts[dept.id] = user_counts.get(dept.id, 0) + count
+        printer_counts = dict(db.query(Printer.department_id, func.count()).group_by(Printer.department_id).all())
         for d in all_departments:
-            users_count = db.query(User).filter(
-                (User.department_id == d.id) | (User.department == d.name) | (User.department == d.code)
-            ).count()
-            printers_count = db.query(Printer).filter(Printer.department_id == d.id).count()
+            users_count = user_counts.get(d.id, 0)
+            printers_count = printer_counts.get(d.id, 0)
             department_summaries.append(DepartmentSummary(
                 id=d.id,
                 code=d.code,
@@ -223,10 +228,10 @@ class AdminService:
 
     @staticmethod
     def _failed_today(db: Session) -> int:
-        start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        start = datetime.now(IST).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
         return db.query(PrintJob).filter(
             PrintJob.status.in_([PrintJobStatus.FAILED, PrintJobStatus.FINAL_FAILED]),
-            PrintJob.updated_at >= start.replace(tzinfo=None),
+            func.coalesce(PrintJob.completed_at, PrintJob.updated_at) >= start.replace(tzinfo=None),
         ).count()
 
     @staticmethod
@@ -918,29 +923,37 @@ class AdminService:
             OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.WAITING_FOR_OTP,
             OrderStatus.RELEASED, OrderStatus.PRINTING, OrderStatus.COMPLETED,
         ]
-        spent_total = db.query(func.coalesce(func.sum(Order.amount), 0)).filter(
-            Order.user_id.in_(matching_ids), Order.status.in_(paid_statuses),
-        ).scalar()
-        pages_printed_total = db.query(
-            func.coalesce(func.sum(Order.total_pages * func.coalesce(Order.copies, 1)), 0)
-        ).filter(
-            Order.user_id.in_(matching_ids), Order.status == OrderStatus.COMPLETED,
-        ).scalar()
-
         users = query.order_by(User.id.desc()).offset((page - 1) * limit).limit(limit).all()
+        departments = dict(db.query(Department.id, Department.name).all())
+        # Aggregate ordinary orders in SQL. Only partial jobs require the per-file
+        # duplex mapping to distinguish delivered pages from blank sheet backs.
+        totals = {}
+        ordinary = db.query(
+            Order.user_id,
+            func.count(Order.id),
+            func.sum(case((Order.status == OrderStatus.COMPLETED,
+                           Order.total_pages * func.coalesce(Order.copies, 1)), else_=0)),
+            func.sum(case((Order.status.in_(paid_statuses), Order.amount), else_=0)),
+        ).filter(Order.user_id.in_(matching_ids), Order.status != OrderStatus.CREATED)
+        for uid, count, pages, spent in ordinary.group_by(Order.user_id):
+            totals[uid] = [count, int(pages), spent]
 
+        partial = (db.query(Order, PrintJob.pages_printed, Refund.amount)
+                   .join(PrintJob, PrintJob.order_id == Order.id)
+                   .outerjoin(Refund, (Refund.order_id == Order.id) & (Refund.status == RefundStatus.COMPLETED))
+                   .filter(Order.user_id.in_(matching_ids),
+                           Order.status.in_([OrderStatus.FAILED, OrderStatus.REFUNDED]),
+                           PrintJob.pages_printed > 0))
+        for order, impressions, returned in partial.yield_per(200):
+            pages, _ = JobService.billable_progress(order, impressions)
+            totals[order.user_id][1] += pages
+            totals[order.user_id][2] += max(0, order.amount - (returned or 0))
+
+        pages_printed_total = sum(row[1] for row in totals.values())
+        spent_total = sum(row[2] for row in totals.values())
         user_items: List[AdminUserItem] = []
         for u in users:
-            dept = db.query(Department).filter(Department.id == u.department_id).first() if u.department_id else None
-            orders = db.query(Order).filter(Order.user_id == u.id).all()
-            # Abandoned checkouts are not orders; refunds are not spend.
-            paid = [o for o in orders if o.status.value in (
-                "PAID", "JOB_QUEUED", "WAITING_FOR_OTP", "RELEASED", "PRINTING", "COMPLETED")]
-            total_orders = len([o for o in orders if o.status.value != "CREATED"])
-            total_pages_sum = sum((o.total_pages or 0) * (o.copies or 1)
-                                  for o in paid if o.status.value == "COMPLETED")
-            total_spent = sum(float(o.amount or 0.0) for o in paid)
-
+            total_orders, total_pages_sum, total_spent = totals.get(u.id, (0, 0, 0))
             user_items.append(AdminUserItem(
                 id=u.id,
                 email=u.email,
@@ -948,7 +961,7 @@ class AdminService:
                 full_name=u.full_name,
                 roll_number=u.roll_number,
                 department_id=u.department_id,
-                department_name=dept.name if dept else (u.department or None),
+                department_name=departments.get(u.department_id, u.department or None),
                 role=u.role.value if hasattr(u.role, "value") else str(u.role),
                 is_active=u.is_active,
                 total_orders=total_orders,
@@ -1187,6 +1200,12 @@ class AdminService:
         from app.db.models.idempotency import IdempotencyKey
         db.query(IdempotencyKey).filter(IdempotencyKey.user_id == user_id).delete(synchronize_session=False)
 
+        # A foreign key may become NULL on deletion. Never inherit guest access.
+        db.query(Document).filter_by(user_id=user_id).update({Document.session_token: None})
+        for order in db.query(Order).filter_by(user_id=user_id).with_for_update().populate_existing():
+            config = dict(order.print_settings or {})
+            config.pop("session_token", None)
+            order.print_settings = config
         db.delete(user)
         db.commit()
 
@@ -1500,6 +1519,10 @@ class AdminService:
             raise AppException(409, "REFUND_REVIEW_REQUIRED",
                                "Verify the refund outcome before retrying this job.")
 
+        from app.services.document_retention import hold, require_printable
+        document = db.query(Document).filter_by(id=order.document_id).with_for_update().populate_existing().first()
+        require_printable(db, order, document, "retry")
+        hold(document)
         now = datetime.now(timezone.utc)
         validate_job_transition(job.status, PrintJobStatus.QUEUED)
         job.status = PrintJobStatus.QUEUED
@@ -1510,6 +1533,7 @@ class AdminService:
         job.error_message = None
         job.cups_job_id = None
         job.last_status_event = None
+        job.pages_printed = None
         job.completed_at = None
         job.updated_at = now
 

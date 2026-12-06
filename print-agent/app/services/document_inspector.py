@@ -160,7 +160,10 @@ def merge(items, output):
             for number in pages:
                 if 1 <= number <= len(reader.pages):
                     page = reader.pages[number - 1]
-                    w, h = float(page.mediabox.width), float(page.mediabox.height)
+                    # PDF rotation changes displayed dimensions without changing the media box.
+                    w, h = float(page.cropbox.width), float(page.cropbox.height)
+                    if page.rotation % 180:
+                        w, h = h, w
                     if (orientation == 'landscape' and w < h) or (orientation == 'portrait' and w > h):
                         page.rotate(90)
                     writer.add_page(page)
@@ -207,7 +210,7 @@ def process(request):
         if not pages:
             raise ValueError('No selected pages')
         return merge([{'path': path, 'is_image': image, 'pages': pages, 'copies': 1,
-                       'orientation': settings.get('orientation', 'portrait'), 'sides': 'one-sided'}], request['output'])
+                       'orientation': 'preserve' if settings.get('items') else settings.get('orientation', 'portrait'), 'sides': 'one-sided'}], request['output'])
     raise ValueError('Unknown operation')
 
 

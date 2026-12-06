@@ -41,8 +41,6 @@ async def upload_document(
         user_id=user.id if user else None,
         session_token=session
     )
-    doc.session_token = session
-    db.commit()
     return DocumentUploadResponse(
         documentId=doc.id,
         originalFilename=doc.original_filename,
@@ -65,6 +63,8 @@ def get_document_details(
             message="Document not found."
         )
 
+    from app.services.document_retention import require_document
+    require_document(doc)
     return doc
 
 @router.get("/{document_id}/preview")
@@ -122,7 +122,7 @@ def delete_document(
     document_id: str,
     db: Session = Depends(get_db)
 ):
-    doc = db.query(Document).filter(Document.id == document_id).first()
+    doc = db.query(Document).filter(Document.id == document_id).with_for_update().populate_existing().first()
 
     if not doc:
         raise AppException(
@@ -131,6 +131,11 @@ def delete_document(
             message="Document not found."
         )
 
+    if doc.status != DocumentStatus.ACTIVE:
+        return MessageResponse(message="Document already scheduled for deletion.")
+    from app.db.models.order import Order
+    if doc.retention_hold or db.query(Order.id).filter_by(document_id=doc.id).first():
+        raise AppException(409, "DOCUMENT_IN_USE", "This document belongs to an order.")
     doc.status = DocumentStatus.CLEANUP_PENDING
     db.commit()
     return MessageResponse(message="Document scheduled for deletion.")

@@ -22,7 +22,8 @@ import 'ui_review_capture.dart';
 
 final class SamplePdf extends PlatformFile {
   @override
-  String get name => 'Semester report.pdf';
+  final String name;
+  SamplePdf([this.name = 'Semester report.pdf']);
   @override
   Future<Uint8List> readAsBytes() async =>
       Uint8List.fromList('%PDF sample'.codeUnits);
@@ -51,6 +52,63 @@ void main() {
         );
       await icons.load();
     }
+  });
+
+  testWidgets('Retry restores the department selector after an outage', (
+    tester,
+  ) async {
+    var offline = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: UploadScreen(
+          loadDepartments: () async => [],
+          loadStations: () async {
+            if (offline) throw Exception('Offline');
+            return [];
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    offline = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Select Department'), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+  });
+
+  testWidgets('Retry only uploads the failed file', (tester) async {
+    final attempts = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: UploadScreen(
+          pickFiles: () async => [SamplePdf('one.pdf'), SamplePdf('two.pdf')],
+          uploadDocument: (bytes, name) async {
+            attempts.add(name);
+            if (attempts.length == 2) throw Exception('Interrupted');
+            return UploadedDocument(
+              documentId: name,
+              originalFilename: name,
+              pages: 1,
+              size: bytes.length,
+              status: 'ACTIVE',
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final action in [
+      'Add document',
+      'Choose files',
+      'Continue',
+      'Continue',
+    ]) {
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+    }
+    expect(attempts, ['one.pdf', 'two.pdf', 'two.pdf']);
+    expect(find.byType(PrintOptionsScreen), findsOneWidget);
   });
 
   for (final width in [320.0, 390.0, 1280.0]) {

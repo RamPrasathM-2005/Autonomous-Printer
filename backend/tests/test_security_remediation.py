@@ -122,11 +122,16 @@ def test_upgrade_preserves_paid_guest_and_encrypts_legacy_codes(client, db_sessi
     from app.db.models.security_state import GuestSession, PrinterReleaseCode, SecurityMigration
     from app.config.security import hash_token
     from app.services.otp_service import otp_service
-    from app.services.security_migration import migrate_security_state
+    from app.services.security_migration import migrate_security_state, migrate_guest_owners
     order_id = paid_order(client, test_print_server, gateway)
     order = db_session.get(Order, order_id)
     codes = otp_service.get_otp_for_order(db_session, order_id)[2]
     config = deepcopy(order.print_settings)
+    # Pre-upgrade guest records stored the original session credential.
+    from app.db.models.document import Document
+    token = client.headers['X-Customer-Session']
+    config['session_token'] = token
+    db_session.get(Document, order.document_id).session_token = token
     for queue, item in config['printer_otps'].items():
         item.pop('encrypted_value')
         item['otp'] = codes[queue]['otp']
@@ -137,6 +142,7 @@ def test_upgrade_preserves_paid_guest_and_encrypts_legacy_codes(client, db_sessi
     db_session.commit()
     migrate_security_state(db_session)
     migrate_security_state(db_session)
+    migrate_guest_owners(db_session)
     db_session.refresh(order)
     for queue, item in order.print_settings['printer_otps'].items():
         assert 'otp' not in item and item['encrypted_value']

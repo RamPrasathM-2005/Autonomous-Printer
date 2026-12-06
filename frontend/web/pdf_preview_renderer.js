@@ -1,5 +1,24 @@
 (function() {
-    window._activePdfRenderTasks = window._activePdfRenderTasks || {};
+    const assetRoot = new URL('./', document.currentScript.src);
+    const active = new Map();
+    let library;
+    let attempts = 0;
+
+    function loadLibrary() {
+        if (!library) {
+            const url = new URL('vendor/pdfjs/bootstrap.mjs', assetRoot);
+            if (attempts++) url.searchParams.set('retry', String(attempts));
+            library = import(url.href).then(() => {
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+                    new URL('vendor/pdfjs/pdf.worker.min.mjs', assetRoot).href;
+                return window.pdfjsLib;
+            }).catch(error => {
+                library = null;
+                throw error;
+            });
+        }
+        return library;
+    }
 
     function findElementInDomOrShadow(id) {
         var el = document.getElementById(id);
@@ -22,121 +41,56 @@
         return search(document.body);
     }
 
-    // PDF.js is ~350 KB; load it on first preview instead of on every page.
-    function ensurePdfJs() {
-        if (typeof pdfjsLib !== 'undefined' || window._pdfJsLoading) return;
-        window._pdfJsLoading = true;
-        var script = document.createElement('script');
-        script.type = 'module';
-        script.src = new URL('vendor/pdfjs/bootstrap.mjs', document.baseURI).href;
-        script.onerror = function() { window._pdfJsLoading = false; };
-        document.head.appendChild(script);
-    }
+    window.cancelPdfPreview = function(id) {
+        const previous = active.get(id);
+        active.delete(id);
+        previous?.render?.cancel();
+        const canvas = findElementInDomOrShadow(id);
+        if (canvas) canvas.width = 0;
+    };
 
-    window.renderPdfToCanvas = function(canvasId, base64Data, pageNumber, retryCount) {
-        retryCount = (typeof retryCount === 'number') ? retryCount : 100;
-
-        if (typeof pdfjsLib === 'undefined') {
-            ensurePdfJs();
-            if (retryCount > 0) {
-                setTimeout(function() {
-                    window.renderPdfToCanvas(canvasId, base64Data, pageNumber, retryCount - 1);
-                }, 100);
-            } else {
-                console.warn('PDF.js library is not loaded');
-            }
-            return;
-        }
-
+    window.renderPdfToCanvas = async function(id, data, number, landscape) {
+        window.cancelPdfPreview(id);
+        const request = {};
+        active.set(id, request);
+        const current = () => active.get(id) === request;
         try {
-            pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', document.baseURI).href;
-        } catch (_) {}
-
-        var canvas = findElementInDomOrShadow(canvasId);
-        if (!canvas) {
-            if (retryCount > 0) {
-                setTimeout(function() {
-                    window.renderPdfToCanvas(canvasId, base64Data, pageNumber, retryCount - 1);
-                }, 100);
-            }
-            return;
-        }
-
-        try {
-            var raw = atob(base64Data);
-            var uint8Array = new Uint8Array(raw.length);
-            for (var i = 0; i < raw.length; i++) {
-                uint8Array[i] = raw.charCodeAt(i);
-            }
-
-            var loadingTask = pdfjsLib.getDocument({
-                data: uint8Array,
-                isEvalSupported: false,
-                enableScripting: false,
-                disableRange: true,
-                disableStream: true
+            const pdfjs = await loadLibrary();
+            if (!current()) return false;
+            const raw = atob(data);
+            const bytes = new Uint8Array(raw.length);
+            for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+            request.document = pdfjs.getDocument({
+                data: bytes, isEvalSupported: false, enableScripting: false,
+                disableRange: true, disableStream: true
             });
-
-            loadingTask.promise.then(function(pdf) {
-                var targetPage = Math.min(Math.max(1, pageNumber || 1), pdf.numPages);
-                pdf.getPage(targetPage).then(function(page) {
-                    var targetCanvas = findElementInDomOrShadow(canvasId);
-                    if (!targetCanvas) return;
-
-                    var context = targetCanvas.getContext('2d');
-                    var viewport = page.getViewport({ scale: 1.5 });
-                    var pixelCount = viewport.width * viewport.height;
-                    if (!Number.isFinite(pixelCount) || pixelCount <= 0) {
-                        throw new Error('Invalid PDF page dimensions');
-                    }
-                    var reduction = Math.min(1, 8192 / viewport.width, 8192 / viewport.height,
-                        Math.sqrt(16000000 / pixelCount));
-                    if (reduction < 1) viewport = page.getViewport({ scale: 1.5 * reduction });
-
-                    // Cancel any active render task on this canvas before starting a new one
-                    if (window._activePdfRenderTasks[canvasId]) {
-                        try {
-                            window._activePdfRenderTasks[canvasId].cancel();
-                        } catch (_) {}
-                        delete window._activePdfRenderTasks[canvasId];
-                    }
-
-                    targetCanvas.height = viewport.height;
-                    targetCanvas.width = viewport.width;
-                    targetCanvas.style.width = '100%';
-                    targetCanvas.style.height = 'auto';
-                    targetCanvas.style.maxHeight = '100%';
-                    targetCanvas.style.objectFit = 'contain';
-
-                    context.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
-
-                    var renderContext = {
-                        canvasContext: context,
-                        viewport: viewport
-                    };
-
-                    var renderTask = page.render(renderContext);
-                    window._activePdfRenderTasks[canvasId] = renderTask;
-
-                    renderTask.promise.then(function() {
-                        if (window._activePdfRenderTasks[canvasId] === renderTask) {
-                            delete window._activePdfRenderTasks[canvasId];
-                        }
-                    }).catch(function(err) {
-                        if (window._activePdfRenderTasks[canvasId] === renderTask) {
-                            delete window._activePdfRenderTasks[canvasId];
-                        }
-                        if (err && err.name === 'RenderingCancelledException') {
-                            return; // Expected cancellation when switching pages
-                        }
-                        console.error('PDF rendering error:', err);
-                    });
-                });
-            }).catch(function(err) {
-                console.error('PDF document load error:', err);
-            });
-        } catch (e) {
-            console.error('Base64 decode error in PDF renderer:', e);
+            const pdf = await request.document.promise;
+            if (!current()) return false;
+            const page = await pdf.getPage(number);
+            let canvas = findElementInDomOrShadow(id);
+            for (let i = 0; current() && !canvas && i < 50; i++) {
+                await new Promise(resolve => setTimeout(resolve, 50));
+                canvas = findElementInDomOrShadow(id);
+            }
+            if (!current() || !canvas) return false;
+            const {width, height} = page.getViewport({scale: 1});
+            const pixels = width * height;
+            if (!Number.isFinite(pixels) || pixels <= 0) return false;
+            const scale = Math.min(1.5, 8192 / width, 8192 / height, Math.sqrt(16000000 / pixels));
+            const rotate = typeof landscape === 'boolean' && width !== height && (width > height) !== landscape;
+            const rotation = (page.rotate + (rotate ? 90 : 0)) % 360;
+            const viewport = page.getViewport({scale, rotation});
+            canvas.width = Math.max(1, Math.floor(viewport.width));
+            canvas.height = Math.max(1, Math.floor(viewport.height));
+            Object.assign(canvas.style, {width: '100%', height: 'auto', maxHeight: '100%', objectFit: 'contain'});
+            request.render = page.render({canvasContext: canvas.getContext('2d'), viewport});
+            await request.render.promise;
+            return current();
+        } catch {
+            return false;
+        } finally {
+            if (current()) active.delete(id);
+            await request.document?.destroy().catch(() => {});
         }
     };
 })();

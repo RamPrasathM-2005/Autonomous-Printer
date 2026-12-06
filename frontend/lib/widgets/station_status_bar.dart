@@ -148,6 +148,28 @@ class _StationStatusBarState extends State<StationStatusBar> {
 
   @override
   Widget build(BuildContext context) {
+    if (_failed) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.apartment_rounded,
+              size: 16,
+              color: AppTheme.danger,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                AppMessages.stationsFailed,
+                style: const TextStyle(fontSize: 12, color: AppTheme.danger),
+              ),
+            ),
+            TextButton(onPressed: _load, child: const Text('Retry')),
+          ],
+        ),
+      );
+    }
     final selected = _departments
         .where((d) => _idOf(d) == _departmentId)
         .firstOrNull;
@@ -159,8 +181,6 @@ class _StationStatusBarState extends State<StationStatusBar> {
     final String text;
     if (_loading) {
       text = AppMessages.loadingDepartments;
-    } else if (_failed) {
-      text = AppMessages.stationsFailed;
     } else {
       text = '$title ${AppMessages.onlineCount(readyCount)}';
     }
@@ -173,7 +193,6 @@ class _StationStatusBarState extends State<StationStatusBar> {
             child: PopupMenuButton<int>(
               tooltip: AppMessages.selectDepartment,
               enabled: !_loading,
-              onOpened: _failed ? _load : null,
               onSelected: _select,
               itemBuilder: (_) => [
                 const PopupMenuItem<int>(
@@ -247,7 +266,7 @@ class _StationStatusBarState extends State<StationStatusBar> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: _failed ? AppTheme.danger : AppTheme.primary,
+                          color: AppTheme.primary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

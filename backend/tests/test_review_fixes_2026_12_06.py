@@ -114,6 +114,26 @@ def test_partial_print_counts_kept_revenue_and_printed_pages(client, gateway, te
     assert row.total_pages == 3
     assert row.total_amount == 6.0
 
+    from app.db.models.refund import RefundStatus
+    from app.db.models.user import User
+    from app.services.admin_service import AdminService
+    customer = User(email="partial@example.invalid")
+    db_session.add(customer)
+    db_session.flush()
+    db_session.get(Order, order_id).user_id = customer.id
+    db_session.commit()
+    dashboard = AdminService.get_dashboard_metrics(db_session)
+    assert dashboard.total_pages_printed == 3
+    assert dashboard.recent_activity[0].pages == 3
+    users = AdminService.get_users(db_session, search=customer.email)
+    assert users.pages_printed_total == 3 and users.spent_total == 6
+    refund = db_session.query(Refund).filter_by(order_id=order_id).one()
+    refund.status = RefundStatus.PROCESSING
+    db_session.commit()
+    assert AdminService.get_users(db_session, search=customer.email).spent_total == 20
+    row = next(r for r in report_service.generate_printer_level_reports(db_session) if r.printer_id == "TEST-PRINTER-0")
+    assert row.total_amount == 20
+
 
 def test_mixed_paper_sizes_need_separate_orders(client, test_print_server, db_session):
     items = [{"documentId": upload(client), "settings": {"paperSize": "A4"}},

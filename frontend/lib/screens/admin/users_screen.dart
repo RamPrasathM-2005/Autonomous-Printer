@@ -1254,6 +1254,7 @@ class _UsersScreenState extends State<UsersScreen> {
     }
 
     return AdminTable(
+      compactRows: true,
       table: DataTable(
         headingRowColor: WidgetStateProperty.all(AppTheme.adminTableHeader),
         columns: const [

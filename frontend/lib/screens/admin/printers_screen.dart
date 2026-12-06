@@ -915,6 +915,7 @@ class _PrintersScreenState extends State<PrintersScreen>
     }
 
     return AdminTable(
+      compactRows: true,
       table: DataTable(
         headingRowColor: WidgetStateProperty.all(AppTheme.adminTableHeader),
         columns: const [
@@ -1127,6 +1128,7 @@ class _PrintersScreenState extends State<PrintersScreen>
             elevation: 0,
             color: Theme.of(context).cardColor,
             child: AdminTable(
+              compactRows: true,
               table: DataTable(
                 headingRowColor: WidgetStateProperty.all(
                   AppTheme.adminTableHeader,

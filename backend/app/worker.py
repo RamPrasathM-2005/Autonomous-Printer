@@ -61,7 +61,9 @@ def run_once():
             failed_stages.append("refunds")
             log.warning("Refund reconciliation pass failed: %s", type(exc).__name__)
         try:
-            cleanup_service.run_storage_cleanup(db)
+            cleanup = cleanup_service.run_storage_cleanup(db)
+            if cleanup and cleanup["failed_deletions"]:
+                failed_stages.append("storage_cleanup")
             from app.services.storage_budget import cleanup_abandoned
             cleanup_abandoned(db)
         except Exception as exc:

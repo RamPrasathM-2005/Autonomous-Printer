@@ -14,6 +14,7 @@ class Pressable extends StatefulWidget {
     this.selected,
     this.radius = 8,
     this.minSize = 0,
+    this.includeChildSemantics = false,
   });
 
   final String label;
@@ -24,6 +25,7 @@ class Pressable extends StatefulWidget {
 
   /// Enlarges the hit area (not the drawing) to at least this size.
   final double minSize;
+  final bool includeChildSemantics;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -50,7 +52,8 @@ class _PressableState extends State<Pressable> {
       enabled: enabled,
       selected: widget.selected,
       label: widget.label,
-      excludeSemantics: true,
+      excludeSemantics: !widget.includeChildSemantics,
+      explicitChildNodes: widget.includeChildSemantics,
       onTap: widget.onTap,
       child: FocusableActionDetector(
         enabled: enabled,

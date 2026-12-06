@@ -9,6 +9,7 @@ import '../models/order.dart';
 import '../models/user_profile.dart';
 import 'api_error.dart';
 import 'session_store.dart';
+import 'document_bytes_cache.dart';
 import 'refresh_lock.dart';
 
 class CustomerAuthService {
@@ -459,6 +460,7 @@ class CustomerAuthService {
   }
 
   Future<void> _clearLocalSession() async {
+    DocumentBytesCache.clear();
     _generation++;
     _accessToken = null;
     _refreshToken = null;

@@ -63,7 +63,10 @@ void main() {
         ApiConfig.backendUrl = 'http://127.0.0.1:8000';
         final boundary = GlobalKey();
         final page = switch (screen) {
-          'upload' => const UploadScreen(),
+          'upload' => UploadScreen(
+            loadDepartments: () async => [],
+            loadStations: () async => [],
+          ),
           'settings' => PrintOptionsScreen(documents: [document]),
           _ => DocumentEditorScreen(
             initialConfig: DocumentPrintConfig(document: document),

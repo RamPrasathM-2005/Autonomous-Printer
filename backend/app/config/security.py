@@ -85,3 +85,8 @@ def require_live_session(db, payload):
     sid = payload.get("sid") or payload.get("jti")
     if sid and db.get(RevokedSession, hash_token("auth:" + sid)):
         raise AppException(401, "SESSION_REVOKED", "Please sign in again.")
+
+
+def guest_owner(token: str) -> str:
+    """A stable ownership reference that cannot authenticate a browser."""
+    return "guest:" + hash_token(token)

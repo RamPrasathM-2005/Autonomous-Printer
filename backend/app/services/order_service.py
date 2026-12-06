@@ -1,4 +1,5 @@
 import io
+from app.config.security import guest_owner
 import uuid
 import hashlib
 from typing import Optional, List, Dict, Any
@@ -127,6 +128,9 @@ class OrderService:
                 raise AppException(400, "DUPLEX_UNAVAILABLE", message("DUPLEX_NOT_OFFERED_BW"))
             raise AppException(400, "UNSUPPORTED_OPTIONS", message("DUPLEX_NOT_OFFERED_COLOUR"))
 
+        bindings = {item.settings.sides for item in items_to_process if item.settings.sides != "one-sided"}
+        if len(bindings) > 1:
+            raise AppException(400, "MIXED_BINDING", "Choose the same binding edge for all two-sided files.")
         rates = get_print_rates(db)
         # Case 1: Single Document Order
         if len(items_to_process) == 1:
@@ -134,7 +138,7 @@ class OrderService:
             query = db.query(Document).filter(Document.id == item.documentId)
             if user_id is not None:
                 query = query.filter((Document.user_id == user_id) | (Document.user_id == None))
-            document = query.first()
+            document = query.with_for_update().populate_existing().first()
 
             if not document:
                 raise AppException(
@@ -162,7 +166,7 @@ class OrderService:
                     )
 
             from app.services.document_retention import require_document
-            require_document(document if len(items_to_process) == 1 else doc)
+            require_document(document)
             selected_pages = pricing_service.parse_and_validate_page_range(
                 item.settings.pageRange,
                 document.page_count
@@ -187,8 +191,8 @@ class OrderService:
             single_settings["match_colour"] = True
             # Sheet sides the printer produces; partial refunds are measured against it.
             single_settings["output_pages"] = total_pages * item.settings.copies
-            if session_token:
-                single_settings["session_token"] = session_token
+            if user_id is None and session_token:
+                single_settings["session_token"] = guest_owner(session_token)
             notification_email = req.email.strip().lower() if getattr(req, "email", None) else None
             if not notification_email and user_id:
                 from app.db.models.user import User
@@ -246,7 +250,7 @@ class OrderService:
                 )
 
             from app.services.document_retention import require_document
-            require_document(document if len(items_to_process) == 1 else doc)
+            require_document(doc)
             selected_pages = pricing_service.parse_and_validate_page_range(
                 item.settings.pageRange,
                 doc.page_count
@@ -301,7 +305,6 @@ class OrderService:
         target_combined_path = storage_service.storage_root / target_combined_rel
         target_combined_path.parent.mkdir(parents=True, exist_ok=True)
 
-        any_duplex = any(d["sides"] in ["two-sided-long-edge", "two-sided-short-edge", "duplex"] for d in documents_for_merge)
 
         from app.utils.parser_sandbox import run_parser, MAX_OUTPUT
         from app.services.storage_budget import reserve, release, settle
@@ -324,7 +327,7 @@ class OrderService:
         merged_document = Document(
             id=combined_doc_id,
             user_id=user_id,
-            session_token=session_token,
+            session_token=guest_owner(session_token) if user_id is None and session_token else None,
             original_filename=f"Combined_{len(items_to_process)}_Documents.pdf",
             stored_filename=f"combined_{order_id}.pdf",
             storage_key=target_combined_rel,
@@ -345,7 +348,7 @@ class OrderService:
         combined_settings["paperSize"] = items_to_process[0].settings.paperSize
         combined_settings["match_colour"] = True
         combined_settings["copies"] = 1
-        combined_settings["sides"] = "two-sided-long-edge" if any_duplex else "one-sided"
+        combined_settings["sides"] = next(iter(bindings), "one-sided")
         combined_settings["pageRange"] = "all"
         combined_settings["page_range"] = "all"
         combined_settings["items"] = items_summary
@@ -353,8 +356,8 @@ class OrderService:
         # The merged file may hold blank pages that keep single-sided files one-sided
         # on a duplex printer. They are printed but never counted as pages.
         combined_settings["output_pages"] = page_count
-        if session_token:
-            combined_settings["session_token"] = session_token
+        if user_id is None and session_token:
+            combined_settings["session_token"] = guest_owner(session_token)
         notification_email = req.email.strip().lower() if getattr(req, "email", None) else None
         if not notification_email and user_id:
             from app.db.models.user import User
@@ -464,7 +467,8 @@ class OrderService:
                 c_id = it.get("document_id")
                 if c_id:
                     c_doc = db.query(Document).filter(Document.id == c_id).first()
-                    if c_doc and c_doc.status == DocumentStatus.ACTIVE:
+                    if (c_doc and c_doc.status == DocumentStatus.ACTIVE and not c_doc.retention_hold
+                            and not needed_by_other_order(db, c_doc, order.id, include_unpaid=True)):
                         c_doc.status = DocumentStatus.CLEANUP_PENDING
 
         # Case 1: Unpaid Order

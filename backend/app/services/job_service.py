@@ -62,8 +62,8 @@ class JobService:
             pages, _ = JobService.billable_progress(order, job.pages_printed)
             if pages <= 0:
                 return 0, 0.0
-            from app.db.models.refund import Refund
-            refund = db.query(Refund).filter(Refund.order_id == order.id).first()
+            from app.db.models.refund import Refund, RefundStatus
+            refund = db.query(Refund).filter(Refund.order_id == order.id, Refund.status == RefundStatus.COMPLETED).first()
             kept = float(order.amount or 0) - (float(refund.amount) if refund else 0.0)
             return pages, max(round(kept, 2), 0.0)
         return 0, 0.0

@@ -85,12 +85,6 @@ def version_web_assets(web):
         return match.group(1) + prefix + '/' + source + match.group(3)
     html = re.sub(r'(<link\b[^>]*\bhref=")([^":?#]+)(?:\?[^"]*)?(")', replace_link, html)
     index.write_text(html, encoding='utf-8', newline='\n')
-    renderer = web / prefix / 'pdf_preview_renderer.js'
-    if renderer.exists():
-        renderer.write_text(renderer.read_text(encoding='utf-8').replace(
-            "new URL('vendor/pdfjs/pdf.worker.min.mjs', document.baseURI)",
-            f"new URL('{prefix}/vendor/pdfjs/pdf.worker.min.mjs', document.baseURI)"),
-            encoding='utf-8', newline='\n')
     return prefix
 
 

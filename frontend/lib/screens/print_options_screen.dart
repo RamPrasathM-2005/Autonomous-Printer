@@ -26,9 +26,11 @@ import '../services/web_drag_drop_service.dart';
 
 class PrintOptionsScreen extends StatefulWidget {
   final List<UploadedDocument> documents;
+  final ValueChanged<String>? onRemoved;
 
   PrintOptionsScreen({
     super.key,
+    this.onRemoved,
     List<UploadedDocument>? documents,
     UploadedDocument? document,
   }) : documents = documents ?? (document != null ? [document] : []);
@@ -131,6 +133,11 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
 
   @override
   void dispose() {
+    for (final config in _configs) {
+      if (!widget.documents.contains(config.document)) {
+        DocumentBytesCache.remove(config.document.id);
+      }
+    }
     _unregisterDrop();
     super.dispose();
   }
@@ -218,18 +225,12 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
   }
 
   void _removeDocument(int index) {
-    if (_configs.length <= 1) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('At least one document is required.'),
-          duration: Duration(seconds: 2),
-        ),
-      );
-      return;
-    }
+    if (_configs.length <= 1) return;
 
     setState(() {
-      _configs.removeAt(index);
+      final id = _configs.removeAt(index).document.id;
+      _apiService.discardUpload(id);
+      widget.onRemoved?.call(id);
     });
   }
 
@@ -875,6 +876,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
 
     return Pressable(
       label: 'Edit ${doc.filename}',
+      includeChildSemantics: true,
       radius: 10,
       onTap: () => _openDocumentEditor(index),
       child: Container(
@@ -900,7 +902,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
                 border: Border.all(color: AppTheme.border),
               ),
               clipBehavior: Clip.antiAlias,
-              child: RealDocumentPreview(document: doc, isThumbnail: true),
+              child: RealDocumentPreview(document: doc, isThumbnail: true, isLandscape: c.orientation == 'landscape'),
             ),
             const SizedBox(width: 12),
 
@@ -1002,13 +1004,13 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
             Pressable(
               label: 'Remove ${doc.filename}',
               minSize: 32,
-              onTap: () => _removeDocument(index),
-              child: const Padding(
-                padding: EdgeInsets.all(4),
+              onTap: _configs.length > 1 ? () => _removeDocument(index) : null,
+              child: Padding(
+                padding: const EdgeInsets.all(4),
                 child: Icon(
                   Icons.close_rounded,
                   size: 15,
-                  color: AppTheme.textMuted,
+                  color: _configs.length > 1 ? AppTheme.textMuted : Theme.of(context).disabledColor,
                 ),
               ),
             ),

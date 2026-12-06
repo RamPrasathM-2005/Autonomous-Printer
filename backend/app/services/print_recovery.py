@@ -16,7 +16,7 @@ def restore_document(db, order_id, document_id):
     if order.status not in (OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.WAITING_FOR_OTP, OrderStatus.COMPLETED):
         raise AppException(409, "PRINT_REVIEW_REQUIRED", "This order cannot be changed while a print or refund is unresolved.")
     original = db.get(Document, order.document_id)
-    replacement = db.get(Document, document_id)
+    replacement = db.query(Document).filter_by(id=document_id).with_for_update().populate_existing().first()
     if expired(original):
         raise AppException(410, "DOCUMENT_EXPIRED", "The document retention period has ended. Contact the helpdesk.")
     require_document(replacement)

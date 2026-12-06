@@ -4,6 +4,7 @@ import 'dart:html' as html;
 import 'dart:js_interop';
 import 'dart:ui_web' as ui_web;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
@@ -12,11 +13,15 @@ import '../services/document_bytes_cache.dart';
 import 'preview_page_label.dart';
 
 @JS('renderPdfToCanvas')
-external void _renderPdfToCanvas(
+external JSPromise<JSBoolean> _renderPdfToCanvas(
   JSString canvasId,
   JSString base64Data,
   JSNumber pageNumber,
+  JSBoolean landscape,
 );
+
+@JS('cancelPdfPreview')
+external void _cancelPreview(JSString id);
 
 class RealDocumentPreviewWidget extends StatefulWidget {
   final UploadedDocument document;
@@ -42,10 +47,13 @@ class RealDocumentPreviewWidget extends StatefulWidget {
 }
 
 class _RealDocumentPreviewWidgetState extends State<RealDocumentPreviewWidget> {
-  static final Set<String> _registeredViews = {};
+  static const _viewType = 'achuppori-pdf-preview';
+  static bool _registered = false;
   static int _nextId = 0;
   final int _instanceId = _nextId++;
-  String? _viewType;
+  String? _canvasId;
+  int _generation = 0;
+  bool _failed = false;
   int _currentPage = 1;
   List<int> get _pages =>
       widget.selectedPages ??
@@ -64,67 +72,81 @@ class _RealDocumentPreviewWidgetState extends State<RealDocumentPreviewWidget> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.document.id != widget.document.id ||
         oldWidget.isLandscape != widget.isLandscape ||
-        oldWidget.selectedPages != widget.selectedPages) {
-      if (_pages.isNotEmpty) _currentPage = _pages.first;
+        !listEquals(oldWidget.selectedPages, widget.selectedPages)) {
+      if (_pages.isNotEmpty &&
+          (oldWidget.document.id != widget.document.id || !_pages.contains(_currentPage))) {
+        _currentPage = _pages.first;
+      }
       _setupView();
       _triggerRender();
     }
   }
 
+  @override
+  void dispose() {
+    _generation++;
+    if (_canvasId != null) _cancelPreview(_canvasId!.toJS);
+    super.dispose();
+  }
+
   void _setupView() {
+    if (_canvasId != null) _cancelPreview(_canvasId!.toJS);
+    _canvasId = null;
     final doc = widget.document;
     final bytes = DocumentBytesCache.get(doc.id);
     if (doc.isPdf && bytes != null) {
-      final viewId = 'pdf-canvas-view-${doc.id}-$_instanceId';
-      final canvasId = 'pdf-canvas-${doc.id}-$_instanceId';
-
-      if (!_registeredViews.contains(viewId)) {
-        ui_web.platformViewRegistry.registerViewFactory(viewId, (int id) {
-          final container = html.DivElement()
+      _canvasId = 'pdf-canvas-${doc.id}-$_instanceId';
+      if (!_registered) {
+        ui_web.platformViewRegistry.registerViewFactory(_viewType, (
+          int id, {
+          Object? params,
+        }) {
+          final canvas = html.CanvasElement()
+            ..id = params! as String
+            ..style.pointerEvents = 'none'
+            ..style.maxWidth = '100%'
+            ..style.maxHeight = '100%';
+          return html.DivElement()
             ..style.width = '100%'
             ..style.height = '100%'
+            ..style.pointerEvents = 'none'
             ..style.display = 'flex'
             ..style.alignItems = 'center'
             ..style.justifyContent = 'center'
             ..style.backgroundColor = '#FFFFFF'
-            ..style.overflow = 'auto';
-
-          final canvas = html.CanvasElement()
-            ..id = canvasId
-            ..style.maxWidth = '100%'
-            ..style.maxHeight = '100%'
-            ..style.boxShadow = '0 2px 8px rgba(0,0,0,0.1)'
-            ..style.borderRadius = '4px';
-
-          container.children.add(canvas);
-          return container;
+            ..children.add(canvas);
         });
-        _registeredViews.add(viewId);
+        _registered = true;
       }
-      _viewType = viewId;
     }
   }
 
   void _triggerRender() {
-    final doc = widget.document;
-    final bytes = DocumentBytesCache.get(doc.id);
-    if (doc.isPdf && bytes != null) {
-      final base64Str = base64Encode(bytes);
-      final canvasId = 'pdf-canvas-${doc.id}-$_instanceId';
-
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        Future.delayed(const Duration(milliseconds: 150), () {
-          if (!mounted) return;
-          try {
-            _renderPdfToCanvas(
-              canvasId.toJS,
-              base64Str.toJS,
-              _currentPage.toJS,
-            );
-          } catch (_) {}
-        });
-      });
-    }
+    final generation = ++_generation;
+    final id = _canvasId;
+    _failed = false;
+    if (id == null || _pages.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || generation != _generation) return;
+      final bytes = DocumentBytesCache.get(widget.document.id);
+      var success = false;
+      try {
+        if (bytes != null) {
+          final result = await _renderPdfToCanvas(
+            id.toJS,
+            base64Encode(bytes).toJS,
+            _currentPage.toJS,
+            widget.isLandscape.toJS,
+          ).toDart.timeout(const Duration(seconds: 30));
+          success = result.toDart;
+        }
+      } catch (_) {
+        if (mounted && generation == _generation) _cancelPreview(id.toJS);
+      }
+      if (mounted && generation == _generation && !success) {
+        setState(() => _failed = true);
+      }
+    });
   }
 
   void _changePage(int delta) {
@@ -165,7 +187,7 @@ class _RealDocumentPreviewWidgetState extends State<RealDocumentPreviewWidget> {
     }
 
     // 2. If it is a PDF and we are rendering canvas view on web
-    if (doc.isPdf && _viewType != null) {
+    if (doc.isPdf && _canvasId != null) {
       return Container(
         width: widget.width,
         height: widget.height,
@@ -184,7 +206,26 @@ class _RealDocumentPreviewWidgetState extends State<RealDocumentPreviewWidget> {
         clipBehavior: Clip.antiAlias,
         child: Stack(
           children: [
-            Positioned.fill(child: HtmlElementView(viewType: _viewType!)),
+            Positioned.fill(
+              child: HtmlElementView(
+                key: ValueKey(_canvasId),
+                viewType: _viewType,
+                creationParams: _canvasId,
+              ),
+            ),
+            if (_failed)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: Colors.white,
+                  child: Center(
+                    child: IconButton(
+                      tooltip: 'Retry preview',
+                      icon: const Icon(Icons.refresh),
+                      onPressed: () => setState(_triggerRender),
+                    ),
+                  ),
+                ),
+              ),
             if (doc.pages > 1 && !widget.isThumbnail)
               Positioned(
                 bottom: 8,

@@ -13,6 +13,7 @@ from functools import wraps
 from starlette.concurrency import run_in_threadpool
 
 from app.config.settings import settings
+from app.config.security import guest_owner
 from app.db.models.document import Document, DocumentStatus
 from app.utils.errors import AppException
 from app.utils.crypto import compute_file_sha256
@@ -151,7 +152,7 @@ class DocumentService:
         document = Document(
             id=doc_id,
             user_id=user_id,
-            session_token=session_token,
+            session_token=guest_owner(session_token) if user_id is None and session_token else None,
             original_filename=original_filename,
             stored_filename=stored_filename,
             storage_key=storage_key,

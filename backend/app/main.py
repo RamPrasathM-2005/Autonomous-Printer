@@ -100,12 +100,13 @@ async def lifespan(app: FastAPI):
     keyring()
     Base.metadata.create_all(bind=engine)
     _sync_missing_columns()
-    from app.services.security_migration import migrate_security_state
+    from app.services.security_migration import migrate_security_state, migrate_guest_owners
     from app.config.database import SessionLocal
     with SessionLocal() as db:
         migrate_security_state(db)
         from app.services.storage_budget import migrate_storage_budget
         migrate_storage_budget(db)
+        migrate_guest_owners(db)
         from app.services.document_retention import backfill_holds
         backfill_holds(db)
     _ensure_admin_user()

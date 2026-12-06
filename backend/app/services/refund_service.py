@@ -20,6 +20,13 @@ REJECTED = "Gateway rejected refund: "
 REVIEW = "Manual review required. "
 
 
+def _release_refunded_document(db, order):
+    from app.db.models.document import Document
+    from app.services.document_retention import release_hold
+    document = db.query(Document).filter_by(id=order.document_id).with_for_update().populate_existing().first()
+    release_hold(db, document, order.id)
+
+
 def _utc(value):
     return value.replace(tzinfo=timezone.utc) if value and value.tzinfo is None else value
 
@@ -178,6 +185,7 @@ class RefundService:
             payment.status = PaymentStatus.REFUNDED
             if order.status in (OrderStatus.CANCELLED, OrderStatus.FAILED, OrderStatus.EXPIRED):
                 order.status = OrderStatus.REFUNDED
+            _release_refunded_document(db, order)
         elif entity.get("status") == "failed":
             # Bank-side failure after acceptance; the same refund id cannot be reused.
             refund.status = RefundStatus.FAILED
@@ -325,6 +333,7 @@ class RefundService:
         if order.status in [OrderStatus.FAILED, OrderStatus.EXPIRED, OrderStatus.CANCELLED]:
             validate_order_transition(order.status, OrderStatus.REFUNDED)
             order.status = OrderStatus.REFUNDED
+        _release_refunded_document(db, order)
 
         db.commit()
         db.refresh(refund)

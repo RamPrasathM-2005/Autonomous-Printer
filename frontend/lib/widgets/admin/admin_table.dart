@@ -5,7 +5,8 @@ import '../../config/theme.dart';
 /// A bounded viewport keeps wide tables scrollable without moving the page.
 class AdminTable extends StatefulWidget {
   final DataTable table;
-  const AdminTable({super.key, required this.table});
+  final bool compactRows;
+  const AdminTable({super.key, required this.table, this.compactRows = false});
 
   @override
   State<AdminTable> createState() => _AdminTableState();
@@ -20,12 +21,62 @@ class _AdminTableState extends State<AdminTable> {
     super.dispose();
   }
 
-  Widget _cell(Widget child) => child;
+  Widget _compactRow(DataRow row) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: row.cells.first.child),
+            row.cells.last.child,
+          ],
+        ),
+        for (var i = 1; i < row.cells.length - 1; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: DefaultTextStyle.merge(
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                    ),
+                    child: widget.table.columns[i].label,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 3,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: row.cells[i].child,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final source = widget.table;
+      if (widget.compactRows && constraints.maxWidth < 720) {
+        return Column(
+          children: [
+            for (final row in source.rows) ...[
+              _compactRow(row),
+              const Divider(height: 1),
+            ],
+          ],
+        );
+      }
       final table = DataTable(
         key: source.key,
         columns: source.columns,
@@ -47,7 +98,7 @@ class _AdminTableState extends State<AdminTable> {
                 cells: row.cells
                     .map(
                       (cell) => DataCell(
-                        _cell(cell.child),
+                        cell.child,
                         placeholder: cell.placeholder,
                         showEditIcon: cell.showEditIcon,
                         onTap: cell.onTap,

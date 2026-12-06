@@ -15,6 +15,7 @@ import '../models/document.dart';
 import '../models/order.dart';
 import '../models/payment.dart';
 import 'session_store.dart';
+import 'document_bytes_cache.dart';
 import 'customer_auth_service.dart';
 import 'api_error.dart';
 
@@ -130,6 +131,7 @@ class ApiService {
   }
 
   Future<void> endSession() async {
+    DocumentBytesCache.clear();
     try {
       _decode(
         await http
@@ -236,6 +238,31 @@ class ApiService {
           .timeout(const Duration(seconds: 8)),
     ),
   );
+
+  Future<bool> canReuseUpload(String id) async {
+    final response = await http
+        .get(
+          Uri.parse('$_baseUrl/api/documents/${Uri.encodeComponent(id)}'),
+          headers: await _headers(),
+        )
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode == 404 || response.statusCode == 410) return false;
+    return _decode(response)['status'] == 'ACTIVE';
+  }
+
+  Future<void> discardUpload(String id) async {
+    DocumentBytesCache.remove(id);
+    try {
+      await http
+          .delete(
+            Uri.parse('$_baseUrl/api/documents/${Uri.encodeComponent(id)}'),
+            headers: await _headers(),
+          )
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {
+      // The server also expires abandoned uploads if this request cannot reach it.
+    }
+  }
 
   Future<UploadedDocument> uploadDocumentBytes({
     required List<int> bytes,

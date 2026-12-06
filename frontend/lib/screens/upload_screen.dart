@@ -40,6 +40,7 @@ class SelectedDocItem {
   final int? pageCount;
   final bool scanned;
   final bool converted;
+  UploadedDocument? uploaded;
   bool isCompleted;
   String? error;
 
@@ -127,6 +128,10 @@ class _UploadScreenState extends State<UploadScreen>
 
   @override
   void dispose() {
+    for (final item in _selectedFiles) {
+      final doc = item.uploaded;
+      if (doc != null) DocumentBytesCache.remove(doc.id);
+    }
     _unregisterDrop();
     super.dispose();
   }
@@ -470,7 +475,8 @@ class _UploadScreenState extends State<UploadScreen>
 
   void _removeFile(int index) {
     setState(() {
-      _selectedFiles.removeAt(index);
+      final removed = _selectedFiles.removeAt(index).uploaded;
+      if (removed != null) _apiService.discardUpload(removed.id);
       _uploadError = null;
     });
   }
@@ -478,6 +484,10 @@ class _UploadScreenState extends State<UploadScreen>
   void _clearAllFiles() {
     if (_isUploading) return;
     setState(() {
+      for (final item in _selectedFiles) {
+        final doc = item.uploaded;
+        if (doc != null) _apiService.discardUpload(doc.id);
+      }
       _selectedFiles.clear();
       _uploadError = null;
     });
@@ -519,18 +529,28 @@ class _UploadScreenState extends State<UploadScreen>
           _uploadProgress = i / total;
         });
 
-        final doc =
-            await (widget.uploadDocument?.call(
-                  Uint8List.fromList(item.bytes),
-                  item.name,
-                ) ??
-                _apiService.uploadDocumentBytes(
-                  bytes: item.bytes,
-                  filename: item.name,
-                ));
-        DocumentBytesCache.put(doc.id, Uint8List.fromList(item.bytes));
+        final previous = item.uploaded;
+        final reusable =
+            previous != null &&
+            (widget.uploadDocument != null ||
+                await _apiService.canReuseUpload(previous.id));
         if (!mounted) return;
-
+        final doc = reusable
+            ? previous
+            : await (widget.uploadDocument?.call(
+                    Uint8List.fromList(item.bytes),
+                    item.name,
+                  ) ??
+                  _apiService.uploadDocumentBytes(
+                    bytes: item.bytes,
+                    filename: item.name,
+                  ));
+        if (!mounted) return;
+        if (previous != null && previous.id != doc.id) {
+          DocumentBytesCache.remove(previous.id);
+        }
+        item.uploaded = doc;
+        DocumentBytesCache.put(doc.id, Uint8List.fromList(item.bytes));
         setState(() {
           item.isCompleted = true;
           _uploadProgress = (i + 1) / total;
@@ -550,7 +570,17 @@ class _UploadScreenState extends State<UploadScreen>
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (ctx) => PrintOptionsScreen(documents: uploadedDocs),
+          builder: (ctx) => PrintOptionsScreen(
+            documents: uploadedDocs,
+            onRemoved: (id) {
+              if (!mounted) return;
+              setState(
+                () => _selectedFiles.removeWhere(
+                  (item) => item.uploaded?.id == id,
+                ),
+              );
+            },
+          ),
         ),
       );
     } catch (e) {
@@ -819,45 +849,11 @@ class _UploadScreenState extends State<UploadScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              '${_selectedFiles.length} file${_selectedFiles.length == 1 ? '' : 's'} selected',
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.textPrimary,
-              ),
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _formatFileSize(_totalSizeBytes),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.textMuted,
-                  ),
-                ),
-                if (!_isUploading) ...[
-                  const SizedBox(width: 12),
-                  TextButton(
-                    onPressed: _clearAllFiles,
-                    child: const Text(
-                      'Clear all',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.danger,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ),
+        if (_selectedFiles.length > 1)
+          Text(
+            _formatFileSize(_totalSizeBytes),
+            style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+          ),
         const SizedBox(height: 10),
         ListView.separated(
           shrinkWrap: true,

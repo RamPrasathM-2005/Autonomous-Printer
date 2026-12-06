@@ -49,11 +49,12 @@ def migrate(target_engine=None, *, schema_only=False):
     sync_schema(target_engine)
     if not schema_only:
         from sqlalchemy.orm import Session
-        from app.services.security_migration import migrate_security_state
+        from app.services.security_migration import migrate_security_state, migrate_guest_owners
         from app.services.storage_budget import migrate_storage_budget
         with Session(target_engine) as db:
             migrate_security_state(db)
             migrate_storage_budget(db)
+            migrate_guest_owners(db)
             from app.services.document_retention import backfill_holds
             backfill_holds(db)
     print("Database schema synchronized." if schema_only else

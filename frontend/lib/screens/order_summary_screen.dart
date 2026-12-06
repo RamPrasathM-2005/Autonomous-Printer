@@ -639,6 +639,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                 child: IgnorePointer(
                   child: RealDocumentPreview(
                     document: c.document,
+                    isLandscape: c.orientation == 'landscape',
                     isThumbnail: true,
                   ),
                 ),

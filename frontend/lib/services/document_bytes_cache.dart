@@ -13,5 +13,7 @@ class DocumentBytesCache {
 
   static bool has(String docId) => _cache.containsKey(docId);
 
+  static void remove(String docId) => _cache.remove(docId);
+
   static void clear() => _cache.clear();
 }

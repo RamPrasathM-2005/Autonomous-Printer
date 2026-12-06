@@ -9,6 +9,22 @@ import pytest
 from app.services import parser_sandbox as sandbox
 
 
+def test_prepare_preserves_mixed_orientation_in_merged_order(tmp_path):
+    from pypdf import PdfReader, PdfWriter
+    from app.services.document_inspector import process
+
+    source = tmp_path / "combined.pdf"
+    output = tmp_path / "prepared.pdf"
+    writer = PdfWriter()
+    writer.add_blank_page(400, 600)
+    writer.add_blank_page(600, 400)
+    writer.add_blank_page(400, 600).rotate(90)
+    writer.write(source)
+    process({"operation": "prepare", "path": source, "output": output,
+             "settings": {"orientation": "portrait", "items": [{"pages": 1}, {"pages": 2}]}})
+    assert [page.rotation for page in PdfReader(output).pages] == [0, 0, 90]
+
+
 def test_missing_both_sandboxes_fails_closed(monkeypatch, tmp_path):
     monkeypatch.setattr(sandbox, 'landlock_available', lambda: False)
     monkeypatch.setattr(sandbox.shutil, 'which', lambda _: None)

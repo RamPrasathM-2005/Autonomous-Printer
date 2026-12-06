@@ -250,6 +250,9 @@ class CupsService:
         printable_file = self.prepare_printable_file(file_path, settings)
         self.last_prepared_file = printable_file if printable_file != file_path else None
         options = self.build_cups_options(settings)
+        # The prepared PDF already carries the requested orientation per page.
+        if printable_file != file_path:
+            options.pop("orientation-requested", None)
 
         # Dynamic printer selection
         target_printer = settings.get("cups_printer_name") or settings.get("printer_name") or self.printer_name
