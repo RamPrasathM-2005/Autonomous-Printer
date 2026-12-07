@@ -124,11 +124,11 @@ def sync_dependencies(with_agent=True):
     stamp_file.write_text(current_hash)
 
 
-def find_available_port(start_port=3000, max_attempts=10):
+def find_available_port(start_port=3000, max_attempts=10, host="127.0.0.1"):
     for p in range(start_port, start_port + max_attempts):
         with socket.socket() as sock:
             try:
-                sock.bind(("127.0.0.1", p))
+                sock.bind((host, p))
             except OSError:
                 continue
             return p
@@ -167,8 +167,22 @@ def serve(hot=False, force=False, with_agent=True, server=False, port=None):
             raise RuntimeError('Local simulation requires development mode and Razorpay test keys, never live payments.')
 
     frontend_port = port or int(os.environ.get("FRONTEND_PORT", 0))
-    if not frontend_port:
-        frontend_port = find_available_port(3000)
+    if frontend_port:
+        # Match the frontend's LAN listener, and fail before an expensive build.
+        try:
+            with socket.socket() as sock:
+                sock.bind(("0.0.0.0", frontend_port))
+        except OSError as error:
+            raise RuntimeError(
+                f"Frontend port {frontend_port} is occupied or blocked by Windows. "
+                "Choose another --port, or unset FRONTEND_PORT and omit --port "
+                "to select an available port automatically."
+            ) from error
+    else:
+        # Windows can reserve whole port ranges, including 3000-3009.
+        frontend_port = find_available_port(3000, 1000, host="0.0.0.0")
+        if frontend_port != 3000:
+            print(f"Port 3000 unavailable; local frontend uses {frontend_port}.", flush=True)
     os.environ["FRONTEND_PORT"] = str(frontend_port)
     local_env = local_runtime_environment(backend_values, frontend_port)
 

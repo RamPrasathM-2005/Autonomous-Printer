@@ -7,6 +7,33 @@ import pytest
 from scripts import project
 
 
+def test_port_selection_skips_windows_reserved_range_on_listener_host(monkeypatch):
+    sock = Mock()
+    sock.__enter__ = Mock(return_value=sock)
+    sock.__exit__ = Mock(return_value=False)
+    sock.bind.side_effect = [PermissionError(10013, 'Reserved port')] * 58 + [None]
+    monkeypatch.setattr(project.socket, 'socket', Mock(return_value=sock))
+
+    assert project.find_available_port(3000, 1000, host='0.0.0.0') == 3058
+    assert all(call.args[0][0] == '0.0.0.0' for call in sock.bind.call_args_list)
+
+
+def test_explicit_blocked_frontend_port_fails_before_build(monkeypatch):
+    monkeypatch.setattr(project, 'PYTHON', Path(sys.executable))
+    monkeypatch.setattr(project, 'sync_dependencies', Mock())
+    sock = Mock()
+    sock.__enter__ = Mock(return_value=sock)
+    sock.__exit__ = Mock(return_value=False)
+    sock.bind.side_effect = PermissionError(10013, 'Reserved port')
+    monkeypatch.setattr(project.socket, 'socket', Mock(return_value=sock))
+    build = Mock()
+    monkeypatch.setattr(project, 'build', build)
+
+    with pytest.raises(RuntimeError, match='Frontend port 3000.*blocked'):
+        project.serve(port=3000, with_agent=False)
+    build.assert_not_called()
+
+
 @pytest.mark.parametrize("entry,args,server,with_agent", [
     ("run-local.py", [], False, True),
     ("run-local.py", ["run", "--no-agent"], False, False),

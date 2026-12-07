@@ -1,7 +1,9 @@
 import 'app_scaffold.dart';
+
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../screens/about_screen.dart';
 
 class HelpAction extends StatelessWidget {
   const HelpAction({super.key});
@@ -101,6 +103,23 @@ class HelpScreen extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 32),
+              Text('About', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 12),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.info_outline_rounded),
+                  title: const Text('About Achuppori'),
+                  subtitle: const Text('Meet the developers'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const AboutScreen(),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
