@@ -118,3 +118,5 @@ docs/Autonomous_Printer_Architecture_and_Developer_Handbook.pdf
 # Local browser verification artifacts
 .playwright-cli/
 output/playwright/
+# Local release handoff notes
+/docs/HANDOFF_NEXT_RELEASE.md
