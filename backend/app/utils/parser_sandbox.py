@@ -10,12 +10,31 @@ import threading
 from pathlib import Path
 
 _slots = threading.BoundedSemaphore(2)
+_preview_waiters = threading.BoundedSemaphore(8)
+_PREVIEW_WAIT_SECONDS = 8
 MAX_OUTPUT = 100 * 1024 * 1024
 
 
+class ParserBusyError(ValueError):
+    """No parser slot could be acquired within the operation's wait budget."""
+
+
+def _acquire_slot(operation):
+    if _slots.acquire(blocking=False):
+        return
+    # A document list can request several thumbnails at once. Bound both the
+    # wait and the number of waiting requests while keeping two parser workers.
+    if operation != 'preview' or not _preview_waiters.acquire(blocking=False):
+        raise ParserBusyError('Document processors are busy.')
+    try:
+        if not _slots.acquire(timeout=_PREVIEW_WAIT_SECONDS):
+            raise ParserBusyError('Document processors are busy.')
+    finally:
+        _preview_waiters.release()
+
+
 def run_parser(payload, output=None):
-    if not _slots.acquire(blocking=False):
-        raise ValueError('Document processors are busy.')
+    _acquire_slot(payload.get('operation'))
     try:
         with tempfile.TemporaryDirectory(prefix='achuppori-parser-') as folder:
             workspace = Path(folder)

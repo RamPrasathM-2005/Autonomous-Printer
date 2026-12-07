@@ -5,6 +5,7 @@ selection, release and refunds.
 """
 
 MESSAGES = {
+    "PREVIEW_BUSY": "Previews are busy. Try again shortly.",
     # One order is printed by one printer type.
     "MIXED_COLOUR": "Colour and black and white files need separate orders. Use one colour setting for all files.",
     "MIXED_PAPER_SIZE": "Files with different paper sizes need separate orders. Use one paper size for all files.",

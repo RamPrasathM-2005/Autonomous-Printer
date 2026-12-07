@@ -216,6 +216,7 @@ class ApiError implements Exception {
     'OTP_NOT_FOUND' => 'Request a verification code before continuing.',
     'PATH_TRAVERSAL_DETECTED' =>
       'This file cannot be accessed. Select a valid document.',
+    'PREVIEW_BUSY' => 'Previews are busy. Try again shortly.',
     'PREVIEW_TOO_LARGE' =>
       'This document is too large to preview. Try a smaller file.',
     'PRINTER_LOCKED' =>

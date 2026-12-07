@@ -80,7 +80,6 @@ def get_document_preview(
     """
     from fastapi.responses import Response, FileResponse
     from app.services.storage_service import storage_service
-    import fitz
     dpi = max(36, min(dpi, 200))
 
     doc = db.query(Document).filter(Document.id == document_id).first()
@@ -105,12 +104,15 @@ def get_document_preview(
     if mime == "application/pdf" or file_path.suffix.lower() == ".pdf":
         import tempfile
         from pathlib import Path
-        from app.utils.parser_sandbox import run_parser
+        from app.utils.messages import message
+        from app.utils.parser_sandbox import ParserBusyError, run_parser
         try:
             with tempfile.TemporaryDirectory(dir=storage_service.get_temp_dir()) as folder:
                 output = Path(folder) / 'preview.png'
                 run_parser({'operation': 'preview', 'path': file_path, 'page': page, 'dpi': dpi}, output)
                 return Response(content=output.read_bytes(), media_type='image/png')
+        except ParserBusyError:
+            raise AppException(503, 'PREVIEW_BUSY', message('PREVIEW_BUSY'))
         except (ValueError, TimeoutError):
             raise AppException(413, 'PREVIEW_TOO_LARGE', 'Document cannot be rendered within processing limits.')
     else:
