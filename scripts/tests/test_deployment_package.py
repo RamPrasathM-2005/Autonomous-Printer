@@ -3,6 +3,7 @@ import argparse
 import importlib.util
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
@@ -12,6 +13,38 @@ spec.loader.exec_module(packager)
 
 
 class DeploymentPackageTests(unittest.TestCase):
+    def test_web_copy_skips_hidden_components_only_in_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / '.build'
+            for name in ('.last_build_id', '.env', 'assets/.cache/data', 'assets/.env.example', 'assets/icon.png'):
+                path = source / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'test')
+            stage = root / 'stage'
+            packager.copy_tree(source, stage / 'web', skip_hidden=True)
+            for name in ('web/env.json', 'backend/main.py', 'print-agent/.env.example'):
+                path = stage / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'test')
+            archive = root / 'release.zip'
+            packager.write_release_zip(stage, archive)
+            with zipfile.ZipFile(archive) as z:
+                self.assertCountEqual(z.namelist(), [
+                    'web/assets/icon.png', 'web/env.json', 'backend/main.py', 'print-agent/.env.example'])
+
+    def test_sensitive_staged_files_never_publish_archive(self):
+        for name in ('.env', '.git/HEAD', 'backend.env', 'dump.SQL.gz', 'data.db', 'a.pem',
+                     'a.KEY', 'server.py', 'data.sqlite3', 'config.bak', 'debug.log'):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                path = root / 'stage/web/flutter-assets-test/assets' / name
+                path.parent.mkdir(parents=True)
+                path.write_bytes(b'test')
+                with self.assertRaisesRegex(ValueError, 'Sensitive file'):
+                    packager.write_release_zip(root / 'stage', root / 'release.zip')
+                self.assertEqual(list(root.iterdir()), [root / 'stage'])
+
     def test_apk_size_limit_uses_decimal_megabytes(self):
         with tempfile.TemporaryDirectory() as folder:
             apk = Path(folder) / 'achuppori.apk'

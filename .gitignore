@@ -106,6 +106,7 @@ graphify-out/
 /deploy/apache/*
 !/deploy/apache/achuppori-subpath.conf
 !/deploy/apache/achuppori-cache-only.conf
+!/deploy/apache/achuppori-deny-sensitive.conf
 !/deploy/apache/achuppori-maintenance.conf
 backups/
 release-artifacts/

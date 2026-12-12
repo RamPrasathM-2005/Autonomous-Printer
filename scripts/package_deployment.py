@@ -23,8 +23,10 @@ def safe_file(path):
             and path.suffix not in {'.pyc', '.db', '.sqlite', '.sqlite3', '.log'})
 
 
-def copy_tree(source, target):
+def copy_tree(source, target, *, skip_hidden=False):
     for path in source.rglob('*'):
+        if skip_hidden and any(part.startswith('.') for part in path.relative_to(source).parts):
+            continue
         if path.is_file() and safe_file(path):
             destination = target / path.relative_to(source)
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -32,6 +34,22 @@ def copy_tree(source, target):
                 destination.write_text(path.read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
             else:
                 shutil.copyfile(path, destination)
+
+
+def write_release_zip(stage, archive):
+    # Only publish the final filename after checking the actual ZIP entries.
+    with tempfile.TemporaryDirectory(dir=archive.parent) as tmp:
+        candidate = Path(tmp) / archive.name
+        with zipfile.ZipFile(candidate, 'w', zipfile.ZIP_DEFLATED) as z:
+            for path in sorted(stage.rglob('*')):
+                if path.is_file():
+                    z.write(path, path.relative_to(stage).as_posix())
+        with zipfile.ZipFile(candidate) as z:
+            for name in z.namelist():
+                # Match nested assets and backup suffixes, but allow public env.json.
+                if re.match(r'(?i)^web/(?:[^/]+/)*(?:\.|[^/]+\.(?:env|sql|db|sqlite3?|pem|key|py|pyc|log|bak)(?:[./]|$))', name):
+                    raise ValueError(f'Sensitive file in public web archive: {name}')
+        candidate.rename(archive)
 
 
 def stage_host_tools(target, image):
@@ -147,7 +165,8 @@ def main():
         if args.existing_nec:
             for name in ('docker/compose.yaml', 'docker/achuppori', 'docker/agent.env.example',
                          'docker/backend.env.example', 'apache/achuppori-cache-only.conf',
-                         'apache/achuppori-maintenance.conf', 'web/retired-bootstrap.js',
+                         'apache/achuppori-maintenance.conf', 'apache/achuppori-deny-sensitive.conf',
+                         'web/retired-bootstrap.js',
                          'sql/create-super-admin.sql'):
                 dest = stage / 'deploy' / name
                 dest.parent.mkdir(parents=True, exist_ok=True)
@@ -166,7 +185,7 @@ def main():
             copy_tree(ROOT / 'print-agent' / folder, stage / 'print-agent' / folder)
         shutil.copyfile(ROOT / 'print-agent/requirements.txt', stage / 'print-agent/requirements.txt')
         shutil.copyfile(ROOT / 'deploy/docker/agent.env.example', stage / 'print-agent/.env.example')
-        copy_tree(web, stage / 'web')
+        copy_tree(web, stage / 'web', skip_hidden=True)
         asset_directory = version_web_assets(stage / 'web')
         (stage / 'web/downloads').mkdir(exist_ok=True)
         if args.apk:
@@ -213,10 +232,7 @@ def main():
         files = sorted(path for path in stage.rglob('*') if path.is_file())
         manifest = ''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(stage).as_posix()}\n' for p in files)
         (stage / 'SHA256SUMS').write_text(manifest, encoding='utf-8', newline='\n')
-        with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as z:
-            for path in sorted(stage.rglob('*')):
-                if path.is_file():
-                    z.write(path, path.relative_to(stage).as_posix())
+        write_release_zip(stage, archive)
     checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
     archive.with_suffix('.zip.sha256').write_text(f'{checksum}  {archive.name}\n', encoding='ascii', newline='\n')
     print(f'Release: {archive}\nSHA256: {checksum}')

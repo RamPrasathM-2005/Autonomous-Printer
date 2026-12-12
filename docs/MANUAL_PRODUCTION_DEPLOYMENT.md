@@ -14,6 +14,8 @@ This release goes live with **real Razorpay payments**. It wipes all pre-launch 
 | Backups | `/var/backups/achuppori/` |
 | Previous release | `release-20261124-r2` |
 
+**For new bundles only:** The original December 4 ZIP predates the sensitive-file rule. Use a newly packaged release for the Apache steps below. Do not repeat the pre-launch data reset on a live installation.
+
 ## How the Cloudflare cache problem is handled
 
 Cloudflare kept serving files from earlier deployments. This release fixes that in the URLs and headers, so nobody needs to purge Cloudflare.
@@ -312,6 +314,13 @@ if sudo test -e "$CACHE"; then sudo cp -a "$CACHE" "$REC/cache.conf.before"; fi
 if sudo test -e /etc/apache2/conf-enabled/achuppori-cache-only.conf; then sudo touch "$REC/cache.was-enabled"; fi
 sudo install -m 0644 "$NEW/deploy/apache/achuppori-cache-only.conf" "$CACHE"
 sudo a2enconf achuppori-cache-only
+
+# Block hidden paths and sensitive files before reloading Apache.
+DENY=/etc/apache2/conf-available/achuppori-deny-sensitive.conf
+if sudo test -e "$DENY"; then sudo cp -a "$DENY" "$REC/deny.conf.before"; fi
+if sudo test -e /etc/apache2/conf-enabled/achuppori-deny-sensitive.conf; then sudo touch "$REC/deny.was-enabled"; fi
+sudo install -m 0644 "$NEW/deploy/apache/achuppori-deny-sensitive.conf" "$DENY"
+sudo a2enconf achuppori-deny-sensitive
 sudo apache2ctl configtest
 sudo systemctl reload apache2
 
@@ -327,6 +336,15 @@ Next, the public check through Cloudflare. No purge is needed.
 
 ```bash
 python3.12 "$NEW/scripts/verify_served_release.py" --web "$NEW_WEB" --release "$R" --route public --payment-mode live
+
+# Require an explicit denial at both Apache and Cloudflare. Never print the body.
+for route in origin curl; do
+  for path in .env .git/HEAD .last_build_id "$ASSETS/.last_build_id" assets/test.sql test.db test.pem test.key test.py; do
+    code=$("$route" -sS --max-time 25 -o /dev/null -w '%{http_code}' "$SITE/$path")
+    printf '%s %s %s\n' "$route" "$path" "$code"
+    if [ "$code" != 403 ]; then echo "Keep writes paused. Check Apache and edge caching."; exit 1; fi
+  done
+done
 ```
 
 A `WARNING: Cloudflare still holds an old /achuppori/ page` line is acceptable. Browsers that get the old page move to the new build by themselves. Any `Verification failed` line is not acceptable: keep the write gate on and use the table at the end.
@@ -376,7 +394,7 @@ sudo unlink "$GATE"
 | `/health/live` passes but `/health` is 503 | `new ps`, `new logs --tail=60 worker`, `new exec -T worker python -m app.services.worker_health`. Readiness needs one successful worker pass. |
 | Admin sign-in says staff sign-in is unavailable | `STAFF_ACCESS_REQUIRED=false` is missing from `$ENV_FILE`. Add it, then run `new up -d --no-build --pull never --wait api worker`. |
 | Origin check fails with a healthy loopback API | `sudo apache2ctl -S`, `new logs --tail=60 api`, `sudo journalctl -u apache2 -n 40`. The vhost proxies `/achuppori/api/` and `/achuppori/health` to `127.0.0.1:8010`. |
-| `configtest` fails after installing the cache file | `sudo a2disconf achuppori-cache-only`, then restore `$REC/cache.conf.before` if it exists and re-enable it only if `$REC/cache.was-enabled` exists. Then `configtest` and reload. The site keeps working without the file. |
+| `configtest` fails after installing either Apache file | Keep writes paused. Disable the affected config with `sudo a2disconf achuppori-deny-sensitive` or `sudo a2disconf achuppori-cache-only`. Restore its saved `$REC/deny.conf.before` or `$REC/cache.conf.before` if present and re-enable it if its corresponding `.was-enabled` marker exists. Fix the error, repeat the install and run `configtest` before reloading. |
 | Public check reports `HIT` on a fixed-name file | The college zone has a rule that overrides origin headers for that path. Users still get the new app through `?v=`. Ask the Cloudflare administrator to apply [the bypass rule](CLOUDFLARE_CACHE_RULE.md) when they can. |
 | Webhook shows failures in Razorpay | The URL must be exactly `https://nec.edu.in/achuppori/api/payments/webhook` in **Live** mode, and `RAZORPAY_WEBHOOK_SECRET` must be the live webhook's secret. Restart the services after fixing `$ENV_FILE`. |
 
