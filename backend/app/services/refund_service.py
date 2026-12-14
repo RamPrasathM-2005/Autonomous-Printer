@@ -97,8 +97,15 @@ class RefundService:
         success = True
         for order_id, refund_id in pending:
             try:
-                if RefundService._reconcile_one(db, gateway, order_id, refund_id) is False:
+                RefundService._reconcile_one(db, gateway, order_id, refund_id)
+            except AppException as exc:
+                db.rollback()
+                if exc.error_code in ("REFUND_REVIEW_REQUIRED", "REFUND_NOT_ELIGIBLE"):
+                    # Retrying cannot settle contradictory evidence. Staff see it in reconciliation.
+                    RefundService._hold_for_review(db, order_id, refund_id, exc.message)
+                elif exc.error_code != "REFUND_DELAYED":
                     success = False
+                log.warning("Refund reconciliation deferred for %s (%s)", refund_id, exc.error_code)
             except Exception as exc:
                 success = False
                 db.rollback()
@@ -127,10 +134,7 @@ class RefundService:
             validate_refund_transition(refund.status, RefundStatus.PENDING)
             refund.status = RefundStatus.PENDING
             db.commit()
-            try:
-                RefundService.process_refund(db, order_id, refund.reason)
-            except AppException:
-                return False
+            RefundService.process_refund(db, order_id, refund.reason)
             return
         if refund.status == RefundStatus.PENDING:
             # Never-submitted intents are durable even if the request or worker
@@ -167,7 +171,7 @@ class RefundService:
                 entity = matches[0]
             else:
                 db.commit()
-                return False
+                return
         if (not isinstance(entity, dict) or not payment or
                 not re.fullmatch(r"rfnd_[A-Za-z0-9]+", str(entity.get("id", ""))) or
                 (refund.razorpay_refund_id and entity.get("id") != refund.razorpay_refund_id) or
@@ -192,7 +196,16 @@ class RefundService:
             refund.error_message = "Gateway reports refund failed. Manual review required."
             _audit(db, "REFUND_FAILED_AT_GATEWAY", order, refund, entity.get("id"))
         db.commit()
-        return refund.status != RefundStatus.FAILED
+
+    @staticmethod
+    def _hold_for_review(db, order_id, refund_id, detail):
+        refund = db.query(Refund).filter(Refund.id == refund_id).with_for_update().populate_existing().first()
+        if refund and refund.status != RefundStatus.COMPLETED:
+            refund.status = RefundStatus.FAILED
+            refund.error_message = REVIEW + detail
+            refund.next_attempt_at = None
+            _audit(db, "REFUND_REVIEW_REQUIRED", db.get(Order, order_id), refund, detail)
+        db.commit()
 
     @staticmethod
     def request_refund(db: Session, order_id: str, reason: str = "Print failed", amount=None) -> Refund:

@@ -43,6 +43,7 @@ Printing on campus used to mean carrying a pen drive to a shop or a department o
 - Printer, station, department and user management with search and filters.
 - Pricing control per page, for colour and black and white.
 - Reports of completed prints only: pages and revenue per department and per printer, exportable for college records.
+- Reconciliation of every payment with Razorpay settlements and the college bank statement.
 - An audit log of payments, refunds and administrative actions.
 
 ## How the parts fit together
@@ -68,7 +69,7 @@ Department print station (Raspberry Pi + touchscreen)
 | --- | --- | --- |
 | Web and Android app | Flutter | Student ordering, payment and the administrator dashboard |
 | Backend API | FastAPI (Python) | Orders, documents, payments, release codes, reports |
-| Worker | Python | Emails, automatic refunds, file cleanup |
+| Worker | Python | Payment and refund checks, settlements, emails, file cleanup |
 | Print agent | Python, Flask, CUPS | Runs on each station, takes codes and drives the printer |
 
 ## Security in short
@@ -82,7 +83,14 @@ More detail is in [docs/SECURITY.md](docs/SECURITY.md).
 
 ## For developers
 
-Setup, testing and deployment steps are in [docs/DEVELOPMENT_AND_DEPLOYMENT.md](docs/DEVELOPMENT_AND_DEPLOYMENT.md). The full design is described in the [architecture and developer handbook](docs/SOFTWARE_ARCHITECTURE_AND_DEVELOPER_HANDBOOK.md).
+| Guide | For |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the parts work together |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Running and testing locally, shipping a change |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | The college server: `sudo achuppori update` |
+| [docs/PRINT_STATION.md](docs/PRINT_STATION.md) | Raspberry Pi stations: `achuppori-agent` |
+| [docs/PAYMENTS.md](docs/PAYMENTS.md) | Payment checks, refunds and bank reconciliation |
+| [docs/README.md](docs/README.md) | Index of every guide and record |
 
 ## License and ownership
 

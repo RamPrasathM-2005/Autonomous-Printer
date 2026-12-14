@@ -215,14 +215,15 @@ def test_heartbeat_sync_flags_mismatches_and_records_discovered(client: TestClie
     hb_res = client.post("/api/agent/heartbeat", headers=agent_headers, json=heartbeat_payload)
     assert hb_res.status_code == 200
 
-    # Verify Admin Get Printers shows the IP Mismatch flagged
+    # The record follows the station's queue, e.g. after a DHCP address change.
     printers_res = client.get("/api/admin/printers", headers=admin_headers)
     assert printers_res.status_code == 200
     printers = printers_res.json()
 
     target_printer = next(p for p in printers if p["cups_printer_name"] == "Printer_Registered_A")
-    assert target_printer["has_mismatch"] is True
-    assert "IP Mismatch" in target_printer["mismatch_details"]
+    assert target_printer["has_mismatch"] is False
+    assert target_printer["ip_address"] == "192.168.1.105"
+    assert target_printer["device_uri"] == "socket://192.168.1.105:9100"
 
     # Verify that the backend DID NOT automatically create a Printer record for New_Unknown_Printer
     assert not any(p["cups_printer_name"] == "New_Unknown_Printer" for p in printers)
@@ -307,3 +308,20 @@ def test_admin_print_agents_and_discovery_dismiss(client: TestClient, admin_toke
     # Delete agent
     del_agent = client.delete("/api/admin/print-agents/AGENT-NEW-99", headers=headers)
     assert del_agent.status_code == 200
+
+
+def test_vanished_and_registered_discoveries_are_removed(client: TestClient, db_session: Session, test_print_server):
+    from app.db.models.discovered_printer import DiscoveredPrinter
+    headers = {"Authorization": "Bearer test-agent-device-token-secret"}
+
+    def beat(*names):
+        response = client.post("/api/agent/heartbeat", headers=headers, json={
+            "printerState": "READY", "paperState": "AVAILABLE",
+            "printers": [{"cups_printer_name": name, "device_uri": "ipp://192.168.1.9/ipp/print",
+                          "ip_address": "192.168.1.9", "status": "DISCOVERED", "jobs": 0} for name in names]})
+        assert response.status_code == 200
+        db_session.expire_all()
+        return sorted(d.cups_printer_name for d in db_session.query(DiscoveredPrinter))
+    assert beat("Lab_A_12345678", "Lab_B_12345678") == ["Lab_A_12345678", "Lab_B_12345678"]
+    assert beat("Lab_B_12345678") == ["Lab_B_12345678"]
+    assert beat("Lab_B_12345678", "HP_LaserJet_400_M401dn_F36EC0") == ["Lab_B_12345678"]

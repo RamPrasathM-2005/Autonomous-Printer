@@ -69,3 +69,24 @@ def test_existing_offline_job_reports_pause_then_completion_without_resubmit(mon
     assert service.monitor_job('6', on_status_callback=callback, target_printer='HP') == 'COMPLETED'
     assert callback.call_args.kwargs['error_code'] == 'OFFLINE'
     conn.printFile.assert_not_called()
+
+
+def test_queue_follows_printer_to_its_new_dhcp_address(monkeypatch):
+    run = Mock(return_value=Mock(stdout='Library Toshiba\tipp://toshiba.local:631/ipp/print\n', returncode=0))
+    monkeypatch.setattr('app.services.printer_discovery.subprocess.run', run)
+    monkeypatch.setattr('socket.gethostbyname', lambda host: '192.168.1.40')
+    discovery = PrinterDiscovery()
+    moved = discovery.scan()
+    # The queue was created when the printer had another address.
+    queue = 'Library_Toshiba_' + '0' * 8
+    assert discovery.follow(queue, 'ipp://192.168.1.23/ipp/print', moved) == (
+        'ipp://192.168.1.40/ipp/print', '192.168.1.40')
+    assert run.call_args.args[0][-4:] == ['-p', queue, '-v', 'ipp://192.168.1.40/ipp/print']
+    # Unchanged, socket-based, manually named or ambiguous queues are left alone.
+    calls = run.call_count
+    assert discovery.follow(queue + 'x', 'ipp://192.168.1.23/ipp/print', moved) is None
+    assert discovery.follow('Library_Toshiba_11111111', 'ipp://192.168.1.40/ipp/print', moved) is None
+    assert discovery.follow('Library_Toshiba_22222222', 'socket://192.168.1.23:9100', moved) is None
+    assert discovery.follow('Front_desk', 'ipp://192.168.1.23/ipp/print', moved) is None
+    assert discovery.follow('Library_Toshiba_33333333', 'ipp://192.168.1.23/ipp/print', moved * 2) is None
+    assert run.call_count == calls

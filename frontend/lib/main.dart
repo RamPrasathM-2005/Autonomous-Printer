@@ -8,6 +8,7 @@ import 'screens/admin_login_screen.dart';
 import 'screens/admin/admin_dashboard_screen.dart';
 import 'screens/admin/departments_screen.dart';
 import 'screens/admin/reports_screen.dart';
+import 'screens/admin/reconciliation_screen.dart';
 import 'screens/admin/printers_screen.dart';
 import 'screens/admin/users_screen.dart';
 import 'screens/admin/settings_screen.dart';
@@ -61,6 +62,8 @@ class PrintApp extends StatelessWidget {
           '/admin/printers': (_) => _adminPage(const PrintersScreen()),
           '/admin/users': (_) => _adminPage(const UsersScreen()),
           '/admin/settings': (_) => _adminPage(const SettingsScreen()),
+          '/admin/reconciliation': (_) =>
+              _adminPage(const ReconciliationScreen()),
           '/admin/reports': (context) =>
               _reportsPage(ModalRoute.of(context)?.settings.arguments),
         },
@@ -107,6 +110,12 @@ class PrintApp extends StatelessWidget {
         if (clean == '/admin/reports') {
           return MaterialPageRoute(
             builder: (_) => _reportsPage(settings.arguments),
+            settings: settings,
+          );
+        }
+        if (clean == '/admin/reconciliation') {
+          return MaterialPageRoute(
+            builder: (_) => _adminPage(const ReconciliationScreen()),
             settings: settings,
           );
         }

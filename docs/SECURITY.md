@@ -10,7 +10,7 @@ The database stores server-priced orders, an immutable rendered PDF hash, provid
 
 Callback verification checks HMAC using the **stored** Razorpay order ID, then fetches current payment/order records over authenticated HTTPS. Full captured amount/currency/order/receipt must match. Authorized, failed, mismatched, replayed-on-another-order, or refunded payments cannot authorize a new print. Duplicate capture cannot issue another OTP/job. Webhooks require raw-body HMAC in all environments, deduplicate event IDs and payload hashes, persist before acknowledging, and are retried by a separate worker. Out-of-order failure events never roll back a later successful capture.
 
-A payment intent is committed before a provider order POST. An ambiguous result is recovered by its unique receipt instead of issuing another POST. Refund dispatch is committed before POST and never blindly resubmitted after an uncertain result. Provider-side confirmation is required for refund completion. Local payment reconciliation verifies capture/refund state; **it is not settlement-to-bank reconciliation or a complete accounting ledger**. Reconcile Razorpay settlement reports, fees, disputes, and your bank separately.
+A payment intent is committed before a provider order POST. An ambiguous result is recovered by its unique receipt instead of issuing another POST. Refund dispatch is committed before POST and never blindly resubmitted after an uncertain result. Provider-side confirmation is required for refund completion. Payment capture and refund state are reconciled continuously; settlements and bank credits are reconciled on the Reconciliation page ([PAYMENTS.md](PAYMENTS.md)). Disputes are handled in the Razorpay dashboard.
 
 MySQL READ COMMITTED, explicit row locks, unique constraints, idempotency keys, and a singleton worker coordinate concurrent requests. No browser override can mark an order paid or completed. Agent compromise or administrator/database access is outside the browser trust boundary; protect those credentials and hosts accordingly.
 
@@ -65,7 +65,7 @@ Automated tests cover hostile settings/prices, session ownership, callback proof
 - Signed local webhook injection against the real MySQL-backed API: accepted and processed by the worker, duplicate acknowledged, forged signature rejected. This does not test external Razorpay delivery to public HTTPS.
 - Python installed-dependency audit after replacing python-jose/ecdsa with PyJWT and upgrading pip: no known vulnerabilities reported. Audits are time-specific, not a security guarantee.
 
-Web checkout is implemented; native mobile checkout and bank settlement reconciliation remain outside this verified path. See the deployment steps above before using live credentials.
+Web checkout is implemented; native mobile checkout remains outside this verified path. See the deployment steps above before using live credentials.
 
 Release codes remain hidden in customer order lists, recovery responses and OTP responses until the customer confirms the printer. Confirmation rotates existing codes and queues the release-code email. Station release requires the persisted printer lock and matching queue. The notification worker discards obsolete or unlocked release-code notifications before SMTP delivery.
 
@@ -81,6 +81,7 @@ Uploads have shared per-owner and per-IP count and byte limits, an ASGI body lim
 Apache headers are scoped to Achuppori in the supplied include; API/local preview responses also carry CSP, framing, MIME, referrer and permissions controls. HSTS applies to the entire host even when emitted on a subpath: review the college HTTPS policy before enabling that header. Camera permission remains available for scanning. Razorpay's provider-managed checkout URL remains a third-party trust dependency, restricted by CSP; pinning an invented SRI digest would break payments when the provider updates its script. All enabled checkout methods still need a staging browser test under the enforced policy.
 
 See [SECURITY_FIXES_2026-11-27.md](SECURITY_FIXES_2026-11-27.md) for tested scope and remaining deployment checks.
+
 
 
 The Pi parser selects Landlock when the running kernel exposes its ABI. Kernels without Landlock use Bubblewrap's empty mount namespace with read-only Python/system libraries, a single writable temporary document workspace, private network/PID/user namespaces and dropped capabilities. The worker still applies seccomp and CPU/address-space/file-size limits. No unconfined fallback is allowed. New installations and the parser repair command run a synthetic PDF preparation self-test as ExecStartPre under the service's actual restrictions. This check prints no page and makes no backend/payment requests. Bubblewrap requires working unprivileged user namespaces; startup fails if neither isolation mechanism works.

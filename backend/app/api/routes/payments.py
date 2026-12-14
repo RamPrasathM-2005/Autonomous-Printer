@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Request, Header, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from typing import Optional
 
@@ -7,6 +8,7 @@ from app.db.session import get_db
 from app.schemas.payment import PaymentCreateRequest, PaymentCreateResponse, PaymentVerifyRequest
 from app.services.payment_service import payment_service
 from app.api.customer_access import customer_access
+from app.utils.rate_limit import auth_limiter
 
 router = APIRouter(prefix="/api/payments", tags=["Payments"])
 
@@ -29,6 +31,7 @@ def create_payment(
     Public payment initiation - no login required.
     Initializes a Razorpay order for the requested print order.
     """
+    auth_limiter.check(("payment", req.orderId), limit=60, window=60, db=db)
     res = payment_service.create_payment(
         db=db,
         order_id=req.orderId,
@@ -45,6 +48,7 @@ def verify_payment(
     Verifies / confirms payment and transitions order to WAITING_FOR_OTP,
     automatically generating the 6-digit release OTP.
     """
+    auth_limiter.check(("payment", req.orderId), limit=60, window=60, db=db)
     res = payment_service.verify_or_confirm_payment(
         db=db,
         order_id=req.orderId,
@@ -73,6 +77,7 @@ def reconcile_payment(
             message="orderId is required."
         )
 
+    auth_limiter.check(("payment", str(order_id)), limit=60, window=60, db=db)
     result = payment_service.reconcile_payment(db, order_id)
     db.commit()
     return result
@@ -84,9 +89,5 @@ async def razorpay_webhook(
     db: Session = Depends(get_db)
 ):
     raw_body = await request.body()
-    result = payment_service.handle_webhook(
-        db=db,
-        raw_body=raw_body,
-        signature=x_razorpay_signature
-    )
-    return result
+    # Database and gateway calls block, so they must not run on the event loop.
+    return await run_in_threadpool(payment_service.handle_webhook, db, raw_body, x_razorpay_signature)

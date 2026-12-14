@@ -24,6 +24,8 @@ class Payment(Base):
     currency = Column(String(10), default="INR", nullable=False)
     status = Column(Enum(PaymentStatus), default=PaymentStatus.PENDING, nullable=False)
     raw_payload = Column(JSON, nullable=True)
+    # Set when gateway evidence contradicts this record and staff must decide.
+    review_code = Column(String(32), nullable=True)
     
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)

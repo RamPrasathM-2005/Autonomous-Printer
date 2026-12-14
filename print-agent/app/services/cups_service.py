@@ -1,12 +1,9 @@
-from app.services.printer_security import validate_queue, validate_uri, validate_address, resolve_target
-import os
+from app.services.printer_security import validate_queue
 import re
-import socket
-import subprocess
 import uuid
 import threading
 from pathlib import Path
-from typing import Callable, Dict, Any, Optional, Tuple
+from typing import Callable, Dict, Any, Optional
 from app.config import config
 from app.utils.errors import CupsException
 from app.utils.logging import agent_logger
@@ -199,13 +196,7 @@ class CupsService:
                 ) or ("out of paper" in msg or "tray empty" in msg or "load paper" in msg or "media empty" in msg)
             except Exception:
                 pass
-
-        try:
-            res = subprocess.run(["lpstat", "-h", config.CUPS_SERVER, "-p", printer_name, "-l"], capture_output=True, text=True, timeout=10)
-            out_lower = res.stdout.lower()
-            return ("media-empty" in out_lower or "out of paper" in out_lower or "tray empty" in out_lower or "load paper" in out_lower)
-        except Exception:
-            return False
+        return False
 
     def resume_printer_queue(self, printer_name: str) -> bool:
         """
@@ -226,16 +217,6 @@ class CupsService:
                 resumed = True
             except Exception as e:
                 agent_logger.warning(f"Failed to auto-resume queue '{printer_name}' via pycups: {e}")
-
-        # CLI fallback via cupsenable and cupsaccept
-        try:
-            r1 = subprocess.run(["cupsenable", printer_name], capture_output=True, text=True, timeout=5)
-            r2 = subprocess.run(["cupsaccept", printer_name], capture_output=True, text=True, timeout=5)
-            if r1.returncode == 0 and r2.returncode == 0:
-                agent_logger.info(f"Auto-resumed CUPS queue '{printer_name}' via cupsenable/cupsaccept.")
-                resumed = True
-        except Exception as e:
-            agent_logger.debug(f"cupsenable/cupsaccept CLI fallback failed for '{printer_name}': {e}")
 
         return resumed
 
@@ -311,28 +292,8 @@ class CupsService:
             except Exception as e:
                 raise CupsException(f"CUPS submission outcome is unknown: {e}. Inspect the queue before retrying.", error_code="SUBMISSION_UNKNOWN") from e
 
-        # 2. CLI 'lp' command fallback
-        cmd = ["lp", "-d", target_printer]
-        for opt_k, opt_v in options.items():
-            cmd.extend(["-o", f"{opt_k}={opt_v}"])
-        cmd.extend(["--", str(printable_file.resolve())])
-
-        try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
-            if result.returncode != 0:
-                err_msg = result.stderr.strip() or f"lp exited with code {result.returncode}"
-                agent_logger.error("CUPS command failed; diagnostic details withheld.")
-                raise CupsException(f"Failed to print to physical printer '{target_printer}': {err_msg}")
-
-            output = result.stdout.strip()
-            cups_id = output.split()[3] if len(output.split()) >= 4 else f"{uuid.uuid4().hex[:6]}"
-            agent_logger.info(f"CLI lp successfully submitted job ID: {cups_id} to '{target_printer}'")
-            return cups_id
-        except CupsException:
-            raise
-        except Exception as e:
-            agent_logger.error("CUPS submission failed; diagnostic details withheld.")
-            raise CupsException(f"Failed to print to physical printer '{target_printer}': {e}")
+        raise CupsException("CUPS is not available on this station. Install python3-cups.",
+                             error_code="CUPS_UNAVAILABLE")
 
     def monitor_job(self, cups_job_id: str, on_status_callback=None, target_printer: str = None) -> str:
         """
@@ -377,19 +338,7 @@ class CupsService:
                         last_reported = observation
                     time.sleep(2)
                     continue
-                else:
-                    # CLI fallback consults retained completed-job history as well as active jobs.
-                    res = subprocess.run(["lpstat", "-h", config.CUPS_SERVER, "-W", "completed", "-o", printer_name], capture_output=True, text=True, timeout=10)
-                    if res.returncode != 0:
-                        raise CupsException(res.stderr or "Cannot read CUPS job history")
-                    if any(line.split()[0] == str(cups_job_id) for line in res.stdout.splitlines() if line.split()):
-                        # lpstat completed includes canceled/aborted jobs: require pycups for reliable outcomes.
-                        return "STATUS_UNKNOWN"
-                    paper_empty = self.is_printer_out_of_paper(printer_name)
-                if on_status_callback and paper_empty != last_reported:
-                    on_status_callback(status="PRINTING", error_code="OUT_OF_PAPER" if paper_empty else None,
-                                       message="Load paper to continue printing." if paper_empty else None)
-                    last_reported = paper_empty
+                raise CupsException("CUPS is not available on this station.")
             except Exception as exc:
                 agent_logger.warning(f"Cannot confirm CUPS job {cups_job_id}: {exc}")
                 return "STATUS_UNKNOWN"
@@ -444,36 +393,18 @@ class CupsService:
                     from app.services.printer_discovery import printer_discovery
                     installed_uris = {p['device_uri'] for p in printers_list}
                     installed_ips = {p['ip_address'] for p in printers_list if p['ip_address']}
-                    printers_list.extend(p for p in printer_discovery.scan() if p['device_uri'] not in installed_uris and p['ip_address'] not in installed_ips)
+                    devices = printer_discovery.scan()
+                    # A printer that moved to a new DHCP address keeps printing.
+                    for printer in printers_list:
+                        moved = printer_discovery.follow(printer['cups_printer_name'], printer['device_uri'], devices)
+                        if moved:
+                            printer['device_uri'], printer['ip_address'] = moved
+                    installed_uris = {p['device_uri'] for p in printers_list}
+                    installed_ips = {p['ip_address'] for p in printers_list if p['ip_address']}
+                    printers_list.extend(p for p in devices if p['device_uri'] not in installed_uris and p['ip_address'] not in installed_ips)
                 return printers_list
             except Exception as e:
                 agent_logger.warning(f"Error querying pycups for detected printers: {e}")
-
-        # CLI fallback via lpstat -v and lpstat -p
-        try:
-            res_v = subprocess.run(["lpstat", "-v"], capture_output=True, text=True, timeout=15)
-            if res_v.returncode == 0 and res_v.stdout.strip():
-                for line in res_v.stdout.strip().splitlines():
-                    # Format: "device for <printer_name>: <uri>"
-                    m = re.match(r"device for ([^:]+):\s*(.+)", line.strip())
-                    if m:
-                        p_name = m.group(1).strip()
-                        uri = m.group(2).strip()
-                        ip = None
-                        ip_match = re.search(r"://([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)", uri)
-                        if ip_match:
-                            ip = ip_match.group(1)
-
-                        printers_list.append({
-                            "cups_printer_name": p_name,
-                            "device_uri": uri,
-                            "ip_address": ip,
-                            "status": "OFFLINE",
-                            "jobs": 0,
-                        })
-                return printers_list
-        except Exception as e:
-            agent_logger.debug(f"lpstat fallback error: {e}")
 
         # If in Mock mode and mock fallback is active
         if self.mock_mode:
@@ -481,141 +412,12 @@ class CupsService:
             if self.printer_name:
                 return [{
                     "cups_printer_name": self.printer_name,
-                    "device_uri": f"socket://127.0.0.1:9100",
+                    "device_uri": "socket://127.0.0.1:9100",
                     "ip_address": "127.0.0.1",
                     "status": "READY",
                     "jobs": 0,
                 }]
 
         return []
-
-    def verify_printer(
-        self,
-        cups_printer_name: str,
-        ip_address: str = None,
-        device_uri: str = None,
-        protocol: str = "Socket"
-    ) -> dict:
-        """
-        Performs diagnostic validation of a printer:
-        1. Verifies if printer exists in CUPS.
-        2. Probes network reachability using static IP or device URI.
-        3. Verifies printer availability (not stopped or error).
-        """
-        import socket
-        cups_exists = False
-        reachable = False
-        available = False
-        messages = []
-
-        cups_name = validate_queue((cups_printer_name or "").strip())
-        target_ip = (ip_address or "").strip()
-        uri = (device_uri or "").strip()
-        proto = (protocol or "Socket").strip().lower()
-
-        target = validate_uri(uri)
-        if target_ip:
-            validate_address(target_ip)
-        if target:
-            target_ip, validated_port = target
-
-        # Extract target IP from URI if not directly given
-        if not target_ip and uri:
-            ip_m = re.search(r"://([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)", uri)
-            if ip_m:
-                target_ip = ip_m.group(1)
-
-        # 1. Check CUPS existence & status
-        if self.has_pycups:
-            try:
-                conn = self.cups.Connection(host=config.CUPS_SERVER)
-                printers = conn.getPrinters()
-                cups_name = self.resolve_queue_name(cups_name, printers)
-                if cups_name in printers:
-                    cups_exists = True
-                    info = printers[cups_name]
-                    state = info.get("printer-state", 3)
-                    available = (state != 5)
-                    if not available:
-                        messages.append(f"Printer '{cups_name}' exists in CUPS but is STOPPED/DISABLED.")
-                else:
-                    messages.append(f"Printer '{cups_name}' does not exist in CUPS.")
-            except Exception as e:
-                agent_logger.warning(f"CUPS connection check failed: {e}")
-                messages.append(f"CUPS service error: {e}")
-        else:
-            try:
-                res = subprocess.run(["lpstat", "-p", cups_name], capture_output=True, text=True, timeout=15)
-                if res.returncode == 0:
-                    cups_exists = True
-                    out_lower = res.stdout.lower()
-                    if "disabled" in out_lower or "stopped" in out_lower:
-                        available = False
-                        messages.append(f"CUPS queue '{cups_name}' is disabled or stopped.")
-                    else:
-                        available = True
-                else:
-                    messages.append(f"Printer '{cups_name}' was not found in CUPS.")
-            except Exception as e:
-                messages.append(f"CUPS lpstat error: {e}")
-
-        # If Mock CUPS mode is enabled and cups was not found via real CUPS
-        if not cups_exists and self.mock_mode:
-            if cups_name:
-                cups_exists = True
-                available = True
-
-        # 2. Network Reachability Probe
-        port = 9100
-        if "ipp" in proto or "631" in uri:
-            port = 631
-        elif "lpd" in proto or "515" in uri:
-            port = 515
-        elif uri and ":" in uri:
-            port_match = re.search(r":([0-9]{2,5})", uri.split("://")[-1] if "://" in uri else uri)
-            if port_match:
-                try:
-                    port = int(port_match.group(1))
-                except ValueError:
-                    pass
-
-        if target:
-            port = validated_port
-        if target_ip:
-            # Probe TCP socket on the configured IP:Port with a strict 2-second timeout
-            try:
-                family, kind, protocol_number, _, address = resolve_target(target_ip, port)
-                with socket.socket(family, kind, protocol_number) as sock:
-                    sock.settimeout(2.0)
-                    sock.connect(address)
-                reachable = True
-            except socket.timeout:
-                reachable = False
-                messages.append(f"Network probe timed out for {target_ip}:{port}. Printer is unreachable.")
-            except socket.error as se:
-                reachable = False
-                messages.append(f"Network connection failed to {target_ip}:{port} ({se}).")
-        else:
-            # No static IP or URI specified
-            reachable = cups_exists
-            if not target_ip:
-                messages.append("No static IP address configured for network reachability probe.")
-
-        # Determine overall success
-        overall_success = cups_exists and reachable and available
-
-        summary_msg = ""
-        if overall_success:
-            summary_msg = f"Printer '{cups_name}' verified: CUPS queue exists, reachable on {target_ip or 'CUPS'}:{port}, status available."
-        else:
-            summary_msg = " ; ".join(messages) if messages else "Printer verification failed."
-
-        return {
-            "success": overall_success,
-            "cups_exists": cups_exists,
-            "reachable": reachable,
-            "available": available,
-            "message": summary_msg
-        }
 
 cups_service = CupsService()

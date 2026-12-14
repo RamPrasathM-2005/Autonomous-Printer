@@ -1,5 +1,4 @@
 import re
-import hmac
 from flask import Blueprint, jsonify, request
 from app.config import config
 from app.services.printer_monitor import printer_monitor
@@ -128,100 +127,9 @@ def local_station_otp_release():
         "friendlyPrinter": friendly_printer
     }), 200
 
-@local_bp.route("/cups-printers", methods=["GET", "OPTIONS"])
-@local_bp.route("/detected-printers", methods=["GET", "OPTIONS"])
-def get_cups_printers():
-    if request.method == "OPTIONS":
-        return "", 200
-
-    is_valid, err_msg = _verify_internal_token()
-    if not is_valid:
-        return jsonify({
-            "error": "UNAUTHORIZED",
-            "message": err_msg
-        }), 401
-
-    from app.services.cups_service import cups_service
-    detected = cups_service.get_detected_printers()
-    return jsonify(detected), 200
-
 @local_bp.route("/job-status/<job_id>", methods=["GET", "OPTIONS"])
 def get_job_progress(job_id: str):
     if request.method == "OPTIONS":
         return "", 200
     state = print_service.get_job_state(job_id)
     return jsonify(state), 200
-
-def _verify_internal_token() -> tuple[bool, str]:
-    """Validates the internal communication token sent by the backend."""
-    auth_header = request.headers.get("Authorization", "")
-    token = ""
-    if auth_header.startswith("Bearer "):
-        token = auth_header[7:].strip()
-    elif request.headers.get("X-Internal-Token"):
-        token = request.headers.get("X-Internal-Token", "").strip()
-
-    expected = config.INTERNAL_AGENT_TOKEN
-    if not token:
-        agent_logger.warning(f"[SECURITY] Unauthorized request to {request.path}: Missing internal token from {request.remote_addr}")
-        return False, "Missing internal authentication token."
-    if not expected or not hmac.compare_digest(token, expected):
-        agent_logger.warning(f"[SECURITY] Unauthorized request to {request.path}: Invalid token provided from {request.remote_addr}")
-        return False, "Invalid internal authentication token."
-    return True, ""
-
-@local_bp.route("/print-job", methods=["POST", "OPTIONS"])
-def direct_print_job():
-    if request.method == "OPTIONS":
-        return "", 200
-
-    is_valid, err_msg = _verify_internal_token()
-    if not is_valid:
-        return jsonify({
-            "error": "UNAUTHORIZED",
-            "message": err_msg
-        }), 401
-
-    data = request.get_json(silent=True) or {}
-    job_id = data.get("jobId") or data.get("job_id")
-    if not job_id:
-        return jsonify({"error": "MISSING_JOB_ID"}), 400
-
-    if not print_service.is_job_active_or_done(job_id):
-        # Use the backend's authoritative document and settings, never caller replacements.
-        try:
-            canonical = next((job for job in backend_client.poll_jobs() if (job.get("jobId") or job.get("job_id")) == job_id), None)
-        except BackendCommunicationException:
-            return jsonify({"error": "BACKEND_UNAVAILABLE"}), 503
-        if canonical is None:
-            return jsonify({"error": "JOB_NOT_RELEASED", "message": "No released job at this station."}), 409
-        job_poller.enqueue_job(canonical)
-        return jsonify({"status": "PRINTING", "job_id": job_id}), 200
-    return jsonify({"status": "ALREADY_ACTIVE", "job_id": job_id}), 200
-
-@local_bp.route("/test-printer", methods=["POST", "OPTIONS"])
-def test_printer_connection():
-    if request.method == "OPTIONS":
-        return "", 200
-
-    is_valid, err_msg = _verify_internal_token()
-    if not is_valid:
-        return jsonify({
-            "error": "UNAUTHORIZED",
-            "message": err_msg
-        }), 401
-
-    data = request.get_json(silent=True) or {}
-    cups_name = data.get("cups_printer_name") or data.get("cups_name") or ""
-    ip_addr = data.get("ip_address") or ""
-    device_uri = data.get("device_uri") or ""
-    protocol = data.get("protocol") or "Socket"
-
-    from app.services.cups_service import cups_service
-    res = cups_service.verify_printer(
-        cups_printer_name=cups_name,
-        ip_address=ip_addr,
-        device_uri=device_uri,
-        protocol=protocol
-    )
-    return jsonify(res), 200

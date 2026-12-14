@@ -5,13 +5,16 @@ import logging
 import re
 import uuid
 from decimal import Decimal
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import and_, or_
 
 from app.config.settings import settings
 from app.config.security import verify_razorpay_signature
 from app.db.models.order import Order, OrderStatus
 from app.db.models.payment import Payment, PaymentStatus
 from app.db.models.print_job import PrintJob, PrintJobStatus
+from app.db.models.refund import Refund, RefundStatus
 from app.schemas.payment import PaymentCreateResponse
 from app.services.otp_service import otp_service
 from app.utils.errors import AppException
@@ -21,6 +24,8 @@ GATEWAY_ORDER = re.compile(r"^order_[A-Za-z0-9]+$")
 GATEWAY_PAYMENT = re.compile(r"^pay_[A-Za-z0-9]+$")
 PAID_STATES = {OrderStatus.WAITING_FOR_OTP, OrderStatus.RELEASED,
                OrderStatus.PRINTING, OrderStatus.COMPLETED}
+# Gateway evidence that contradicts our record. Retrying cannot fix it, staff must.
+REVIEW_CODES = {"PAYMENT_MISMATCH", "PAYMENT_REFUNDED", "PAYMENT_REUSED", "PAYMENT_CONFLICT"}
 
 
 class PaymentService:
@@ -169,6 +174,7 @@ class PaymentService:
                                 OrderStatus.CANCELLED, OrderStatus.EXPIRED, OrderStatus.FAILED}:
             raise AppException(409, "INVALID_STATE", "This order cannot be released. Contact the station about your payment.")
         payment.status = PaymentStatus.CAPTURED
+        payment.review_code = None
         payment.razorpay_payment_id = entity["id"]
         payment.razorpay_signature = signature
         # Retain reconciliation evidence without payer contact or instrument data.
@@ -294,25 +300,84 @@ class PaymentService:
 
     @classmethod
     def reconcile_pending(cls, db, limit=20):
+        """Confirm unresolved payments: every pass while checkout is recent, every six
+        hours for two weeks after that, then stop. Returns False for gateway failures."""
+        now = datetime.now(timezone.utc)
+        recent = and_(Payment.created_at >= now - timedelta(hours=48), Payment.review_code.is_(None))
         # Oldest checked first prevents an unresolved payment starving newer ones.
         ids = [row[0] for row in db.query(Payment.order_id).filter(
-            Payment.status == PaymentStatus.PENDING
+            Payment.status == PaymentStatus.PENDING,
+            Payment.created_at >= now - timedelta(days=15),
+            or_(recent, Payment.updated_at <= now - timedelta(hours=6)),
         ).order_by(Payment.updated_at, Payment.id).limit(limit).all()]
         db.commit()
         success = True
         for order_id in ids:
+            review_code = None
             try:
                 cls.reconcile_payment(db, order_id)
                 db.commit()
             except Exception as exc:
-                success = False
                 db.rollback()
-                logger.warning("Pending payment reconciliation failed for %s (%s)", order_id, type(exc).__name__)
+                review_code = getattr(exc, "error_code", None)
+                if review_code not in REVIEW_CODES:
+                    review_code = None
+                    success = False
+                logger.warning("Pending payment reconciliation failed for %s (%s)", order_id,
+                               review_code or type(exc).__name__)
             finally:
-                db.query(Payment).filter(Payment.order_id == order_id, Payment.status == PaymentStatus.PENDING).update(
-                    {Payment.updated_at: datetime.now(timezone.utc)})
-                db.commit()
+                cls._finish_check(db, order_id, review_code)
         return success
+
+    @staticmethod
+    def _finish_check(db, order_id, review_code):
+        payment = db.query(Payment).filter(
+            Payment.order_id == order_id, Payment.status == PaymentStatus.PENDING).first()
+        if payment:
+            if review_code and payment.review_code != review_code:
+                from app.services.audit_service import audit_service
+                audit_service.log(db, action="PAYMENT_REVIEW_REQUIRED", actor_type="SYSTEM",
+                                  entity_type="Payment", entity_id=payment.id,
+                                  meta_data={"order_id": order_id, "reason": review_code})
+            payment.review_code = review_code
+            payment.updated_at = datetime.now(timezone.utc)
+        db.commit()
+
+    @classmethod
+    def record_gateway_refund(cls, db, entity):
+        """Adopt a full refund issued from the Razorpay dashboard.
+
+        Without this the customer has the money back and can still release the print.
+        """
+        if (not isinstance(entity, dict) or
+                not re.fullmatch(r"rfnd_[A-Za-z0-9]+", str(entity.get("id", ""))) or
+                not GATEWAY_PAYMENT.fullmatch(str(entity.get("payment_id", "")))):
+            raise AppException(400, "INVALID_PAYLOAD", "Malformed refund payload.")
+        payment = db.query(Payment).filter(Payment.razorpay_payment_id == entity["payment_id"]).first()
+        if not payment:
+            return False
+        order = cls.lock_order(db, payment.order_id)
+        db.refresh(payment, with_for_update=True)
+        if (payment.status != PaymentStatus.CAPTURED or
+                entity.get("amount") != int(Decimal(str(payment.amount)) * 100) or
+                entity.get("currency", payment.currency) != payment.currency or
+                db.query(Refund).filter(Refund.order_id == order.id).first()):
+            db.rollback()
+            return False
+        reason = "Refunded from the Razorpay dashboard"
+        db.add(Refund(id=f"refi_{uuid.uuid4().hex}", order_id=order.id, payment_id=payment.id,
+                      razorpay_refund_id=entity["id"], amount=payment.amount, reason=reason,
+                      status=RefundStatus.PROCESSING, refund_requested_at=datetime.now(timezone.utc)))
+        from app.services.audit_service import audit_service
+        audit_service.log(db, action="GATEWAY_REFUND_RECORDED", actor_type="SYSTEM",
+                          entity_type="Payment", entity_id=payment.id,
+                          meta_data={"order_id": order.id, "refund_id": entity["id"]})
+        db.commit()
+        if order.status in {OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.WAITING_FOR_OTP}:
+            from app.services.order_service import order_service
+            # The existing refund row stops this from submitting a second refund.
+            order_service.cancel_order(db, order.id, reason=reason)
+        return True
 
     @classmethod
     def handle_webhook(cls, db, raw_body, signature):
@@ -321,6 +386,9 @@ class PaymentService:
             raise AppException(400, "INVALID_SIGNATURE", "Razorpay webhook signature verification failed.")
         try:
             payload = json.loads(raw_body)
+            if payload.get("event") in {"refund.created", "refund.processed"}:
+                refund = payload.get("payload", {}).get("refund", {}).get("entity", {})
+                return {"status": "success" if cls.record_gateway_refund(db, refund) else "ignored"}
             if payload.get("event") not in {"payment.captured", "order.paid"}:
                 return {"status": "ignored"}
             entity = payload.get("payload", {}).get("payment", {}).get("entity", {})

@@ -1,0 +1,385 @@
+#!/usr/bin/env bash
+# Achuppori server command. Installed as /usr/local/bin/achuppori by `setup`.
+#
+#   sudo achuppori setup            one time: clone the code, adopt the running release
+#   sudo achuppori update [REF]     build and switch to origin/main (or a branch, tag or commit)
+#   sudo achuppori status           release, health, and how far behind GitHub it is
+#   sudo achuppori logs [api|worker]
+#   sudo achuppori restart          after editing settings
+#   sudo achuppori env              edit /etc/achuppori/backend.env
+#   sudo achuppori backup           encrypted database and document backup
+#   sudo achuppori rollback         return to the previous release (data is kept)
+#   sudo achuppori apk FILE [X86]   publish a signed Android APK
+set -euo pipefail
+umask 022
+
+REPO=${ACHUPPORI_REPO:-https://github.com/RamPrasathM-2005/Autonomous-Printer.git}
+APP=/opt/achuppori
+SRC=$APP/source
+RELEASES=$APP/releases
+WEB=/var/www/html/nec.edu.in/achuppori
+ENV_FILE=/etc/achuppori/backend.env
+STORE=/var/lib/achuppori/storage
+BACKUPS=/var/backups/achuppori
+GATE=achuppori-update-gate
+SITE=https://nec.edu.in/achuppori
+BIN=/usr/local/bin/achuppori
+KEEP_RELEASES=3
+YES=0
+
+say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
+die() { printf '\033[31mError: %s\033[0m\n' "$*" >&2; exit 1; }
+need_root() { [[ $EUID == 0 ]] || die "run with sudo: sudo achuppori ${COMMAND:-}"; }
+confirm() { [[ ${YES:-0} == 1 ]] && return 0; read -rp "$1 [y/N] " answer; [[ $answer =~ ^[Yy]$ ]]; }
+release_dir() { readlink -e "$APP/$1" 2>/dev/null || true; }
+compose() { local dir=$1; shift; docker compose -p achuppori --env-file "$dir/release.env" -f "$dir/deploy/docker/compose.yaml" "$@"; }
+tools() { local dir=$1; shift; ACHUPPORI_BACKUP_KEY_FILE=/etc/achuppori/keys/backup.key "$dir/ops-venv/bin/python" "$@"; }
+local_health() { curl -fsS --max-time 10 http://127.0.0.1:8010/health; }
+json_field() { python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
+current() { local dir; dir=$(release_dir current); [[ -n $dir ]] || die 'not set up yet. Run: sudo achuppori setup'; echo "$dir"; }
+
+payment_mode() {
+    tools "$1" -c 'import sys; from dotenv import dotenv_values
+key = dotenv_values(sys.argv[1]).get("RAZORPAY_KEY_ID") or ""
+print("live" if key.startswith("rzp_live_") else "test")' "$ENV_FILE"
+}
+
+gate() {
+    if [[ $1 == on ]]; then
+        install -m 0644 "$2/deploy/apache/achuppori-maintenance.conf" "/etc/apache2/conf-available/$GATE.conf"
+        a2enconf -q "$GATE" >/dev/null
+    else
+        [[ -e /etc/apache2/conf-enabled/$GATE.conf ]] || return 0
+        a2disconf -q "$GATE" >/dev/null
+    fi
+    apache2ctl -t 2>/dev/null || die 'Apache configuration test failed'
+    systemctl reload apache2
+}
+
+switch_link() {  # Atomically point $1 at $2.
+    ln -sfn "$2" "$1.next"
+    mv -Tf "$1.next" "$1"
+}
+
+cmd_setup() {
+    need_root
+    for tool in docker git curl python3 mysqldump apache2ctl rsync; do
+        command -v "$tool" >/dev/null || die "$tool is not installed"
+    done
+    docker compose version >/dev/null || die 'docker compose is not installed'
+    python3 -c 'import sys; assert sys.version_info >= (3, 12)' || die 'Python 3.12 or newer is required'
+    python3 -m venv --help >/dev/null || die 'install python3-venv'
+    [[ -s $ENV_FILE ]] || die "$ENV_FILE is missing"
+    for key in otp-keys.json backup.key; do [[ -s /etc/achuppori/keys/$key ]] || die "/etc/achuppori/keys/$key is missing"; done
+    install -d -m 0755 "$APP" "$RELEASES"
+    if [[ ! -d $SRC/.git ]]; then
+        say "Cloning $REPO"
+        git clone --quiet --branch main "$REPO" "$SRC"
+    fi
+    git config --global --add safe.directory "$SRC" 2>/dev/null || true
+    if [[ -z $(release_dir current) ]]; then
+        local config dir
+        if ! config=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' achuppori-api-1 2>/dev/null); then
+            [[ ! -e $WEB/current ]] || die 'a website is installed but its backend is not running'
+            install -m 0755 "$SRC/deploy/server/achuppori" "$BIN"
+            say 'No release is installed yet. Install the first one with: sudo achuppori update'
+            return 0
+        fi
+        dir=${config%/deploy/docker/compose.yaml}
+        [[ $dir == "$RELEASES"/* && -f $dir/release.env && -x $dir/ops-venv/bin/python ]] || die "cannot adopt $dir"
+        [[ $(readlink -e "$WEB/current") == "$WEB/releases/$(basename "$dir")" ]] || die 'the website and backend releases differ'
+        switch_link "$APP/current" "$dir"
+        say "Adopted the running release $(basename "$dir")"
+    fi
+    install -m 0755 "$SRC/deploy/server/achuppori" "$BIN"
+    say 'Ready. Update with: sudo achuppori update'
+}
+
+host_requirements() {  # Backup tools run on the host, pinned to the backend lock file.
+    python3 - "$1/backend/requirements.txt" <<'PY'
+import sys
+wanted = {'cffi', 'cryptography', 'pycparser', 'pymysql', 'python-dotenv', 'sqlalchemy', 'typing-extensions', 'greenlet'}
+text = open(sys.argv[1], encoding='utf-8').read().replace('\\\n', ' ')
+for line in text.splitlines():
+    if line.split('==', 1)[0].strip().lower() in wanted:
+        print(line)
+PY
+}
+
+cleanup_failed_build() {
+    [[ ${STAGE:-} == build ]] || return 0
+    say 'Update stopped before the switch. The site was not changed.'
+    rm -rf "${TMP:-}" "${NEW:-/nonexistent}" "${NEW_WEB:-/nonexistent}"
+    docker image rm -f "achuppori-backend:${R:-none}" >/dev/null 2>&1 || true
+}
+
+restore_previous() {  # Runs with writes paused. Puts the old code and data back.
+    say 'Update failed. Restoring the previous release.'
+    compose "$NEW" stop worker api || true
+    if [[ -n ${SNAP:-} ]]; then
+        tools "$NEW" "$NEW/scripts/restore_production.py" --env-file "$ENV_FILE" --storage-dir "$STORE" \
+            --backup-dir "$SNAP" --confirm >/dev/null || die "restore failed. Backup: $SNAP. Writes stay paused."
+    fi
+    if [[ -z $OLD ]]; then
+        rm -f "$WEB/current"
+        die "the first install failed. Writes stay paused. Backup: ${SNAP:-none}. See: sudo achuppori logs"
+    fi
+    switch_link "$WEB/current" "$OLD_WEB"
+    compose "$OLD" up -d --no-build --pull never --wait --wait-timeout 240 \
+        || die 'the previous release did not start. Writes stay paused. See: sudo achuppori logs'
+    gate off
+    rm -rf -- "$NEW" "$NEW_WEB"
+    docker image rm "achuppori-backend:$R" >/dev/null 2>&1 || true
+    die "the update to $R was rolled back. The site runs $(basename "$OLD") again."
+}
+
+cmd_update() {
+    need_root
+    local ref=main force=0
+    for arg in "$@"; do
+        case $arg in
+            --yes) YES=1 ;;
+            --force) force=1 ;;
+            -*) die "unknown option $arg" ;;
+            *) ref=$arg ;;
+        esac
+    done
+    exec 9>/run/lock/achuppori-update.lock
+    flock -n 9 || die 'another update is running'
+    OLD=$(release_dir current)
+    OLD_WEB=
+    if [[ -n $OLD ]]; then
+        OLD_WEB=$(readlink -e "$WEB/current")
+        [[ $OLD_WEB == "$WEB/releases/$(basename "$OLD")" ]] || die 'the website and backend releases differ'
+    else
+        [[ -x $BIN && ! -e $WEB/current ]] || die 'not set up yet. Run: sudo achuppori setup'
+        say 'No release is installed yet; this installs the first one'
+    fi
+
+    say "Fetching $ref"
+    git -C "$SRC" fetch --quiet --prune --tags origin
+    local target
+    target=$(git -C "$SRC" rev-parse --verify --quiet "origin/$ref^{commit}" || git -C "$SRC" rev-parse --verify --quiet "$ref^{commit}") \
+        || die "unknown branch, tag or commit: $ref"
+    local old_commit=''
+    [[ -z $OLD ]] || old_commit=$(json_field source_commit < "$OLD/release.json" 2>/dev/null || true)
+    if [[ $target == "$old_commit" && $force == 0 ]]; then
+        say "Already up to date ($(basename "$OLD"))"
+        return 0
+    fi
+    # Run the updater that ships with the target code, so both always match.
+    if [[ ${ACHUPPORI_REEXEC:-} != "$target" ]]; then
+        git -C "$SRC" show "$target:deploy/server/achuppori" > "$BIN.next"
+        if ! cmp -s "$BIN.next" "$BIN"; then
+            install -m 0755 "$BIN.next" "$BIN" && rm -f "$BIN.next"
+            exec 9>&-
+            ACHUPPORI_REEXEC=$target exec "$BIN" update "$target" $([[ ${YES:-0} == 1 ]] && echo --yes) $([[ $force == 1 ]] && echo --force)
+        fi
+        rm -f "$BIN.next"
+    fi
+    echo
+    echo "Running: ${OLD:+$(basename "$OLD")}"
+    echo "Target:  $(git -C "$SRC" log -1 --format='%h %s (%an, %ar)' "$target")"
+    if [[ -n $old_commit ]] && git -C "$SRC" cat-file -e "$old_commit^{commit}" 2>/dev/null; then
+        echo "Changes:"
+        git -C "$SRC" log --oneline --no-decorate "$old_commit..$target" | head -25 | sed 's/^/  /'
+    fi
+    echo
+    confirm 'Build and switch to this version?' || die 'cancelled'
+
+    R="$(date +%Y%m%d-%H%M)-${target:0:7}"
+    NEW=$RELEASES/$R
+    NEW_WEB=$WEB/releases/$R
+    [[ ! -e $NEW && ! -e $NEW_WEB ]] || die "$R already exists"
+    STAGE=build
+    trap cleanup_failed_build EXIT
+    TMP=$(mktemp -d "$APP/.build-XXXXXX")
+    git -C "$SRC" archive "$target" | tar -x -C "$TMP"
+
+    say 'Building the backend image (the site stays online)'
+    docker build -t "achuppori-backend:$R" "$TMP/backend"
+    say 'Building the website (the first time downloads Flutter, about 10 minutes)'
+    docker build -f "$TMP/deploy/server/web.Dockerfile" --build-arg "APP_RELEASE=$R" \
+        -t achuppori-web:build "$TMP/frontend"
+    local cid
+    cid=$(docker create achuppori-web:build)
+    docker cp "$cid:/home/builder/web" "$TMP/web" >/dev/null
+    docker rm "$cid" >/dev/null
+    python3 "$TMP/scripts/release_web.py" assemble --web "$TMP/web" --release "$R" --commit "$target" ${OLD_WEB:+--previous "$OLD_WEB"} >/dev/null
+
+    rm -rf "$TMP/frontend"
+    mv "$TMP" "$NEW"
+    TMP=
+    printf 'ACHUPPORI_IMAGE=achuppori-backend:%s\n' "$R" > "$NEW/release.env"
+    cp "$NEW/web/release-info.json" "$NEW/release.json"
+    chown -R root:root "$NEW"
+    chmod -R u=rwX,go=rX "$NEW"
+    install -d -m 0755 "$WEB/releases" "$NEW_WEB"
+    cp -a "$NEW/web/." "$NEW_WEB/"
+    python3 -m venv "$NEW/ops-venv"
+    "$NEW/ops-venv/bin/pip" install --quiet --disable-pip-version-check --only-binary=:all: --require-hashes \
+        -r <(host_requirements "$NEW")
+
+    say 'Checking settings, database and storage with the new version'
+    local mode
+    mode=$(payment_mode "$NEW")
+    compose "$NEW" config --quiet
+    compose "$NEW" run --rm --no-deps -T --pull never api python deployment_check.py --payment-mode "$mode"
+
+    say 'Waiting for prints in progress to finish'
+    local busy waited=0
+    while [[ -n $OLD ]]; do
+        busy=$(compose "$OLD" exec -T api python -c 'import app.db.base
+from app.config.database import SessionLocal
+from app.db.models.print_job import PrintJob, PrintJobStatus
+with SessionLocal() as db:
+    print(db.query(PrintJob).filter(PrintJob.status.in_([PrintJobStatus.RELEASED, PrintJobStatus.PRINTING])).count())')
+        [[ $busy == 0 ]] && break
+        (( waited < 600 )) || die "$busy print job(s) are still printing. Try again later."
+        sleep 15; waited=$((waited + 15))
+    done
+
+    # From here customers cannot write (orders, payments) until the switch is verified.
+    STAGE=switch
+    trap - EXIT
+    say 'Pausing writes and stopping the old version'
+    gate on "$NEW"
+    [[ -z $OLD ]] || compose "$OLD" stop worker api
+    say 'Backing up the database and documents'
+    SNAP=$(tools "$NEW" "$NEW/scripts/backup_production.py" --env-file "$ENV_FILE" --storage-dir "$STORE" \
+        --backup-dir "$BACKUPS/update-$R" --retention-days 3650 | json_field backup_path) || {
+        [[ -z $OLD ]] || compose "$OLD" up -d --no-build --pull never --wait || true
+        gate off
+        die 'backup failed. The previous release was restarted and nothing changed.'
+    }
+    say 'Updating the database'
+    compose "$NEW" run --rm --no-deps -T --pull never api python -m app.db.migrate || restore_previous
+    say 'Starting the new version'
+    compose "$NEW" up -d --no-build --pull never --wait --wait-timeout 240 || restore_previous
+    switch_link "$WEB/current" "$NEW_WEB"
+    local conf changed=0
+    for conf in achuppori-cache-only achuppori-deny-sensitive; do
+        if ! cmp -s "$NEW/deploy/apache/$conf.conf" "/etc/apache2/conf-available/$conf.conf"; then
+            install -m 0644 "$NEW/deploy/apache/$conf.conf" "/etc/apache2/conf-available/$conf.conf"
+            a2enconf -q "$conf" >/dev/null
+            changed=1
+        fi
+    done
+    if (( changed )); then apache2ctl -t 2>/dev/null || restore_previous; systemctl reload apache2; fi
+
+    say 'Verifying the live site'
+    local tries=0
+    until local_health >/dev/null 2>&1; do
+        (( ++tries < 24 )) || restore_previous
+        sleep 5
+    done
+    tools "$NEW" "$NEW/scripts/verify_served_release.py" --web "$NEW_WEB" --release "$R" --route origin \
+        --payment-mode "$mode" || restore_previous
+
+    [[ -z $OLD ]] || switch_link "$APP/previous" "$OLD"
+    switch_link "$APP/current" "$NEW"
+    gate off
+    prune
+    echo
+    say "Updated to $R"
+    echo "Check from a phone: open $SITE, sign in, place a small order and print it."
+    echo "If something is wrong: sudo achuppori rollback"
+}
+
+prune() {  # Keep the newest releases; older backups stay in $BACKUPS.
+    local keep=() dir name
+    keep=("$(release_dir current)" "$(release_dir previous)")
+    mapfile -t all < <(ls -1dt "$RELEASES"/*/ 2>/dev/null | sed 's:/$::')
+    for dir in "${all[@]:$KEEP_RELEASES}"; do
+        [[ " ${keep[*]} " == *" $dir "* ]] && continue
+        name=$(basename "$dir")
+        rm -rf -- "$dir" "$WEB/releases/$name"
+        docker image rm "achuppori-backend:$name" >/dev/null 2>&1 || true
+    done
+    # Pre-update backups: keep the five newest.
+    ls -1dt "$BACKUPS"/update-*/ 2>/dev/null | tail -n +6 | xargs -r rm -rf --
+}
+
+cmd_rollback() {
+    need_root
+    exec 9>/run/lock/achuppori-update.lock
+    flock -n 9 || die 'an update is running'
+    local now prev
+    now=$(current)
+    prev=$(release_dir previous)
+    [[ -n $prev && $prev != "$now" ]] || die 'there is no previous release'
+    [[ -d $WEB/releases/$(basename "$prev") ]] || die 'the previous website files are missing'
+    echo "Running:  $(basename "$now")"
+    echo "Previous: $(basename "$prev")"
+    confirm 'Switch back to the previous release? Orders and payments are kept.' || die 'cancelled'
+    gate on "$now"
+    compose "$now" stop worker api
+    compose "$prev" up -d --no-build --pull never --wait --wait-timeout 240 || {
+        compose "$now" up -d --no-build --pull never --wait
+        gate off
+        die 'the previous release did not start; kept the current one'
+    }
+    switch_link "$WEB/current" "$WEB/releases/$(basename "$prev")"
+    switch_link "$APP/previous" "$now"
+    switch_link "$APP/current" "$prev"
+    gate off
+    say "Running $(basename "$prev")"
+}
+
+cmd_status() {
+    local dir commit behind=''
+    dir=$(current)
+    commit=$(json_field source_commit < "$dir/release.json" 2>/dev/null || echo unknown)
+    if git -C "$SRC" fetch --quiet origin 2>/dev/null && git -C "$SRC" cat-file -e "$commit^{commit}" 2>/dev/null; then
+        behind=$(git -C "$SRC" rev-list --count "$commit..origin/main")
+    fi
+    echo "Release:  $(basename "$dir") (${commit:0:7})"
+    [[ -n $behind ]] && echo "GitHub:   $behind new commit(s) on main"
+    echo "Website:  $(basename "$(readlink -e "$WEB/current")")"
+    [[ -e /etc/apache2/conf-enabled/$GATE.conf ]] && echo 'Writes:   PAUSED (maintenance gate is on)'
+    echo
+    compose "$dir" ps --format 'table {{.Service}}\t{{.Status}}'
+    echo
+    local_health | python3 -c 'import json,sys
+h = json.load(sys.stdin); w = h.get("worker", {})
+print("Health:  ", h.get("status"), "| worker", w.get("status"), *(["| failed:", ",".join(w["failed_stages"])] if w.get("failed_stages") else []))' \
+        || echo 'Health:   API not answering'
+    curl -fsS --max-time 5 http://127.0.0.1:8010/api/payments/capabilities | python3 -c 'import json,sys; print("Payments:", json.load(sys.stdin)["paymentMode"])' || true
+}
+
+cmd_apk() {
+    need_root
+    [[ $# -ge 1 && $# -le 2 ]] || die 'usage: sudo achuppori apk achuppori.apk [achuppori-x86_64.apk]'
+    local dir names=(achuppori.apk achuppori-x86_64.apk) i
+    dir=$(current)
+    i=0
+    for file in "$@"; do
+        python3 "$SRC/scripts/release_web.py" check-apk "$file"
+        for target in "$dir/web/downloads" "$(readlink -e "$WEB/current")/downloads"; do
+            install -m 0644 "$file" "$target/${names[$i]}.next"
+            mv -f "$target/${names[$i]}.next" "$target/${names[$i]}"
+        done
+        i=$((i + 1))
+    done
+    curl -fsS --max-time 10 http://127.0.0.1:8010/api/downloads/availability | grep -q true || die 'the API cannot see the APK'
+    say 'APK published'
+}
+
+COMMAND=${1:-help}
+shift || true
+for arg in "$@"; do [[ $arg == --yes ]] && YES=1; done
+case $COMMAND in
+    setup) cmd_setup ;;
+    update) cmd_update "$@" ;;
+    status) cmd_status ;;
+    logs) need_root; compose "$(current)" logs -f --tail 200 "$@" ;;
+    restart) need_root; compose "$(current)" up -d --no-build --pull never --force-recreate --wait api worker && say Restarted ;;
+    env) need_root; sudoedit "$ENV_FILE" 2>/dev/null || "${EDITOR:-nano}" "$ENV_FILE"; chmod 0600 "$ENV_FILE"
+         confirm 'Restart to apply the settings?' && compose "$(current)" up -d --no-build --pull never --force-recreate --wait api worker ;;
+    backup) need_root; tools "$(current)" "$(current)/scripts/backup_production.py" --env-file "$ENV_FILE" \
+                --storage-dir "$STORE" --backup-dir "$BACKUPS" --retention-days 30 ;;
+    rollback) cmd_rollback ;;
+    apk) cmd_apk "$@" ;;
+    help|-h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) die "unknown command $COMMAND (see: achuppori help)" ;;
+esac

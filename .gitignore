@@ -88,6 +88,7 @@ graphify-out/
 !/deploy/apache/
 !/deploy/android/
 !/deploy/web/
+!/deploy/server/
 /deploy/web/*
 !/deploy/web/retired-bootstrap.js
 !/deploy/sql/
@@ -115,6 +116,10 @@ docs/Autonomous_Printer_Architecture_and_Developer_Handbook.pdf
 # Archived Android releases
 /apk-archive/
 /artifact-archive/
+
+# Launch videos and local renders
+brag-output*/
+output/video/
 
 # Local browser verification artifacts
 .playwright-cli/

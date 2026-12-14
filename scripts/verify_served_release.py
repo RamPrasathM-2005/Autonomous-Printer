@@ -87,9 +87,9 @@ def verify(web, release, route, payment_mode='test'):
             if digest(fetch(name, versioned=True)) != digest(web / name):
                 raise ValueError(f'{route}: the served bytes differ for {name}.')
         # The app links to the APK with ?v=<release>, a new CDN cache key per release.
-        downloads = ['downloads/achuppori.apk']
-        if (web / 'downloads/achuppori-x86_64.apk').is_file():
-            downloads.append('downloads/achuppori-x86_64.apk')
+        # A first install has no APK until `achuppori apk` publishes one.
+        downloads = [name for name in ('downloads/achuppori.apk', 'downloads/achuppori-x86_64.apk')
+                     if (web / name).is_file()]
         for name in downloads:
             if digest(fetch(f'{name}?v={release}')) != digest(web / name):
                 raise ValueError(f'{route}: the served bytes differ for {name}.')
@@ -99,7 +99,7 @@ def verify(web, release, route, payment_mode='test'):
             raise ValueError(f'{route}: production API and worker must both be healthy.')
         if json.loads(fetch('api/payments/capabilities').read_bytes()).get('paymentMode') != payment_mode:
             raise ValueError(f'{route}: Razorpay {payment_mode} mode is required.')
-        if json.loads(fetch('api/downloads/availability').read_bytes()).get('available') is not True:
+        if downloads and json.loads(fetch('api/downloads/availability').read_bytes()).get('available') is not True:
             raise ValueError(f'{route}: the API cannot see the signed APK.')
     print(f'{route}: {release} verified (web, APK, API, worker, {payment_mode} payment mode).')
     if route == 'public' and not edge_seen:

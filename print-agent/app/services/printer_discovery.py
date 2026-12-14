@@ -54,6 +54,37 @@ class PrinterDiscovery:
                 self.devices = []
             return list(self.devices)
 
+    def follow(self, queue, uri, devices):
+        """Re-point a discovered queue when its printer gets a new address.
+
+        Queues created from discovery are named after the printer's advertised
+        name plus a suffix, and advertised names are unique on a network.
+        Returns (uri, address) after a change, otherwise None.
+        """
+        match = re.fullmatch(r'(.+)_[0-9a-f]{8}', queue or '')
+        if not match or urlsplit(uri or '').scheme not in ('ipp', 'ipps'):
+            return None
+        same = [d for d in devices if d['cups_printer_name'][:-9] == match.group(1)]
+        if len(same) != 1 or same[0]['device_uri'] == uri:
+            return None
+        target = same[0]
+        if time.monotonic() - self.attempts.get('follow:' + queue, -60) < 60:
+            return None
+        self.attempts['follow:' + queue] = time.monotonic()
+        try:
+            validate_queue(queue)
+            validate_uri(target['device_uri'])
+            result = subprocess.run(['/usr/sbin/lpadmin', '-h', '/run/cups/cups.sock', '-p', queue,
+                                     '-v', target['device_uri']], capture_output=True, text=True, timeout=15)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            agent_logger.exception('Cannot move printer %s to its new address', queue)
+            return None
+        if result.returncode:
+            agent_logger.error('Cannot move printer %s to its new address: %s', queue, result.stderr.strip())
+            return None
+        agent_logger.info('Printer %s moved to %s', queue, target['ip_address'])
+        return target['device_uri'], target['ip_address']
+
     def provision(self, assignments, installed):
         installed = {name.casefold() for name in installed}
         advertised = {d['device_uri'] for d in self.devices}

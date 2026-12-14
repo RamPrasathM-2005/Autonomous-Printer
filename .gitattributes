@@ -12,3 +12,5 @@
 *.bat text eol=crlf
 *.ps1 text eol=crlf
 deploy/docker/achuppori text eol=lf
+deploy/server/achuppori text eol=lf
+print-agent/achuppori-agent text eol=lf

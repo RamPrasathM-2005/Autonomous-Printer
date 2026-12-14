@@ -132,34 +132,8 @@ def test_local_release_backend_unavailable(agent_client):
         data = res.get_json()
         assert data["error"] == "BACKEND_UNAVAILABLE"
 
-def test_direct_print_job_internal_authentication(agent_client):
-    # 1. Missing token -> 401 Unauthorized
-    res_no_tok = agent_client.post("/local/print-job", json={"job_id": "job_auth_test_1"})
-    assert res_no_tok.status_code == 401
-    assert res_no_tok.get_json()["error"] == "UNAUTHORIZED"
-
-    # 2. Invalid token -> 401 Unauthorized
-    res_bad_tok = agent_client.post(
-        "/local/print-job",
-        headers={"Authorization": "Bearer bad-token-value"},
-        json={"job_id": "job_auth_test_2"}
-    )
-    assert res_bad_tok.status_code == 401
-    assert res_bad_tok.get_json()["error"] == "UNAUTHORIZED"
-
-    # Valid credentials still cannot submit an invented/unreleased job.
-    res_bearer = agent_client.post(
-        "/local/print-job",
-        headers={"Authorization": f"Bearer {config.INTERNAL_AGENT_TOKEN}"},
-        json={"job_id": "job_auth_test_3"}
-    )
-    assert res_bearer.status_code == 409
-    assert res_bearer.get_json()["error"] == "JOB_NOT_RELEASED"
-
-    # 4. Valid X-Internal-Token header -> 200 OK
-    res_header = agent_client.post(
-        "/local/print-job",
-        headers={"X-Internal-Token": config.INTERNAL_AGENT_TOKEN},
-        json={"job_id": "job_auth_test_4"}
-    )
-    assert res_header.status_code == 409
+def test_remote_print_and_printer_probe_endpoints_are_gone(agent_client):
+    # Printing starts only from a backend-released job at the touchscreen.
+    for path in ("/local/print-job", "/local/test-printer"):
+        assert agent_client.post(path, json={"job_id": "job_1"}).status_code in (404, 405)
+    assert agent_client.get("/local/cups-printers").status_code in (404, 405)

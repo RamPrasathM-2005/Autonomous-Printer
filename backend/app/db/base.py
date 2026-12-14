@@ -20,6 +20,8 @@ from app.db.models.platform_setting import PlatformSetting
 from app.db.models.revoked_session import RevokedSession
 from app.db.models.email_notification import EmailNotification
 from app.db.models.worker_heartbeat import WorkerHeartbeat
+from app.db.models.settlement import Settlement, SettlementItem, SettlementSync, ReconciliationReview
+from app.db.models.settlement import Settlement, SettlementItem, SettlementSync, ReconciliationReview
 
 __all__ = [
     "Base",

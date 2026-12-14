@@ -1,5 +1,6 @@
 """Background reconciliation worker for Achuppori Platform."""
 import logging
+import threading
 import time
 
 from app.config.settings import settings
@@ -74,8 +75,28 @@ def run_once():
         record_worker_pass(db, failed_stages)
         return not failed_stages
 
+def settlement_loop(interval=15):
+    """Settlement downloads can be long, so they never delay payments and refunds."""
+    from app.db.models.settlement import SettlementSync
+    from app.services.settlement_sync import run_due_syncs
+    resumed = False
+    while True:
+        try:
+            with SessionLocal() as db:
+                if not resumed:
+                    # A restart interrupts a running sync without recording an outcome.
+                    db.query(SettlementSync).filter_by(status="RUNNING").update({"status": "QUEUED"})
+                    db.commit()
+                    resumed = True
+                run_due_syncs(db)
+        except Exception as exc:
+            log.warning("Settlement sync pass failed: %s", type(exc).__name__)
+        time.sleep(interval)
+
+
 def main():
     log.info("Starting reconciliation worker...")
+    threading.Thread(target=settlement_loop, name="settlements", daemon=True).start()
     interval = getattr(settings, "RECONCILE_INTERVAL_SECONDS", 15)
     while True:
         try:

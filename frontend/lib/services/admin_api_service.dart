@@ -1205,4 +1205,108 @@ class AdminApiService {
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
+
+  // ----------------- RECONCILIATION -----------------
+
+  static Future<http.Response> _reconciliation(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Map<String, dynamic>? body,
+    http.MultipartFile? file,
+  }) async {
+    if (await AdminAuthService.getValidAccessToken() == null) {
+      throw Exception('Sign in as an administrator to continue.');
+    }
+    final uri = Uri.parse(
+      '${ApiConfig.backendUrl}/api/admin/reconciliation$path',
+    ).replace(queryParameters: query);
+    final headers = await AdminAuthService.getAuthenticatedHeaders();
+    final http.BaseRequest request;
+    if (file != null) {
+      request = http.MultipartRequest(method, uri)..files.add(file);
+      headers.removeWhere((key, _) => key.toLowerCase() == 'content-type');
+    } else {
+      request = http.Request(method, uri);
+      if (body != null) {
+        headers['Content-Type'] = 'application/json';
+        (request as http.Request).body = jsonEncode(body);
+      }
+    }
+    request.headers.addAll(headers);
+    final client = http.Client();
+    try {
+      final response = await http.Response.fromStream(
+        await client.send(request).timeout(const Duration(seconds: 60)),
+      );
+      if (response.statusCode >= 400) {
+        throw _responseError(response, 'Reconciliation request failed.');
+      }
+      return response;
+    } finally {
+      client.close();
+    }
+  }
+
+  static Future<Map<String, dynamic>> getReconciliation(String month) async =>
+      jsonDecode(
+        utf8.decode(
+          (await _reconciliation('GET', '', query: {'month': month})).bodyBytes,
+        ),
+      );
+
+  static Future<Map<String, dynamic>> getReconciliationTransactions(
+    String month, {
+    String? state,
+    int offset = 0,
+    int limit = 25,
+  }) async => jsonDecode(
+    (await _reconciliation(
+      'GET',
+      '/transactions',
+      query: {
+        'month': month,
+        'state': ?state,
+        'offset': '$offset',
+        'limit': '$limit',
+      },
+    )).body,
+  );
+
+  static Future<void> syncSettlements(String month) =>
+      _reconciliation('POST', '/sync', body: {'month': month});
+
+  static Future<Uint8List> exportReconciliation(String month) async =>
+      (await _reconciliation(
+        'GET',
+        '/export',
+        query: {'month': month},
+      )).bodyBytes;
+
+  static Future<Map<String, dynamic>> uploadBankStatement(
+    Uint8List bytes,
+    String filename,
+  ) async => jsonDecode(
+    (await _reconciliation(
+      'POST',
+      '/statement',
+      file: http.MultipartFile.fromBytes('file', bytes, filename: filename),
+    )).body,
+  );
+
+  static Future<void> saveBankCredit(
+    String settlementId,
+    String creditedOn,
+    String reference,
+  ) => _reconciliation(
+    'PUT',
+    '/settlements/$settlementId/bank',
+    body: {'credited_on': creditedOn, 'reference': reference},
+  );
+
+  static Future<void> clearBankCredit(String settlementId) =>
+      _reconciliation('DELETE', '/settlements/$settlementId/bank');
+
+  static Future<void> reviewDifference(String key, String note) =>
+      _reconciliation('POST', '/reviews', body: {'key': key, 'note': note});
 }

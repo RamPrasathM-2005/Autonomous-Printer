@@ -81,21 +81,19 @@ def test_heartbeat_state_explains_pending_printer(client, admin_headers, printer
     assert row["printer_alerts"] == []
 
 
-def test_queue_missing_and_uri_mismatch(client, admin_headers, printer, db_session):
+def test_queue_missing_and_address_change(client, admin_headers, printer, db_session):
     body = {"printers": [{"cups_printer_name": "Other_Queue", "status": "READY"}]}
     client.post("/api/agent/heartbeat", headers=AGENT, json=body)
     assert admin_row(client, admin_headers)["status_reason_code"] == "QUEUE_NOT_FOUND"
 
-    printer.device_uri = "ipp://192.0.2.10/ipp/print"
+    # A new DHCP address reported by the station is followed, not flagged.
+    printer.device_uri, printer.ip_address = "ipp://192.0.2.10/ipp/print", "192.0.2.10"
     db_session.commit()
-    heartbeat(client, status="READY", device_uri="ipp://192.0.2.99/ipp/print")
+    heartbeat(client, status="READY", device_uri="ipp://192.0.2.99/ipp/print", ip_address="192.0.2.99")
     row = admin_row(client, admin_headers)
-    assert row["status_reason_code"] == "URI_MISMATCH" and row["test_status"] == "PENDING"
-
-    printer.ip_address = "192.0.2.10"
-    db_session.commit()
-    heartbeat(client, status="READY", ip_address="192.0.2.99")
-    assert admin_row(client, admin_headers)["status_reason_code"] == "IP_MISMATCH"
+    assert row["status_reason_code"] is None and row["test_status"] == "SUCCESS"
+    db_session.refresh(printer)
+    assert (printer.device_uri, printer.ip_address) == ("ipp://192.0.2.99/ipp/print", "192.0.2.99")
 
 
 def test_ready_printer_validates_and_reports_supply_warnings(client, admin_headers, printer):

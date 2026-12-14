@@ -37,15 +37,9 @@ def test_dns_rebinding_host_cannot_operate_keypad(agent_client):
     assert response.status_code == 403
 
 
-def test_printer_enumeration_routes_require_internal_token(agent_client):
-    from app.config import config
-
+def test_printer_enumeration_routes_are_removed(agent_client):
     for path in ('/local/cups-printers', '/local/detected-printers'):
-        assert agent_client.get(path).status_code == 401
-        assert agent_client.get(
-            path,
-            headers={'Authorization': f'Bearer {config.INTERNAL_AGENT_TOKEN}'},
-        ).status_code == 200
+        assert agent_client.get(path).status_code in (404, 405)
 
 
 def test_printer_fault_reason_string_is_not_split_into_characters(monkeypatch):

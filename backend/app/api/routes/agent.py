@@ -62,26 +62,19 @@ def agent_heartbeat(
                 p.health_detail = p.mismatch_details
             else:
                 rep = reported_by_name[p_name_key]
-                # Older admin clients map by queue name only. Bind missing metadata
-                # from the authenticated station's own observed inventory.
-                if not p.device_uri and rep.device_uri:
-                    p.device_uri = rep.device_uri
-                if not p.ip_address and rep.ip_address:
-                    p.ip_address = rep.ip_address
-                # Compare static IP if both registered and reported have IP
-                if p.ip_address and rep.ip_address and p.ip_address.strip() != rep.ip_address.strip():
-                    p.has_mismatch = True
-                    p.mismatch_details = (
-                        f"IP Mismatch: Registered ({p.ip_address}) does not match reported ({rep.ip_address})"
-                    )
-                elif p.device_uri and rep.device_uri and p.device_uri.strip() != rep.device_uri.strip():
-                    p.has_mismatch = True
-                    p.mismatch_details = (
-                        f"Device URI Mismatch: Registered ({p.device_uri}) does not match reported ({rep.device_uri})"
-                    )
-                else:
-                    p.has_mismatch = False
-                    p.mismatch_details = None
+                # The station's CUPS queue is where jobs actually go, so the record
+                # follows it, including a new DHCP address the agent re-pointed to.
+                if rep.device_uri and (p.device_uri or "").strip() != rep.device_uri.strip():
+                    if p.device_uri:
+                        from app.services.audit_service import audit_service
+                        audit_service.log(db, "PRINTER_ADDRESS_CHANGED", actor_type="AGENT",
+                                          entity_type="Printer", entity_id=p.id,
+                                          meta_data={"from": p.device_uri, "to": rep.device_uri})
+                    p.device_uri = rep.device_uri.strip()
+                if rep.ip_address:
+                    p.ip_address = rep.ip_address.strip()
+                p.has_mismatch = False
+                p.mismatch_details = None
 
                 p.health_detail = (rep.diagnostic or "")[:500] or None
                 p.printer_status = rep.status or "UNKNOWN"
@@ -132,6 +125,13 @@ def agent_heartbeat(
                     disc.reported_status = rep.status
                     disc.reported_jobs = str(rep.jobs or 0)
                     disc.last_seen = now
+
+        # Printers that are no longer seen, or have since been registered, leave the list.
+        reported_keys = {f"{server.id}::{rep.cups_printer_name.strip()}" for rep in req.printers if rep.cups_printer_name}
+        registered_keys = {f"{server.id}::{p.cups_printer_name.strip()}" for p in registered_printers}
+        for disc in db.query(DiscoveredPrinter).filter(DiscoveredPrinter.server_id == server.id).all():
+            if disc.id not in reported_keys or disc.id in registered_keys:
+                db.delete(disc)
 
     db.commit()
     assignments = [{"cups_printer_name": p.cups_printer_name, "device_uri": p.device_uri}

@@ -1,189 +1,152 @@
-# Deploy the central server and department Pi
+# Server deployment
 
-For the running installation at `nec.edu.in/achuppori/`, use the [NEC server-room guide](MANUAL_PRODUCTION_DEPLOYMENT.md). The instructions below cover the generic systemd installation.
+The college server (Ubuntu 24.04, `web-ProLiant-DL380-Gen9`) runs Achuppori with one command, `achuppori`. It pulls the code from GitHub, builds it on the server, and switches over only when you run it. Nothing updates by itself, and nobody needs to build or copy a ZIP on a laptop.
 
-These commands assume Ubuntu 24.04 on the server and Raspberry Pi OS with a desktop on the Pi. Replace `print.example.edu` with your DNS hostname, point DNS to the server and allow ports 80/443. Each machine keeps its own private `.env`.
-
-Publish the reviewed commit to your repository before using the clone commands; otherwise the remote checkout still contains the previous scripts. Existing installations should fetch the updated revision and back up database/uploads before upgrading.
-
-## Server installation
-
-The supplied units expect the checkout at `/opt/achuppori`. Run:
-
-```bash
-sudo apt update
-sudo apt install -y git python3-venv python3-dev build-essential nginx certbot curl unzip xz-utils libglu1-mesa
-sudo useradd --system --create-home --home-dir /var/lib/achuppori --shell /bin/bash achuppori
-sudo mkdir -p /opt/achuppori
-sudo chown achuppori:achuppori /opt/achuppori
-sudo -u achuppori git clone https://github.com/RamPrasathM-2005/Autonomous-Printer.git /opt/achuppori
-sudo -u achuppori git clone --depth 1 --branch 3.47.5 https://github.com/flutter/flutter.git /opt/achuppori/flutter-sdk
-sudo -u achuppori env PATH=/opt/achuppori/flutter-sdk/bin:$PATH bash -c 'cd /opt/achuppori && python3 run-server.py setup'
-sudo chmod 600 /opt/achuppori/backend/.env
-sudo -u achuppori nano /opt/achuppori/backend/.env
+```text
+Laptop (Windows)            GitHub (main)               College server
+edit, test, push   ──────►  RamPrasathM-2005/   ──────► sudo achuppori update
+                            Autonomous-Printer          builds, backs up, switches, verifies
 ```
 
-Flutter is needed only for building; copying a tested `frontend/build/web` bundle is an alternative. Configure backend values:
+## What lives where
 
-```dotenv
+| Item | Location |
+|---|---|
+| Code checkout (read-only, updated by the command) | `/opt/achuppori/source` |
+| Backend releases | `/opt/achuppori/releases/<release>`; `current` and `previous` links in `/opt/achuppori` |
+| Website releases | `/var/www/html/nec.edu.in/achuppori/releases/<release>`; Apache serves `.../achuppori/current` |
+| Settings and secrets | `/etc/achuppori/backend.env` (root, 0600) |
+| Keys | `/etc/achuppori/keys/otp-keys.json`, `/etc/achuppori/keys/backup.key` |
+| Uploaded documents | `/var/lib/achuppori/storage` |
+| Backups | `/var/backups/achuppori` |
+| Containers | `achuppori-api-1`, `achuppori-worker-1` on `127.0.0.1:8010` |
+
+A release is named `<date>-<time>-<commit>`, for example `20261215-1030-9f3c2ab`.
+
+## Commands
+
+```bash
+sudo achuppori status            # running release, health, how many new commits are on GitHub
+sudo achuppori update            # build and switch to the latest main
+sudo achuppori update <branch|tag|commit>
+sudo achuppori rollback          # back to the previous release; orders and payments are kept
+sudo achuppori logs              # follow API and worker logs (logs api / logs worker)
+sudo achuppori env               # edit settings, then restart
+sudo achuppori restart
+sudo achuppori backup            # encrypted database and document backup
+sudo achuppori apk achuppori.apk [achuppori-x86_64.apk]   # publish a signed Android build
+```
+
+## What `update` does
+
+1. Fetches GitHub and shows the incoming commits. Nothing changes until you answer `y`.
+2. Builds the backend image and the website on the server while the current site keeps running. The first build downloads Flutter (about 10 minutes); later builds reuse it.
+3. Checks the settings, database, storage and document sandbox with the new version.
+4. Waits for any print in progress to finish.
+5. Pauses customer writes at Apache (pages still load), stops the old version and takes an encrypted backup.
+6. Updates the database (only adds tables and columns), starts the new version and switches the website.
+7. Verifies the site through Apache: pages, assets, health, payment mode and APK.
+8. Reopens writes. Keeps the last three releases and five pre-update backups.
+
+If step 6 or 7 fails, it restores the backup, starts the previous release and reopens writes. If anything before step 5 fails, the site was never touched.
+
+## First time on the NEC server
+
+The server already runs `release-20261204-r1` with live payments. These steps adopt it without stopping it.
+
+**1. Check internet access from the server.** The build downloads code and packages.
+
+```bash
+curl -sSI https://github.com | head -1
+curl -sSI https://storage.googleapis.com | head -1
+curl -sSI https://pub.dev | head -1
+curl -sSI https://pypi.org/simple/ | head -1
+sudo docker pull debian:bookworm-slim && sudo docker pull python:3.12-slim-bookworm
+```
+
+Each must succeed. If one is blocked, ask the network team to allow `github.com`, `storage.googleapis.com`, `pub.dev`, `pypi.org`, `files.pythonhosted.org`, `deb.debian.org`, `registry-1.docker.io` and `production.cloudflare.docker.com`.
+
+A certificate error (`self-signed certificate in certificate chain`) means the campus firewall is inspecting HTTPS. Ask the network team to exempt the server for these sites. Do not turn certificate checks off. If access cannot be opened, use the ZIP method in [MANUAL_PRODUCTION_DEPLOYMENT.md](MANUAL_PRODUCTION_DEPLOYMENT.md), without its data reset.
+
+**2. Install the tools and the command.**
+
+```bash
+sudo apt-get install -y git rsync python3-venv
+sudo git clone https://github.com/RamPrasathM-2005/Autonomous-Printer.git /opt/achuppori/source
+sudo bash /opt/achuppori/source/deploy/server/achuppori setup
+sudo achuppori status
+```
+
+`setup` finds the running release from its containers and records it as `current`. Run it once; afterwards always use `sudo achuppori update`.
+
+**3. Razorpay dashboard.** Under Webhooks for `https://nec.edu.in/achuppori/api/payments/webhook`, keep `payment.captured` and `order.paid`, and add `refund.created` and `refund.processed`. A refund made in the dashboard then cancels the print automatically.
+
+**4. First update.**
+
+```bash
+sudo achuppori update
+```
+
+Then open `https://nec.edu.in/achuppori` on a phone, pay for a one-page print and release it at a station. In the admin console, open Reconciliation, press Sync and check the payment appears.
+
+## Settings
+
+`sudo achuppori env` opens `/etc/achuppori/backend.env`. Type secrets only in that editor, never in chat or on a command line. Required production values:
+
+```text
 ENVIRONMENT=production
-DATABASE_URL=sqlite:////opt/achuppori/backend/print_platform.db
-STORAGE_ROOT=/opt/achuppori/backend/storage
-JWT_SECRET_KEY=YOUR_RANDOM_SECRET_AT_LEAST_32_CHARACTERS
-ALLOWED_ORIGINS=["https://print.example.edu"]
-ADMIN_EMAIL=YOUR_ADMIN_EMAIL
-ADMIN_PASSWORD=YOUR_ADMIN_PASSWORD_AT_LEAST_12_CHARACTERS
+ROOT_PATH=/achuppori
+STORAGE_ROOT=/data/storage
+ALLOWED_ORIGINS='["https://nec.edu.in"]'
+EMAIL_PROVIDER=smtp
+DATABASE_URL=mysql+pymysql://<user>:<password>@127.0.0.1:3306/<database>
+JWT_SECRET_KEY=<keep the existing value>
+SMTP_HOST / SMTP_USER / SMTP_PASSWORD / SMTP_FROM_EMAIL / ADMIN_EMAIL
+RAZORPAY_KEY_ID=rzp_live_...
+RAZORPAY_KEY_SECRET=<live key secret>
+RAZORPAY_WEBHOOK_SECRET=<live webhook secret>
+STAFF_ACCESS_REQUIRED=false      # true once the Cloudflare Access staff app exists
 ```
 
-Generate the JWT secret with `python3 -c 'import secrets; print(secrets.token_urlsafe(48))'`. Configure all three `RAZORPAY_*` keys and the `SMTP_*` keys from your accounts. Keep frontend `BACKEND_URL=` empty for same-origin hosting. No printer IP, default station or shared central agent token is needed in backend/.env.
+The full list with comments is [deploy/docker/backend.env.example](../deploy/docker/backend.env.example). The Razorpay key is shared with the fee portal; rotate it only together with that team.
 
-For MySQL, provision a dedicated application database/user separately and set `DATABASE_URL=mysql+pymysql://USER:URL_ENCODED_PASSWORD@127.0.0.1:3306/DATABASE`. Reset drops every table in that database. Test migrations and the conflict checker on your actual MySQL instance before using it publicly.
+Keep an encrypted offline copy of `/etc/achuppori/keys`. Without `otp-keys.json` paid release codes cannot be read, and without `backup.key` backups cannot be restored. Key rotation is described in [SECURITY_OPERATIONS.md](SECURITY_OPERATIONS.md).
 
-Initialize without deleting data, build and install services:
+## Rollback and restore
+
+`sudo achuppori rollback` switches code back to the previous release and keeps all data. This is safe because updates only add tables and columns.
+
+To return the database itself to a backup (for example after data was damaged), stop the service and restore with the release's tools:
 
 ```bash
-sudo -u achuppori mkdir -p /opt/achuppori/backend/storage
-sudo -u achuppori bash -c 'cd /opt/achuppori/backend && ../.venv/bin/python -m app.db.migrate && ../.venv/bin/python -m app.db.seed'
-sudo -u achuppori /opt/achuppori/.venv/bin/python /opt/achuppori/scripts/check_database.py
-sudo -u achuppori env PATH=/opt/achuppori/flutter-sdk/bin:$PATH bash -c 'cd /opt/achuppori && python3 run-server.py build --build'
-sudo cp /opt/achuppori/deploy/systemd/achuppori-backend.service /etc/systemd/system/
-sudo cp /opt/achuppori/deploy/systemd/achuppori-worker.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now achuppori-backend achuppori-worker
-curl -f http://127.0.0.1:8000/health
+R=/opt/achuppori/current
+sudo docker compose -p achuppori --env-file $R/release.env -f $R/deploy/docker/compose.yaml stop worker api
+sudo ACHUPPORI_BACKUP_KEY_FILE=/etc/achuppori/keys/backup.key $R/ops-venv/bin/python $R/scripts/restore_production.py \
+  --env-file /etc/achuppori/backend.env --storage-dir /var/lib/achuppori/storage --backup-dir <backup folder> --dry-run
+# repeat with --confirm instead of --dry-run, then:
+sudo achuppori restart
 ```
 
-For an intentional full reset, back up first, then:
+Payments captured after the backup are still at Razorpay; the worker picks them up again after the restore.
+
+## Android APK
+
+The APK is signed on the release laptop (see [ANDROID_SECURITY_RELEASE.md](ANDROID_SECURITY_RELEASE.md)); the signing key never goes to the server or GitHub. Copy the signed files to the server, then:
 
 ```bash
-sudo systemctl stop achuppori-backend achuppori-worker
-sudo -u achuppori /opt/achuppori/.venv/bin/python /opt/achuppori/scripts/reset_data.py --yes
-sudo systemctl start achuppori-backend achuppori-worker
+sudo achuppori apk ~/achuppori.apk ~/achuppori-x86_64.apk
 ```
 
-Register departments, stations and printers again after a reset. Clear each Pi's old journal separately as described below.
+Updates carry the published APK into every new release.
 
-## Public HTTPS frontend and API
+## Cloudflare and caching
 
-Obtain the certificate before enabling the TLS configuration:
+Each build puts its files in a new `flutter-assets-<hash>/` folder, so Cloudflare never serves a mix of old and new files. Older asset folders are replaced by a small script that moves stale pages to the live build. No cache purge is needed. Details: [CLOUDFLARE_CACHE_RULE.md](CLOUDFLARE_CACHE_RULE.md).
 
-```bash
-sudo systemctl stop nginx
-sudo certbot certonly --standalone -d print.example.edu
-sudo cp /opt/achuppori/deploy/nginx/achuppori.conf /etc/nginx/sites-available/achuppori
-sudo nano /etc/nginx/sites-available/achuppori
-# Replace every example hostname and certificate path before continuing.
-sudo ln -sfn /etc/nginx/sites-available/achuppori /etc/nginx/sites-enabled/achuppori
-sudo nginx -t
-sudo systemctl start nginx
-curl -f https://print.example.edu/health
-curl -f https://print.example.edu/env.json
-```
+## A brand-new server
 
-For standalone certificate renewal, install pre/post hooks to stop/start Nginx, then verify renewal:
-
-```bash
-sudo install -d /etc/letsencrypt/renewal-hooks/pre /etc/letsencrypt/renewal-hooks/post
-printf '#!/bin/sh\nsystemctl stop nginx\n' | sudo tee /etc/letsencrypt/renewal-hooks/pre/nginx >/dev/null
-printf '#!/bin/sh\nsystemctl start nginx\n' | sudo tee /etc/letsencrypt/renewal-hooks/post/nginx >/dev/null
-sudo chmod +x /etc/letsencrypt/renewal-hooks/pre/nginx /etc/letsencrypt/renewal-hooks/post/nginx
-sudo certbot renew --dry-run
-```
-
-The site serves Flutter and proxies `/api` to loopback. Configure Razorpay's signed webhook to `https://print.example.edu/api/payments/webhook` and verify capture/refunds with test keys first.
-
-`python3 run-server.py run` also provides a foreground backend/worker/frontend on ports 8000/3000. Use systemd/Nginx above for public production hosting; do not run both supervisors simultaneously.
-
-## Department Raspberry Pi
-
-Log in to admin with the seeded credentials. Create the department and station, and copy its generated station ID and unique device token. Tokens are different for every Pi.
-
-On the Pi as its desktop user:
-
-```bash
-sudo apt update
-sudo apt install -y git cups chromium x11-xserver-utils
-git clone https://github.com/RamPrasathM-2005/Autonomous-Printer.git ~/achuppori
-cd ~/achuppori
-cp print-agent/.env.example print-agent/.env
-nano print-agent/.env
-```
-
-Set:
-
-```dotenv
-AGENT_ID=ID_FROM_ADMIN
-AGENT_TOKEN=UNIQUE_TOKEN_FROM_ADMIN
-BACKEND_URL=https://print.example.edu/api
-KIOSK_WEB_URL=https://print.example.edu
-MOCK_CUPS=false
-CUPS_SERVER=localhost
-PRINTER_NAME=
-HOST=127.0.0.1
-PORT=5001
-STORAGE_ROOT=./storage
-LOG_DIR=./logs
-```
-
-An empty printer name permits inventory discovery; assigned jobs contain their exact queue. For a dedicated single queue you may set its exact CUPS name. Install:
-
-```bash
-sudo bash print-agent/scripts/deploy.sh "$(id -un)"
-lpstat -p -d
-lpstat -v
-curl -f http://127.0.0.1:5001/health
-sudo systemctl status print-agent --no-pager
-bash print-agent/scripts/verify_agent.sh
-```
-
-Configure the HP queue in the Pi's printer settings/CUPS with the driver appropriate for its actual model. USB printers need no server-reachable IP. Print a CUPS test page before testing the application. The installer enables CUPS history, installs pycups and the production HTTP server, validates credentials and installs one per-user kiosk autostart. Log out/in to start it, or run `bash print-agent/deploy/kiosk/kiosk-session.sh` from a graphical terminal. A launch lock prevents duplicate kiosk browser loops. On Wayland configure display idle/blanking in the desktop settings.
-
-Within the next heartbeat (normally 30 seconds), detected queues appear on admin's station discovery view. Map the exact queue to its department/station, use Test Connection and wait for the next heartbeat. Discovery does not automatically assign queues to unrelated departments.
-
-For LAN development use `BACKEND_URL=http://PC_IP:3000/api` and `KIOSK_WEB_URL=http://PC_IP:3000`, with the PC server runner and TCP 3000 allowed. A phone QR URL must be reachable from the phone; `localhost` refers to the phone itself.
-
-## Diagnostics and recovery
-
-On the Pi:
-
-```bash
-sudo systemctl show print-agent -p NRestarts -p Result -p MemoryCurrent -p MemoryPeak
-sudo journalctl -u print-agent --since '-30 minutes' --no-pager
-sudo journalctl -k --since '-30 minutes' | grep -Ei 'oom|killed process|under.voltage' || true
-lpstat -W all -o
-free -h
-df -h
-```
-
-On the server:
-
-```bash
-sudo journalctl -u achuppori-backend -u achuppori-worker --since '-30 minutes' --no-pager
-```
-
-Browser flicker alone does not establish an agent restart: compare service PID, `NRestarts` and logs. `/health` checks the local HTTP process; the admin heartbeat checks authenticated server connectivity. Check CUPS and physical output separately.
-
-Preserve `storage/agent-journal.sqlite3` across ordinary Pi upgrades. It contains pending status events and submitted CUPS IDs so restart resumes monitoring without duplicate submission. A crash between claim and saving a CUPS ID remains ambiguous: inspect CUPS and physical output before retrying. Ambiguous refunds need gateway review before another refund request.
-
-For an intentional Pi reset after resetting the server:
-
-```bash
-sudo systemctl stop print-agent
-lpstat -W all -o
-# Inspect physical output first; this cancels ALL outstanding CUPS jobs.
-cancel -a
-print-agent/venv/bin/python scripts/reset_data.py --agent-only --yes
-nano print-agent/.env
-# Copy the newly registered station ID/token before restarting.
-sudo systemctl start print-agent
-```
-
-Reset clears application spool/journal/logs and preserves printer queues, drivers and CUPS system history. Clear browser site data separately. Do not reset for routine upgrades or while jobs are printing/pending acknowledgement.
-
-## Acceptance checks
-
-Scan QR over Wi-Fi/cellular, upload, inspect options/prices, pay with Razorpay test checkout and enter the code on the Pi. Confirm one physical print and matching customer/admin status. Reject wrong-station and reused codes. Test empty tray, cancelled CUPS job, network loss and agent restart after submission. Verify duplicate signed webhooks and actual gateway refunds. Repeat with your intended MySQL, HP model, SmartiPi display and live credentials before public operation.
-
-Use one API worker while OTP rate limiting is process-local. Color pricing remains INR 10/page. Guest recovery depends on the original browser session. Native builds and physical hardware require device testing.
-
-References: [Waitress options](https://docs.pylonsproject.org/projects/waitress/en/stable/runner.html), [CUPS job history](https://www.cups.org/doc/man-cupsd.conf.html).
+1. Install Docker, Apache, MariaDB client and tools: `sudo apt-get install -y docker.io docker-compose-v2 apache2 mariadb-client git rsync python3-venv curl`.
+2. Create the MySQL database and user, then `/etc/achuppori/backend.env` (0600) from the example.
+3. Create the keys once: `sudo python3 /opt/achuppori/source/scripts/initialize_security_keys.py --directory /etc/achuppori/keys` (needs `python3-cryptography`), then `sudo chown 10001:10001 /etc/achuppori/keys/otp-keys.json`.
+4. Create `/var/lib/achuppori/storage` owned by `10001:10001`, and add [deploy/apache/achuppori-subpath.conf](../deploy/apache/achuppori-subpath.conf) inside the HTTPS virtual host.
+5. Clone the code and run `sudo bash /opt/achuppori/source/deploy/server/achuppori setup`, then `sudo achuppori update`. The first update installs the first release; publish the APK afterwards with `sudo achuppori apk`.

@@ -35,6 +35,7 @@ from app.api.routes.sessions import router as sessions_router
 from app.api.routes.admin import router as admin_router
 from app.api.routes.departments import router as departments_router
 from app.api.routes.reports import router as reports_router
+from app.api.routes.reconciliation import router as reconciliation_router
 
 def _sync_missing_columns():
     from app.db.migrate import sync_schema
@@ -217,6 +218,7 @@ app.include_router(sessions_router)
 app.include_router(admin_router)
 app.include_router(departments_router)
 app.include_router(reports_router)
+app.include_router(reconciliation_router)
 
 from app.schemas.agent import AgentReleaseRequest
 from app.db.session import get_db

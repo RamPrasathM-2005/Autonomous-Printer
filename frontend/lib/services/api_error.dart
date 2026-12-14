@@ -5,6 +5,12 @@ import 'dart:io';
 
 /// Error codes whose server message is shown as written.
 const serverWorded = {
+  // Reconciliation errors name the exact statement or settlement problem.
+  'INVALID_STATEMENT',
+  'SETTLEMENT_DATA_INVALID',
+  'SETTLEMENT_NOT_PROCESSED',
+  'INVALID_DATE',
+  'INVALID_ISSUE',
   'COLOR_UNAVAILABLE',
   'BW_UNAVAILABLE',
   'DUPLEX_UNAVAILABLE',
@@ -278,6 +284,10 @@ class ApiError implements Exception {
     'INVALID_GATEWAY_ID' =>
       'Payment could not be verified. Check payment status.',
     'PAYMENT_NOT_CREATED' => 'Payment not started. Retry checkout.',
+    'INVALID_MONTH' => 'Select the current month or an earlier one.',
+    'INVALID_STATEMENT' => 'The bank statement could not be read.',
+    'SETTLEMENT_DATA_INVALID' =>
+      'Razorpay returned unexpected data. Try the sync again later.',
     'IDEMPOTENCY_CONFLICT' => 'Order options changed. Review your order.',
     'INVALID_STATE' ||
     'JOB_ALREADY_CLAIMED' => 'Order updated. Check its status.',
