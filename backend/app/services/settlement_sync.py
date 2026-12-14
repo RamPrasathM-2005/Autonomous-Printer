@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from app.db.models.payment import Payment
-from app.db.models.refund import Refund
+from app.db.models.refund import Refund, RefundStatus
 from app.db.models.settlement import Settlement, SettlementItem, SettlementSync
 from app.services.audit_service import audit_service
 from app.utils.errors import AppException
@@ -210,7 +210,8 @@ def _adopt_gateway_refunds(db, month):
     missing = db.query(SettlementItem).join(
         Payment, Payment.razorpay_payment_id == SettlementItem.payment_id
     ).outerjoin(Refund, Refund.payment_id == Payment.id).filter(
-        SettlementItem.month == month, SettlementItem.kind == "refund", Refund.id.is_(None)).all()
+        SettlementItem.month == month, SettlementItem.kind == "refund",
+        Refund.id.is_(None) | (Refund.status == RefundStatus.NOT_REQUIRED)).all()
     entities = [{"id": item.entity_id, "payment_id": item.payment_id, "amount": item.amount_paise}
                 for item in missing]
     for entity in entities:

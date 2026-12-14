@@ -25,13 +25,14 @@ void main() {
         '/admin/users',
         '/admin/settings',
         '/admin/reports',
+        '/admin/reconciliation',
         '/admin/printers',
         '/admin/departments',
       ]) {
-        expect(
-          app.onGenerateRoute!(RouteSettings(name: route)),
-          isA<MaterialPageRoute>(),
-        );
+        final page = app.onGenerateRoute!(RouteSettings(name: route));
+        expect(page, isA<MaterialPageRoute>());
+        final context = tester.element(find.byType(UploadScreen));
+        expect((page as MaterialPageRoute).builder(context), isA<UploadScreen>());
       }
     }
     final userContext = tester.element(find.byType(UploadScreen));

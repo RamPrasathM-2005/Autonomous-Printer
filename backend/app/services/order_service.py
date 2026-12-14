@@ -12,6 +12,7 @@ from PIL import Image
 import app.db.base
 from app.db.models.order import Order, OrderStatus
 from app.db.models.payment import Payment, PaymentStatus
+from app.db.models.refund import Refund, RefundStatus
 from app.db.models.document import Document, DocumentStatus
 from app.db.models.print_server import PrintServer, PrintServerStatus
 from app.db.models.print_job import PrintJob, PrintJobStatus
@@ -421,7 +422,6 @@ class OrderService:
             )
 
         if order.status == OrderStatus.CANCELLED:
-            from app.db.models.refund import Refund, RefundStatus
             refund = db.query(Refund).filter_by(order_id=order.id).first()
             payment = db.query(Payment).filter_by(order_id=order.id).first()
             if payment and payment.status == PaymentStatus.CAPTURED:
@@ -523,8 +523,12 @@ class OrderService:
         db.flush()
 
         # 4. Commit the refund intent with cancellation before attempting I/O.
-        refund_service.request_refund(
+        intent = refund_service.request_refund(
             db, order.id, reason or "Customer cancelled order before print release")
+        # A legacy dashboard refund may already have completed before repair.
+        if intent.status == RefundStatus.COMPLETED:
+            validate_order_transition(order.status, OrderStatus.REFUNDED)
+            order.status = OrderStatus.REFUNDED
         db.commit()
         refund = refund_service.process_refund(
             db=db,

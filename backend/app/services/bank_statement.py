@@ -8,7 +8,7 @@ import io
 import re
 import zipfile
 from datetime import date, datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from itertools import islice
 
 import openpyxl
@@ -104,12 +104,17 @@ def _amount(value):
     """Paise from a statement cell, or None when it is not a positive amount."""
     if value is None or isinstance(value, bool):
         return None
-    text = re.sub(r"(?i)[\s,₹\"']|INR|Rs\.?|CR\.?$", "", str(value).strip())
-    try:
-        amount = Decimal(text).quantize(Decimal("0.01"))
-    except InvalidOperation:
+    # Accept ungrouped, Indian and Western grouping. Never round a statement
+    # amount or silently strip characters from the middle of a number.
+    match = re.fullmatch(
+        r"(?:₹|INR|Rs\.?)?\s*([0-9]{1,16}|[0-9]{1,3}(?:,[0-9]{3}){1,5}|"
+        r"[0-9]{1,2}(?:,[0-9]{2}){1,6},[0-9]{3})(\.[0-9]{1,2})?\s*(?:CR\.?)?",
+        str(value).strip(), re.IGNORECASE)
+    if not match:
         return None
-    return int(amount * 100) if amount > 0 else None
+    amount = Decimal(match[1].replace(",", "") + (match[2] or ""))
+    paise = int(amount * 100)
+    return paise if 0 < paise < 2**63 else None
 
 
 def _date(value):
@@ -138,18 +143,14 @@ def _columns(rows):
         dates = [i for i, name in enumerate(names) if "date" in name or name.endswith("dt")]
         if not dates:
             continue
-        credit = first(names, lambda n: ("credit" in n and "debit" not in n) or "deposit" in n or n in ("cr", "cramount"))
-        if credit is not None:
-            return index, dates, credit, None
-        amount = first(names, lambda n: "amount" in n or n == "amt")
         kind = first(names, lambda n: n in ("drcr", "crdr", "debitcredit", "creditdebit", "type", "transactiontype"))
+        credit = first(names, lambda n: re.fullmatch(r"(?:credit|deposit|cr)(?:amount|amt)?(?:inr|rs)?", n))
+        if credit is not None:
+            return index, dates, credit, kind
+        amount = first(names, lambda n: "amount" in n or n == "amt")
         if amount is not None and kind is not None:
             return index, dates, amount, kind
     raise _bad("No date and credit columns were found in this statement.")
-
-
-def _plain(value):
-    return re.sub(r"[^A-Z0-9]", "", str(value).upper())
 
 
 def import_statement(db, data, user):
@@ -160,27 +161,38 @@ def import_statement(db, data, user):
     """
     rows = _rows(data)
     header, dates, amount_column, kind_column = _columns(rows)
-    records = {_plain(record.utr): record for record in db.query(Settlement).filter(
-        Settlement.status == "processed", Settlement.utr.isnot(None))}
-    records = {utr: record for utr, record in records.items() if len(utr) >= 8}
+    records = {}
+    for record in db.query(Settlement).filter(Settlement.status == "processed", Settlement.utr.isnot(None)):
+        utr = record.utr.strip().upper()
+        if re.fullmatch(r"[A-Z0-9]{8,64}", utr):
+            # A duplicate reference cannot uniquely identify a settlement.
+            records[utr] = record if utr not in records else None
     found = {}
     for row in rows[header + 1:]:
         if len(row) <= max(amount_column, kind_column or 0):
             continue
-        if kind_column is not None and not _plain(row[kind_column] or "").startswith(("C", "DEP")):
+        if kind_column is not None and str(row[kind_column]).strip().upper() not in {
+                "C", "CR", "CR.", "CREDIT", "DEP", "DEPOSIT"}:
             continue
         credit = _amount(row[amount_column])
         if credit is None:
             continue
-        cells = [str(cell) for cell in row if cell not in (None, "")]
-        plain = [_plain(cell) for cell in cells]
-        for utr, record in records.items():
-            narration = next((cell for cell, text in zip(cells, plain) if utr in text), None)
-            if narration is None:
+        # Tokenize once per row. A longer reference must never match a prefix,
+        # and a single credit cannot verify two settlements.
+        matches = {}
+        for i, cell in enumerate(row):
+            if cell is None or i in dates or i in (amount_column, kind_column):
                 continue
-            if credit == record.amount_paise or record.id not in found:
-                credited_on = next((d for d in (_date(row[i]) for i in dates if i < len(row)) if d), None)
-                found[record.id] = (record, credit, credited_on, narration)
+            for token in re.findall(r"[A-Z0-9]+", str(cell).upper()):
+                if token in records:
+                    matches[token] = str(cell)
+        if len(matches) != 1:
+            continue
+        utr, narration = matches.popitem()
+        record = records[utr]
+        if record and (credit == record.amount_paise or record.id not in found):
+            credited_on = next((d for d in (_date(row[i]) for i in dates if i < len(row)) if d), None)
+            found[record.id] = (record, credit, credited_on, narration)
     result = {"verified": 0, "different": 0, "unchanged": 0}
     for record, credit, credited_on, narration in found.values():
         if bank_verified(record):

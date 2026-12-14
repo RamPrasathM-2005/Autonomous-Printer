@@ -1,7 +1,12 @@
 import enum
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, DateTime, Enum, ForeignKey, Numeric, JSON
+from sqlalchemy import Column, Integer, String, DateTime, Enum, ForeignKey, Numeric, JSON, func
 from app.config.database import Base
+from app.config.settings import settings
+
+
+def gateway_mode():
+    return "live" if settings.RAZORPAY_KEY_ID.startswith("rzp_live_") else "test"
 
 class PaymentStatus(str, enum.Enum):
     PENDING = "PENDING"
@@ -26,6 +31,17 @@ class Payment(Base):
     raw_payload = Column(JSON, nullable=True)
     # Set when gateway evidence contradicts this record and staff must decide.
     review_code = Column(String(32), nullable=True)
+    # Nullable for checkouts still in progress and payments before this migration.
+    captured_at = Column(DateTime, nullable=True)
+    gateway_mode = Column(String(4), nullable=True)
+
+    @classmethod
+    def current_gateway(cls):
+        # The previous NEC release had no mode column. Keep those rows intact.
+        return func.coalesce(cls.gateway_mode, settings.RAZORPAY_LEGACY_MODE or gateway_mode()) == gateway_mode()
+
+    def matches_gateway(self):
+        return (self.gateway_mode or settings.RAZORPAY_LEGACY_MODE or gateway_mode()) == gateway_mode()
     
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)

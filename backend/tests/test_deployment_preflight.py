@@ -43,6 +43,21 @@ def test_preflight_rejects_wrong_launch_configuration_without_disclosing_secrets
     assert 'private-' not in str(error.value)
 
 
+def test_capture_time_upgrade_preserves_legacy_payments():
+    from app.db.migrate import sync_schema
+    target = create_engine("sqlite:///:memory:")
+    try:
+        with target.begin() as conn:
+            conn.exec_driver_sql("CREATE TABLE payments (id VARCHAR(64) PRIMARY KEY, amount NUMERIC(10,2))")
+            conn.exec_driver_sql("INSERT INTO payments (id, amount) VALUES ('legacy', 4)")
+        sync_schema(target)
+        sync_schema(target)
+        with target.connect() as conn:
+            assert conn.exec_driver_sql("SELECT amount, captured_at FROM payments").one() == (4, None)
+    finally:
+        target.dispose()
+
+
 def test_offline_migration_runs_data_phases_and_is_repeatable():
     from app.db.migrate import migrate
     from app.db.models.security_state import SecurityMigration, StorageBudget

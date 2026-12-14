@@ -64,7 +64,28 @@ def _submit(gateway, payment, refund):
 class RefundService:
     @staticmethod
     def reconcile_pending(db):
-        from app.services.payment_service import payment_service
+        from app.services.payment_service import payment_service, PRE_RELEASE
+        from app.services.order_service import order_service
+        # Repair pre-upgrade dashboard refunds even if the webhook is never replayed.
+        # Recheck under the order lock so release and cancellation cannot both win.
+        stranded = db.query(Order.id).join(Refund, Refund.order_id == Order.id).join(
+            Payment, Payment.id == Refund.payment_id
+        ).filter(Payment.current_gateway(), Order.status.in_(PRE_RELEASE), Payment.order_id == Order.id,
+                 Refund.razorpay_refund_id.isnot(None), Refund.amount == Payment.amount,
+                 Refund.status.in_((RefundStatus.PROCESSING, RefundStatus.COMPLETED)))
+        success = True
+        for (order_id,) in stranded.limit(50).all():
+            try:
+                order = payment_service.lock_order(db, order_id)
+                if order and stranded.filter(Order.id == order_id).with_for_update().first():
+                    order_service.cancel_order(db, order_id, reason="Recovery of dashboard refund")
+                else:
+                    db.rollback()
+            except Exception as exc:
+                # A damaged job must not delay other customers' refunds.
+                db.rollback()
+                success = False
+                log.warning("Dashboard refund repair deferred for %s (%s)", order_id, type(exc).__name__)
         # Older releases could stop after marking a job cancelled and before
         # creating its refund record. Recover these without another admin click.
         from app.db.models.print_job import PrintJob, PrintJobStatus
@@ -72,14 +93,15 @@ class RefundService:
             PrintJob, PrintJob.order_id == Order.id
         ).outerjoin(Refund, Refund.order_id == Order.id).filter(
             Order.status == OrderStatus.CANCELLED, PrintJob.status == PrintJobStatus.CANCELLED,
-            Payment.status == PaymentStatus.CAPTURED, Refund.id.is_(None)
+            Payment.current_gateway(), Payment.status == PaymentStatus.CAPTURED, Refund.id.is_(None)
         ).order_by(Order.id).limit(50).all()
         for (order_id,) in orphan_ids:
             order = payment_service.lock_order(db, order_id)
             if order and order.status == OrderStatus.CANCELLED:
                 RefundService.request_refund(db, order_id, "Recovery of cancelled paid job")
             db.commit()
-        pending = db.query(Refund.order_id, Refund.id).filter(or_(
+        pending = db.query(Refund.order_id, Refund.id).join(
+            Payment, Payment.id == Refund.payment_id).filter(Payment.current_gateway(), or_(
             Refund.status == RefundStatus.PENDING,
             Refund.status == RefundStatus.PROCESSING,
             and_(Refund.status == RefundStatus.FAILED,
@@ -92,9 +114,8 @@ class RefundService:
                      Refund.next_attempt_at <= datetime.now(timezone.utc))),
         )).all()
         if not pending:
-            return True
+            return success
         gateway = payment_service._gateway_client()
-        success = True
         for order_id, refund_id in pending:
             try:
                 RefundService._reconcile_one(db, gateway, order_id, refund_id)
@@ -230,7 +251,7 @@ class RefundService:
             raise AppException(409, "REFUND_NOT_ELIGIBLE", "This order is not eligible for a refund.")
 
         payment = db.query(Payment).filter(Payment.order_id == order_id).first()
-        if not payment or payment.status != PaymentStatus.CAPTURED:
+        if not payment or not payment.matches_gateway() or payment.status != PaymentStatus.CAPTURED:
             raise AppException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 error_code="REFUND_NOT_ELIGIBLE",
@@ -371,6 +392,7 @@ def refund_unprinted_orders(db, limit=20):
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     ids = [row[0] for row in db.query(Order.id).join(Payment, Payment.order_id == Order.id).filter(
         Order.status.in_((OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.WAITING_FOR_OTP)),
+        Payment.current_gateway(),
         Payment.status == PaymentStatus.CAPTURED,
         Order.created_at <= cutoff,
     ).order_by(Order.created_at).limit(limit).all()]

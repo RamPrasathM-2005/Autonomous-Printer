@@ -1,4 +1,5 @@
 import io
+import json
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -18,7 +19,7 @@ from app.main import app
 from app.services import settlement_sync
 from app.services.payment_service import payment_service
 from app.services.reconciliation_service import build_report
-from tests.conftest import checkout_payload, sign_payload
+from tests.conftest import checkout_payload, confirm_printer, sign_payload
 from tests.test_payment_gateway import checkout_order  # noqa: F401
 
 NOW = datetime.now(timezone.utc)
@@ -221,7 +222,7 @@ def test_differences_between_razorpay_and_orders(client, admin, checkout_order, 
 
 
 def test_missing_settlement_is_reported_only_with_fresh_live_data(client, admin, paid, db_session, monkeypatch):
-    paid.created_at = NOW - timedelta(days=20)
+    paid.created_at = paid.captured_at = NOW - timedelta(days=20)
     db_session.commit()
     month = (paid.created_at.replace(tzinfo=timezone.utc).astimezone(settlement_sync.IST)).strftime("%Y-%m")
 
@@ -233,6 +234,8 @@ def test_missing_settlement_is_reported_only_with_fresh_live_data(client, admin,
     db_session.commit()
     assert missing() == []  # Test-mode payments never settle.
     monkeypatch.setattr(settings, "RAZORPAY_KEY_ID", "rzp_live_unit")
+    paid.gateway_mode = "live"
+    db_session.commit()
     assert missing() == ["PAYMENT_NOT_SETTLED"]
 
 
@@ -269,12 +272,16 @@ def test_requested_sync_runs_in_the_worker(client, admin, razorpay, db_session, 
 
 
 @pytest.mark.parametrize("source", ["webhook", "settlement"])
-def test_dashboard_refund_stops_the_print(client, paid, razorpay, db_session, source):
+@pytest.mark.parametrize("unused_intent", [False, True])
+def test_dashboard_refund_stops_the_print(client, paid, razorpay, db_session, source, unused_intent):
     order_id, payment_id = paid.order_id, paid.razorpay_payment_id
+    if unused_intent:
+        db_session.add(Refund(order_id=order_id, payment_id=paid.id, amount=paid.amount,
+                              status=RefundStatus.NOT_REQUIRED))
+        db_session.commit()
     refund = {"id": "rfnd_dashboard", "payment_id": payment_id, "amount": 400, "currency": "INR", "status": "processed"}
     razorpay.payment.refund = lambda *args, **kw: pytest.fail("A second refund must not be submitted.")
     if source == "webhook":
-        import json
         body = json.dumps({"event": "refund.processed", "payload": {"refund": {"entity": refund}}}).encode()
         assert client.post("/api/payments/webhook", content=body,
                            headers={"X-Razorpay-Signature": "bad"}).status_code == 400
@@ -334,3 +341,166 @@ def test_gateway_outage_still_fails_the_worker_stage(client, checkout_order, raz
         raise ConnectionError("down")
     razorpay.order.payments = down
     assert payment_service.reconcile_pending(db_session) is False
+
+
+def test_test_keys_skip_old_live_checkout(client, checkout_order, razorpay, db_session, monkeypatch):  # noqa: F811
+    payload = checkout_payload(client, razorpay, checkout_order)
+    payment = db_session.query(Payment).one()
+    assert payment.gateway_mode == "test"
+    payment.gateway_mode = None
+    db_session.commit()
+    monkeypatch.setattr(settings, "RAZORPAY_LEGACY_MODE", "live")
+    razorpay.order.payments = lambda *a, **kw: pytest.fail("Live order sent to test gateway")
+    assert payment_service.reconcile_pending(db_session)
+    assert client.post("/api/payments/create", json={"orderId": checkout_order}).status_code == 409
+    assert client.post("/api/payments/verify", json=payload).status_code == 409
+    assert db_session.query(Payment).one().status == PaymentStatus.PENDING
+
+
+def test_switching_mode_isolates_refunds_and_reconciliation(client, paid, admin, db_session, monkeypatch):
+    from app.services.refund_service import refund_service
+    db_session.add(Refund(order_id=paid.order_id, payment_id=paid.id, amount=paid.amount,
+                          status=RefundStatus.PENDING))
+    db_session.commit()
+    monkeypatch.setattr(settings, "RAZORPAY_KEY_ID", "rzp_live_unit")
+    assert refund_service.reconcile_pending(db_session)
+    assert db_session.query(Refund).one().status == RefundStatus.PENDING
+    assert report(client)["summary"]["collected"] == 0
+
+
+def test_statement_rejects_ambiguous_credits(client, admin, paid, razorpay, db_session):
+    razorpay.recon = [recon(paid.razorpay_payment_id)]
+    razorpay.batches = [settlement(392)]
+    assert settlement_sync.sync_month(db_session, MONTH)
+    for kind, amount, reference in [
+        ("Credit", "3.92", UTR + "9"), ("CR", "3.92", "X" + UTR),
+        ("Charge", "3.92", UTR), ("Deposit reversal", "3.92", UTR),
+        ("Credit", "3.924", UTR), ("Credit", "NaN", UTR),
+        ("Credit", "3.92 DR", UTR), ("Credit", '"3,92"', UTR),
+    ]:
+        content = f"Date,Type,Amount,Details\n{today()},{kind},{amount},{reference}".encode()
+        assert upload(client, content).json() == {"verified": 0, "different": 0, "unchanged": 0}
+    mixed = f"Date,Type,Credit,Details\n{today()},Charge,3.92,{UTR}".encode()
+    assert upload(client, mixed).json()["verified"] == 0
+    assert db_session.query(Settlement).one().bank_source is None
+    assert upload(client, statement(f"{today()},NEFT/{UTR}/BANK,,,3.92,")).json()["verified"] == 1
+
+
+def test_one_credit_must_identify_one_settlement(client, admin, paid, razorpay, db_session):
+    razorpay.recon = [recon(paid.razorpay_payment_id)]
+    razorpay.batches = [settlement(392)]
+    assert settlement_sync.sync_month(db_session, MONTH)
+    other = Settlement(id="setl_second", amount_paise=392, status="processed", utr="SECOND1234", created_at=NOW)
+    db_session.add(other)
+    db_session.commit()
+    assert upload(client, statement(f"{today()},{UTR}/SECOND1234,,,3.92,")).json()["verified"] == 0
+    other.utr = UTR
+    db_session.commit()
+    assert upload(client, statement(f"{today()},{UTR},,,3.92,")).json()["verified"] == 0
+
+
+def test_capture_month_survives_replay_and_refund(client, admin, paid, razorpay, db_session):
+    start, _ = settlement_sync.month_bounds(MONTH)
+    previous = settlement_sync.shift_month(MONTH, -1)
+    assert paid.captured_at is not None
+    paid.created_at = start - timedelta(seconds=1)
+    paid.captured_at = start
+    db_session.commit()
+    entity = razorpay.payments[paid.razorpay_payment_id]
+    body = json.dumps({"event": "payment.captured", "payload": {"payment": {"entity": entity}}}).encode()
+    assert client.post("/api/payments/webhook", content=body,
+                       headers={"X-Razorpay-Signature": sign_payload(body)}).status_code == 200
+    db_session.refresh(paid)
+    assert paid.captured_at == start
+    assert build_report(db_session, previous)["summary"]["collected"] == 0
+    assert report(client)["summary"]["collected"] == 4
+    paid.status = PaymentStatus.REFUNDED
+    db_session.commit()
+    assert report(client)["summary"]["collected"] == 4
+
+
+def test_delayed_capture_event_corrects_month_without_duplicate_job(client, admin, paid, razorpay, db_session):
+    start, _ = settlement_sync.month_bounds(MONTH)
+    paid.created_at = start - timedelta(minutes=2)
+    db_session.commit()
+    entity = razorpay.payments[paid.razorpay_payment_id]
+    event_time = int(start.replace(tzinfo=timezone.utc).timestamp()) - 1
+    body = json.dumps({"event": "payment.captured", "created_at": event_time,
+                       "payload": {"payment": {"entity": entity}}}).encode()
+    for _ in range(2):
+        assert client.post("/api/payments/webhook", content=body,
+                           headers={"X-Razorpay-Signature": sign_payload(body)}).status_code == 200
+    assert db_session.query(PrintJob).count() == 1
+    assert report(client)["summary"]["collected"] == 0
+    assert build_report(db_session, settlement_sync.shift_month(MONTH, -1))["summary"]["collected"] == 4
+
+
+def test_legacy_capture_uses_gateway_transaction_month(client, admin, paid, razorpay, db_session):
+    paid.created_at = settlement_sync.month_bounds(MONTH)[0] - timedelta(seconds=1)
+    paid.captured_at = None
+    db_session.commit()
+    previous = settlement_sync.shift_month(MONTH, -1)
+    assert build_report(db_session, previous)["summary"]["collected"] == 4
+    razorpay.recon = [recon(paid.razorpay_payment_id)]
+    razorpay.batches = [settlement(392)]
+    assert settlement_sync.sync_month(db_session, MONTH)
+    assert build_report(db_session, previous)["summary"]["collected"] == 0
+    assert report(client)["summary"]["collected"] == 4
+
+
+def test_dashboard_refund_rolls_back_with_cancellation(paid, razorpay, db_session, monkeypatch):
+    from app.services.order_service import order_service
+
+    entity = {"id": "rfnd_interrupted", "payment_id": paid.razorpay_payment_id,
+              "amount": 400, "currency": "INR", "status": "processed"}
+    razorpay.payment.refund = lambda *a, **kw: pytest.fail("Duplicate refund")
+
+    def interrupt(*args, **kwargs):
+        assert db_session.query(Refund).one().razorpay_refund_id == entity["id"]
+        raise RuntimeError("Interrupted before cancellation")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(order_service, "cancel_order", interrupt)
+        with pytest.raises(RuntimeError, match="Interrupted"):
+            payment_service.record_gateway_refund(db_session, entity)
+    db_session.rollback()
+    assert db_session.query(Refund).count() == 0
+    assert db_session.query(AuditLog).filter_by(action="GATEWAY_REFUND_RECORDED").count() == 0
+    assert payment_service.record_gateway_refund(db_session, entity)
+    assert not payment_service.record_gateway_refund(db_session, entity)
+    assert db_session.query(Refund).count() == 1
+    assert db_session.query(PrintJob).one().status == PrintJobStatus.CANCELLED
+
+
+@pytest.mark.parametrize("repair", ["webhook", "worker", "completed"])
+def test_stranded_dashboard_refund_blocks_release_and_recovers(
+        client, paid, db_session, razorpay, test_print_server, repair):
+    from app.services.otp_service import otp_service
+    from app.services.refund_service import refund_service
+    from app.utils.errors import AppException
+
+    order_id = paid.order_id
+    confirm_printer(client, order_id)
+    code = client.get(f"/api/orders/{order_id}/otp").json()["otp"]
+    entity = {"id": "rfnd_stranded", "payment_id": paid.razorpay_payment_id,
+              "amount": 400, "currency": "INR", "status": "processed"}
+    razorpay.payment.refund = lambda *a, **kw: pytest.fail("Duplicate refund")
+    razorpay.refund = SimpleNamespace(fetch=lambda *a, **kw: entity)
+    # Simulate a refund committed by the old release with a live OTP.
+    state = RefundStatus.PROCESSING
+    if repair == "completed":
+        paid.status, state = PaymentStatus.REFUNDED, RefundStatus.COMPLETED
+    db_session.add(Refund(order_id=order_id, payment_id=paid.id, amount=paid.amount,
+                          razorpay_refund_id=entity["id"], status=state))
+    db_session.commit()
+    with pytest.raises(AppException) as error:
+        otp_service.verify_and_release_job(db_session, test_print_server.id, code)
+    assert error.value.error_code == "PAYMENT_REFUNDED"
+    db_session.rollback()
+    if repair == "webhook":
+        assert payment_service.record_gateway_refund(db_session, entity)
+        assert db_session.get(Order, order_id).status == OrderStatus.CANCELLED
+    assert refund_service.reconcile_pending(db_session)
+    assert db_session.query(Refund).one().status == RefundStatus.COMPLETED
+    assert db_session.get(Order, order_id).status == OrderStatus.REFUNDED
+    assert db_session.query(PrintJob).one().status == PrintJobStatus.CANCELLED

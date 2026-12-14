@@ -6,7 +6,7 @@ from decimal import Decimal
 from itertools import islice
 
 import openpyxl
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 
 from app.config.settings import settings
 from app.db.models.payment import Payment, PaymentStatus
@@ -70,16 +70,23 @@ def build_report(db, month):
         SettlementSync.month.in_((month, shift_month(month, 1))))}
     live = settings.RAZORPAY_KEY_ID.startswith("rzp_live_")
 
-    payments = db.query(Payment).filter(
+    # Legacy captures have no confirmation timestamp. Prefer the gateway
+    # transaction date over checkout creation for those rows only.
+    paid_at = func.coalesce(Payment.captured_at, SettlementItem.created_at, Payment.created_at)
+    payments = db.query(Payment, paid_at).outerjoin(
+        SettlementItem, SettlementItem.entity_id == Payment.razorpay_payment_id
+    ).filter(
+        Payment.current_gateway(),
         or_(Payment.status.in_((PaymentStatus.CAPTURED, PaymentStatus.REFUNDED)), Payment.review_code.isnot(None)),
-        Payment.created_at >= start, Payment.created_at < end).order_by(Payment.created_at).all()
-    refunds = db.query(Refund).filter(
+        paid_at >= start, paid_at < end).order_by(paid_at).all()
+    refunds = db.query(Refund).join(Payment, Payment.id == Refund.payment_id).filter(
+        Payment.current_gateway(),
         Refund.refund_requested_at >= start, Refund.refund_requested_at < end,
         Refund.status != RefundStatus.NOT_REQUIRED).order_by(Refund.refund_requested_at).all()
     month_items = db.query(SettlementItem).filter(
         SettlementItem.created_at >= start, SettlementItem.created_at < end).all()
     items = _load(db, {item.entity_id: item for item in month_items}, SettlementItem.entity_id,
-                  [p.razorpay_payment_id for p in payments] + [r.razorpay_refund_id for r in refunds])
+                  [p.razorpay_payment_id for p, _ in payments] + [r.razorpay_refund_id for r in refunds])
     listed = db.query(Settlement).filter(Settlement.created_at >= start, Settlement.created_at < end).order_by(
         Settlement.created_at.desc()).all()
     settlements = _load(db, {record.id: record for record in listed}, Settlement.id,
@@ -108,9 +115,9 @@ def build_report(db, month):
                         "utr": settlement.utr if settlement else None, "state": _state(item, settlement)})
 
     seen = set()
-    for payment in payments:
+    for payment, when in payments:
         amount, item = _paise(payment.amount), items.get(payment.razorpay_payment_id)
-        reference, when = payment.razorpay_payment_id or payment.razorpay_order_id, payment.created_at
+        reference = payment.razorpay_payment_id or payment.razorpay_order_id
         if payment.review_code:
             issue("PAYMENT_REVIEW", reference, amount, when, payment.order_id)
         if payment.status == PaymentStatus.PENDING:

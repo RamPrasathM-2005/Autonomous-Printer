@@ -1,7 +1,7 @@
 import os
 import json
 from pathlib import Path
-from typing import List, Union
+from typing import List, Union, Literal
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -78,6 +78,8 @@ class Settings(BaseSettings):
     RAZORPAY_KEY_ID: str = ""
     RAZORPAY_KEY_SECRET: str = ""
     RAZORPAY_WEBHOOK_SECRET: str = ""
+    # Mode of historical rows created before gateway_mode was recorded.
+    RAZORPAY_LEGACY_MODE: Literal["live", "test"] | None = None
 
     # CORS Allowed Origins
     ALLOWED_ORIGINS: Union[List[str], str] = ["https://nec.edu.in"]

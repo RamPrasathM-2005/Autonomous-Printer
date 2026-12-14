@@ -6,7 +6,8 @@
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How the parts fit together |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Running and testing locally, shipping a change |
-| [DEPLOYMENT.md](DEPLOYMENT.md) | Updating the college server with `sudo achuppori update` |
+| [MANUAL_PRODUCTION_DEPLOYMENT.md](MANUAL_PRODUCTION_DEPLOYMENT.md) | Existing NEC server without Git |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Alternative for servers with Git and registry access |
 | [PRINT_STATION.md](PRINT_STATION.md) | Raspberry Pi stations with `achuppori-agent` |
 | [PAYMENTS.md](PAYMENTS.md) | Payment checks, refunds and bank reconciliation |
 | [HANDOFF_2026-12-05.md](HANDOFF_2026-12-05.md) | Print-flow rules agreed with the owner, and open items |
@@ -18,11 +19,9 @@
 | [ANDROID_SECURITY_RELEASE.md](ANDROID_SECURITY_RELEASE.md) | Building and signing the Android app |
 | [CLOUDFLARE_CACHE_RULE.md](CLOUDFLARE_CACHE_RULE.md) | Cloudflare caching |
 
-## Fallback: deploying with a ZIP
+## NEC server without Git
 
-Use this only if the college server cannot reach GitHub or Docker Hub.
-
-[MANUAL_PRODUCTION_DEPLOYMENT.md](MANUAL_PRODUCTION_DEPLOYMENT.md) with `scripts/package_deployment.py` and `scripts/package_update_bundle.py`. It was written for the first launch. **Skip its step 5 reset: the site is live and that step was for deleting test data.** Its troubleshooting table is still useful.
+Use [the offline upgrade guide](MANUAL_PRODUCTION_DEPLOYMENT.md) for the December 14 ZIP and checksum. It preserves existing records and runs Razorpay in test mode. Keep the site limited to authorized testing. The server needs no Git or online package downloads.
 
 ## Records
 

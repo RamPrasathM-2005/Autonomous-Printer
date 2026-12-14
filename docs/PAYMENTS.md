@@ -16,11 +16,19 @@ Unconfirmed checkouts are checked every 15 seconds for 48 hours, then every six 
 
 Refunds are requested with an idempotency key, so a retry never creates a second refund. Rejections (for example a low Razorpay balance) are retried every 30 minutes up to 48 times, then listed for review. Paid orders not printed within 7 days are cancelled and refunded automatically.
 
-A refund made directly in the Razorpay dashboard is picked up from the `refund.created` / `refund.processed` webhook or the next settlement sync: the order is cancelled, its release code stops working, and the refund is recorded.
+A full refund made in the Razorpay dashboard reaches Achuppori through the `refund.created` or `refund.processed` webhook or the next settlement sync. For an unreleased order, the refund record, job cancellation and code revocation commit together. A refund cannot recall a job that has already been released to the printer.
+
+On older installations, the worker repairs queued orders with a recorded full gateway refund. The station checks for a refund before accepting a code even while repair is pending. Partial dashboard refunds still require staff review.
 
 ## Reconciliation page
 
+For the December 14 upgrade, use test credentials and keep `RAZORPAY_LEGACY_MODE=live` for the previous release's records. New checkouts store their gateway mode. The worker skips checkouts and refunds from the other mode. Finish live transactions before changing credentials. An old checkout cannot be resumed with a test key.
+
+Use only the test dashboard during this window. Switching keys does not create a separate database. Orders, general reports and station history can include test activity. Test-mode statements cannot verify actual college deposits.
+
 Admin console, **Reconciliation**. It follows every printing payment from the order to the college bank account for one month (dates in IST).
+
+The collection month uses the first confirmed capture time. An earlier signed `payment.captured` event can correct a delayed confirmation. For historical payments without a capture time, the report uses the synced gateway transaction date when available and otherwise falls back to checkout creation. The separate Payments sheet in the general reports export still lists checkouts by creation date.
 
 | Figure | Meaning |
 |---|---|
@@ -31,7 +39,9 @@ Admin console, **Reconciliation**. It follows every printing payment from the or
 
 **Sync** downloads the month's settlement report from Razorpay (read-only). The worker also syncs the current and previous month every hour. A payment made late in a month is settled the next month; that month is synced too.
 
-**Upload bank statement** accepts the bank's CSV or XLSX export (Excel `.xls` files must be saved as XLSX or CSV first). A settlement is verified when its UTR appears on a credit line with exactly the settlement amount. Only those matching lines are stored; salary, fee and other transactions on the statement are never saved. A matching UTR with a different amount is listed as a difference, not verified.
+**Upload bank statement** accepts CSV or XLSX. Convert Excel `.xls` files first. A UTR (Unique Transaction Reference) identifies the bank transfer. The importer looks for a complete reference in a credit row and compares the amount in paise. It skips ambiguous references, unrecognized transaction types and amounts with more than two decimal places. A matching reference with a different amount appears under Differences. Unrelated rows are discarded.
+
+**Upgrade note.** Run the normal schema upgrade before starting the new API and worker. It adds the nullable `payments.captured_at` column. Existing statement matches are preserved. If statements were imported with the older matcher, recheck them against the original bank export. Clear any suspect verification before uploading again, since a verified match is skipped on reimport.
 
 **Enter bank credit** (row menu on a settlement) records the credit date and reference by hand when no statement export is available. Every verification is audited with the administrator's name. If Razorpay later changes a settlement's amount, UTR or status, its bank verification is cleared and must be checked again.
 

@@ -15,6 +15,7 @@ from app.db.models.security_state import PrinterReleaseCode
 from copy import deepcopy
 from app.db.models.document import Document
 from app.db.models.payment import Payment, PaymentStatus
+from app.db.models.refund import Refund, RefundStatus
 from app.utils.crypto import generate_secure_otp, hash_release_code, encrypt_value, decrypt_value
 from app.utils.errors import AppException
 from app.utils.state_machine import validate_order_transition, validate_job_transition
@@ -321,6 +322,7 @@ class OTPService:
             .filter(OTP.otp_hash.in_(hashes), Order.print_server_id == server_id)
             .order_by(OTP.active.desc(), OTP.id.desc())
             .with_for_update()
+            .populate_existing()
             .limit(1).all()
         )
 
@@ -349,7 +351,7 @@ class OTPService:
                     .join(Order, Order.id == OTP.order_id)
                     .join(PrintJob, PrintJob.order_id == Order.id)
                     .join(Document, Document.id == Order.document_id)
-                    .filter(Order.id == release.order_id).with_for_update().first())
+                    .filter(Order.id == release.order_id).with_for_update().populate_existing().first())
                 matched_printer_name = release.cups_name
 
         # 3. Handle failed verification (attempt counter, lockout, and rate limiting)
@@ -402,6 +404,14 @@ class OTPService:
                 message="This OTP is inactive or invalid."
             )
 
+        # Older installations can have a recorded refund with a still-active code.
+        # Read current state under the order lock, including on a release retry.
+        refund = db.query(Refund.id).filter(
+            Refund.order_id == order_rec.id, Refund.status != RefundStatus.NOT_REQUIRED
+        ).with_for_update().first()
+        if refund:
+            raise AppException(409, "PAYMENT_REFUNDED", "A refund has been requested for this order.")
+
         # Idempotency for already released jobs
         if order_rec.status == OrderStatus.RELEASED and job_rec.status == PrintJobStatus.RELEASED:
             return job_rec
@@ -413,8 +423,8 @@ class OTPService:
                 error_code="PAYMENT_NOT_COMPLETED",
                 message="Payment has not been completed for this order."
             )
-        payment = db.query(Payment).filter(Payment.order_id == order_rec.id).first()
-        if not payment or payment.status != PaymentStatus.CAPTURED:
+        payment = db.query(Payment).filter_by(order_id=order_rec.id).with_for_update().populate_existing().first()
+        if not payment or not payment.matches_gateway() or payment.status != PaymentStatus.CAPTURED:
             raise AppException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 error_code="PAYMENT_NOT_COMPLETED",

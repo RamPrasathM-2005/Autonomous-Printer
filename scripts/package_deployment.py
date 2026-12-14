@@ -166,8 +166,7 @@ def main():
             for name in ('docker/compose.yaml', 'docker/achuppori', 'docker/agent.env.example',
                          'docker/backend.env.example', 'apache/achuppori-cache-only.conf',
                          'apache/achuppori-maintenance.conf', 'apache/achuppori-deny-sensitive.conf',
-                         'web/retired-bootstrap.js',
-                         'sql/create-super-admin.sql'):
+                         'web/retired-bootstrap.js'):
                 dest = stage / 'deploy' / name
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_text((ROOT / 'deploy' / name).read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
@@ -180,6 +179,9 @@ def main():
         (stage / 'scripts').mkdir(exist_ok=True)
         copy_tree(ROOT / 'scripts/systemd', stage / 'scripts/systemd')
         for name in ('verify_parser_sandbox.py', 'security_monitor.py', 'backup_crypto.py', 'initialize_security_keys.py', 'monthly_backup.py', 'backup_production.py', 'restore_production.py', 'production_config.py', 'verify_docker_release.py', 'clear_production_data.py', 'verify_served_release.py'):
+            # The existing server already has keys and real customer records.
+            if args.existing_nec and name in ('clear_production_data.py', 'initialize_security_keys.py'):
+                continue
             shutil.copyfile(ROOT / 'scripts' / name, stage / 'scripts' / name)
         for folder in ('app', 'deploy', 'scripts'):
             copy_tree(ROOT / 'print-agent' / folder, stage / 'print-agent' / folder)

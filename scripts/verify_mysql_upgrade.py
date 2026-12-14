@@ -63,6 +63,9 @@ migrate()
 asyncio.run(startup())
 asyncio.run(startup())
 assert 'email_notifications' in inspect(engine).get_table_names()
+assert {'settlements', 'settlement_items', 'settlement_syncs', 'reconciliation_reviews'} <= set(inspect(engine).get_table_names())
+assert {'captured_at', 'gateway_mode', 'review_code'} <= {c['name'] for c in inspect(engine).get_columns('payments')}
+assert {'claim_token', 'status_events', 'pages_printed'} <= {c['name'] for c in inspect(engine).get_columns('print_jobs')}
 db=SessionLocal()
 station=db.get(PrintServer,'existing-station')
 assert station.device_token_hash=='preserved-token-hash' and not station.is_enabled
@@ -131,7 +134,9 @@ def run(*args, check=True):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--image', required=True, help='Backend image built from the revision under test')
-    parser.add_argument('--baseline', required=True, help='Git revision supplying the previous schema')
+    baseline = parser.add_mutually_exclusive_group(required=True)
+    baseline.add_argument('--baseline', help='Git revision supplying the previous schema')
+    baseline.add_argument('--baseline-zip', type=Path, help='Previous deployed source ZIP')
     args = parser.parse_args()
     suffix = uuid.uuid4().hex[:12]
     network, mysql = 'achuppori-check-' + suffix, 'achuppori-mysql-' + suffix
@@ -175,9 +180,11 @@ def main():
                 return subprocess.run([*base, '-i', *mounts, args.image, 'python', '-c', setup + command],
                                       input=(keys / 'otp-keys.json').read_text(), text=True,
                                       check=True, capture_output=True)
-            archive = subprocess.check_output(['git', 'archive', '--format=zip', args.baseline, 'backend/app'], cwd=ROOT)
-            with zipfile.ZipFile(io.BytesIO(archive)) as z:
-                z.extractall(folder)
+            archive = args.baseline_zip or io.BytesIO(subprocess.check_output(
+                ['git', 'archive', '--format=zip', args.baseline, 'backend/app'], cwd=ROOT))
+            with zipfile.ZipFile(archive) as z:
+                z.getinfo('backend/app/db/base.py')
+                z.extractall(folder, [n for n in z.namelist() if n.startswith('backend/app/') and n.endswith('.py')])
             seeded = check_image(SEED, ('-v', f'{Path(folder) / "backend"}:/legacy/backend:ro'))
             print(seeded.stdout.strip())
             verified = check_image(VERIFY)

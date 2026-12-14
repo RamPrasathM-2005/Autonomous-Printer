@@ -274,6 +274,8 @@ class ApiError implements Exception {
       'Payment is confirmed. Use Check payment status to open your order.',
     'PAYMENT_RECONCILING' || 'PAYMENT_NOT_CAPTURED' || 'PAYMENT_REQUIRED' => 'Payment confirmation is pending. Do not pay again if money was debited. Use Check payment status.',
     'PAYMENT_REFUNDED' => 'Payment refunded.',
+    'PAYMENT_MODE_CHANGED' =>
+      'This checkout has closed. Check your payment status before placing a new order.',
     'PAYMENT_CONFIGURATION_CHANGED' ||
     'PAYMENT_CONFLICT' ||
     'RECONCILIATION_REVIEW' =>

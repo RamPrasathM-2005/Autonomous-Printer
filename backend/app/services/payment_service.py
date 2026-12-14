@@ -12,7 +12,7 @@ from sqlalchemy import and_, or_
 from app.config.settings import settings
 from app.config.security import verify_razorpay_signature
 from app.db.models.order import Order, OrderStatus
-from app.db.models.payment import Payment, PaymentStatus
+from app.db.models.payment import Payment, PaymentStatus, gateway_mode
 from app.db.models.print_job import PrintJob, PrintJobStatus
 from app.db.models.refund import Refund, RefundStatus
 from app.schemas.payment import PaymentCreateResponse
@@ -24,6 +24,7 @@ GATEWAY_ORDER = re.compile(r"^order_[A-Za-z0-9]+$")
 GATEWAY_PAYMENT = re.compile(r"^pay_[A-Za-z0-9]+$")
 PAID_STATES = {OrderStatus.WAITING_FOR_OTP, OrderStatus.RELEASED,
                OrderStatus.PRINTING, OrderStatus.COMPLETED}
+PRE_RELEASE = (OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.WAITING_FOR_OTP)
 # Gateway evidence that contradicts our record. Retrying cannot fix it, staff must.
 REVIEW_CODES = {"PAYMENT_MISMATCH", "PAYMENT_REFUNDED", "PAYMENT_REUSED", "PAYMENT_CONFLICT"}
 
@@ -131,6 +132,7 @@ class PaymentService:
                               user_id=order.user_id, amount=order.amount, currency=order.currency)
             db.add(payment)
         payment.razorpay_order_id = entity["id"]
+        payment.gateway_mode = gateway_mode()
         payment.status = PaymentStatus.PENDING
         payment.updated_at = datetime.now(timezone.utc)
         db.commit()
@@ -143,7 +145,7 @@ class PaymentService:
         return cls._response(order, payment)
 
     @staticmethod
-    def _fulfill(db, order, payment, entity, signature=None):
+    def _fulfill(db, order, payment, entity, signature=None, *, capture_event_time=None):
         if not isinstance(entity, dict):
             raise AppException(502, "PAYMENT_MISMATCH", "Invalid payment gateway response.")
         if (Decimal(str(payment.amount)) != Decimal(str(order.amount)) or
@@ -165,14 +167,27 @@ class PaymentService:
         other = db.query(Payment).filter(Payment.razorpay_payment_id == entity["id"], Payment.id != payment.id).first()
         if other:
             raise AppException(409, "PAYMENT_REUSED", "Payment has already been used for another order.")
-        if payment.status == PaymentStatus.CAPTURED:
-            if payment.razorpay_payment_id != entity["id"]:
-                raise AppException(409, "PAYMENT_CONFLICT", "This order already has a different payment.")
-            if order.status in PAID_STATES:
-                return {"success": True, "orderId": order.id, "status": order.status.value}
+        if payment.status == PaymentStatus.CAPTURED and payment.razorpay_payment_id != entity["id"]:
+            raise AppException(409, "PAYMENT_CONFLICT", "This order already has a different payment.")
+        # A delayed signed capture event can establish that a payment was already
+        # captured before midnight IST. The payment entity's created_at is only
+        # the start of the attempt. Never move a confirmed capture forward.
+        now = datetime.now(timezone.utc)
+        if (type(capture_event_time) is int and
+                int(payment.created_at.replace(tzinfo=timezone.utc).timestamp()) <= capture_event_time <= now.timestamp()):
+            event_time = datetime.fromtimestamp(capture_event_time, timezone.utc)
+            if not payment.captured_at or event_time < payment.captured_at.replace(tzinfo=timezone.utc):
+                payment.captured_at = event_time
+        if payment.status == PaymentStatus.CAPTURED and order.status in PAID_STATES:
+            if db.is_modified(payment):
+                db.commit()
+            return {"success": True, "orderId": order.id, "status": order.status.value}
         if order.status not in {OrderStatus.CREATED, OrderStatus.PAID, OrderStatus.JOB_QUEUED,
                                 OrderStatus.CANCELLED, OrderStatus.EXPIRED, OrderStatus.FAILED}:
             raise AppException(409, "INVALID_STATE", "This order cannot be released. Contact the station about your payment.")
+        # Replayed late captures on cancelled orders must keep their original month.
+        if payment.status != PaymentStatus.CAPTURED and not payment.captured_at:
+            payment.captured_at = now
         payment.status = PaymentStatus.CAPTURED
         payment.review_code = None
         payment.razorpay_payment_id = entity["id"]
@@ -238,6 +253,8 @@ class PaymentService:
         payment = db.query(Payment).filter(Payment.order_id == order_id).with_for_update().populate_existing().first()
         if not payment:
             raise AppException(400, "PAYMENT_NOT_CREATED", "Start checkout before verifying payment.")
+        if not payment.matches_gateway():
+            raise AppException(409, "PAYMENT_MODE_CHANGED", "This checkout is no longer available.")
         if rzp_order_id != payment.razorpay_order_id:
             raise AppException(400, "PAYMENT_MISMATCH", "Payment order does not match checkout.")
         if not GATEWAY_PAYMENT.fullmatch(str(rzp_payment_id or "")) or not rzp_signature:
@@ -266,6 +283,8 @@ class PaymentService:
             return {"status": "REFUNDED", "orderStatus": order.status.value, "paid": False}
         if not payment:
             return {"status": "NOT_STARTED", "orderStatus": order.status.value, "paid": False}
+        if not payment.matches_gateway():
+            raise AppException(409, "PAYMENT_MODE_CHANGED", "This checkout is no longer available.")
         if order.status not in {OrderStatus.CREATED, OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.CANCELLED, OrderStatus.EXPIRED, OrderStatus.FAILED} or not GATEWAY_ORDER.fullmatch(payment.razorpay_order_id or ""):
             return {"status": "REVIEW_REQUIRED", "orderStatus": order.status.value, "paid": False}
         gateway = cls._gateway_client()
@@ -306,6 +325,7 @@ class PaymentService:
         recent = and_(Payment.created_at >= now - timedelta(hours=48), Payment.review_code.is_(None))
         # Oldest checked first prevents an unresolved payment starving newer ones.
         ids = [row[0] for row in db.query(Payment.order_id).filter(
+            Payment.current_gateway(),
             Payment.status == PaymentStatus.PENDING,
             Payment.created_at >= now - timedelta(days=15),
             or_(recent, Payment.updated_at <= now - timedelta(hours=6)),
@@ -353,30 +373,56 @@ class PaymentService:
                 not re.fullmatch(r"rfnd_[A-Za-z0-9]+", str(entity.get("id", ""))) or
                 not GATEWAY_PAYMENT.fullmatch(str(entity.get("payment_id", "")))):
             raise AppException(400, "INVALID_PAYLOAD", "Malformed refund payload.")
-        payment = db.query(Payment).filter(Payment.razorpay_payment_id == entity["payment_id"]).first()
+        payment = db.query(Payment).filter(Payment.current_gateway(), Payment.razorpay_payment_id == entity["payment_id"]).first()
         if not payment:
             return False
         order = cls.lock_order(db, payment.order_id)
         db.refresh(payment, with_for_update=True)
-        if (payment.status != PaymentStatus.CAPTURED or
+        existing = db.query(Refund).filter_by(order_id=order.id).with_for_update().populate_existing().first()
+        if (payment.razorpay_payment_id != entity["payment_id"] or
                 entity.get("amount") != int(Decimal(str(payment.amount)) * 100) or
                 entity.get("currency", payment.currency) != payment.currency or
-                db.query(Refund).filter(Refund.order_id == order.id).first()):
+                entity.get("status", "processed") not in ("pending", "processed")):
+            db.rollback()
+            return False
+        # An admin retry can leave an unused intent in the unique order slot.
+        # Only reuse it if nothing was ever submitted to the gateway.
+        unused = (existing and existing.payment_id == payment.id and
+                  existing.status == RefundStatus.NOT_REQUIRED and not existing.razorpay_refund_id)
+        if existing and not unused:
+            # A previous release could commit a dashboard refund before cancellation.
+            # Only replay the same full refund, never a partial or unrelated one.
+            if (order.status in PRE_RELEASE and existing.payment_id == payment.id and
+                    existing.razorpay_refund_id == entity["id"] and existing.amount == payment.amount and
+                    existing.status in (RefundStatus.PROCESSING, RefundStatus.COMPLETED)):
+                from app.services.order_service import order_service
+                order_service.cancel_order(db, order.id, reason=existing.reason)
+                return True
+            db.rollback()
+            return False
+        if payment.status != PaymentStatus.CAPTURED:
             db.rollback()
             return False
         reason = "Refunded from the Razorpay dashboard"
-        db.add(Refund(id=f"refi_{uuid.uuid4().hex}", order_id=order.id, payment_id=payment.id,
-                      razorpay_refund_id=entity["id"], amount=payment.amount, reason=reason,
-                      status=RefundStatus.PROCESSING, refund_requested_at=datetime.now(timezone.utc)))
+        refund = existing or Refund(id=f"refi_{uuid.uuid4().hex}", order_id=order.id, payment_id=payment.id)
+        refund.razorpay_refund_id = entity["id"]
+        refund.amount, refund.reason = payment.amount, reason
+        refund.status = RefundStatus.PROCESSING
+        refund.refund_requested_at = datetime.now(timezone.utc)
+        refund.error_message = refund.next_attempt_at = None
+        db.add(refund)
         from app.services.audit_service import audit_service
         audit_service.log(db, action="GATEWAY_REFUND_RECORDED", actor_type="SYSTEM",
                           entity_type="Payment", entity_id=payment.id,
                           meta_data={"order_id": order.id, "refund_id": entity["id"]})
-        db.commit()
-        if order.status in {OrderStatus.PAID, OrderStatus.JOB_QUEUED, OrderStatus.WAITING_FOR_OTP}:
+        if order.status in PRE_RELEASE:
             from app.services.order_service import order_service
-            # The existing refund row stops this from submitting a second refund.
+            # Make the intent visible with autoflush disabled. cancel_order commits
+            # it with job cancellation and OTP revocation, without another refund.
+            db.flush()
             order_service.cancel_order(db, order.id, reason=reason)
+        else:
+            db.commit()
         return True
 
     @classmethod
@@ -397,7 +443,7 @@ class PaymentService:
             raise AppException(400, "INVALID_PAYLOAD", "Malformed webhook payload.")
         if not gateway_order:
             raise AppException(400, "INVALID_PAYLOAD", "Missing payment order in webhook.")
-        payment = db.query(Payment).filter(Payment.razorpay_order_id == gateway_order).first()
+        payment = db.query(Payment).filter(Payment.current_gateway(), Payment.razorpay_order_id == gateway_order).first()
         if not payment:
             return {"status": "ignored", "reason": "No corresponding payment found"}
         if not entity:
@@ -407,7 +453,8 @@ class PaymentService:
         if not order:
             raise AppException(404, "NOT_FOUND", "Associated order not found.")
         db.refresh(payment, with_for_update=True)
-        cls._fulfill(db, order, payment, entity, signature)
+        event_time = payload.get("created_at") if payload["event"] == "payment.captured" else None
+        cls._fulfill(db, order, payment, entity, signature, capture_event_time=event_time)
         return {"status": "success", "orderId": order.id}
 
 

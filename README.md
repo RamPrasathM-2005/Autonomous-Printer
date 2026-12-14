@@ -87,7 +87,8 @@ More detail is in [docs/SECURITY.md](docs/SECURITY.md).
 | --- | --- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the parts work together |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Running and testing locally, shipping a change |
-| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | The college server: `sudo achuppori update` |
+| [Offline NEC deployment](docs/MANUAL_PRODUCTION_DEPLOYMENT.md) | Existing college server without Git, December 14 test-payment upgrade |
+| [Git-based deployment](docs/DEPLOYMENT.md) | Alternative for servers with Git and registry access |
 | [docs/PRINT_STATION.md](docs/PRINT_STATION.md) | Raspberry Pi stations: `achuppori-agent` |
 | [docs/PAYMENTS.md](docs/PAYMENTS.md) | Payment checks, refunds and bank reconciliation |
 | [docs/README.md](docs/README.md) | Index of every guide and record |
