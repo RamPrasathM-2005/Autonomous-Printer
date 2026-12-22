@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../config/theme.dart';
@@ -38,33 +36,12 @@ class AdminShell extends StatefulWidget {
 
 class _AdminShellState extends State<AdminShell> {
   Map<String, dynamic>? _profile;
-  Timer? _expiryTimer;
   @override
   void initState() {
     super.initState();
-    final deadline = AdminAuthService.sessionDeadline;
-    if (deadline != null) {
-      final remaining = deadline.difference(DateTime.now());
-      _expiryTimer = Timer(
-        remaining.isNegative ? Duration.zero : remaining,
-        () {
-          unawaited(AdminAuthService.logout());
-          if (mounted) {
-            Navigator.of(context)
-                .pushNamedAndRemoveUntil('/admin/login', (_) => false);
-          }
-        },
-      );
-    }
     AdminAuthService.currentAdmin().then((value) {
       if (mounted) setState(() => _profile = value);
     });
-  }
-
-  @override
-  void dispose() {
-    _expiryTimer?.cancel();
-    super.dispose();
   }
 
   Future<void> _logout() async {

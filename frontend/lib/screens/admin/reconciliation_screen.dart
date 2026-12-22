@@ -102,10 +102,23 @@ class _ReconciliationScreenState extends State<ReconciliationScreen>
         ),
       ]);
       if (!mounted || request != _request) return;
+      // Validate both responses before replacing the last complete view.
+      final report = results[0];
+      final summary = report['summary'];
+      if (report['sync'] is! Map ||
+          report['issues'] is! List ||
+          report['settlements'] is! List ||
+          summary is! Map<String, dynamic> ||
+          !const ['collected', 'refunded', 'fees', 'bank_verified', 'settled', 'awaiting']
+              .every((key) => summary[key] is num)) {
+        throw const FormatException('Incomplete reconciliation report');
+      }
+      final transactions = results[1]['items'] as List;
+      final total = results[1]['total'] as int;
       setState(() {
-        _report = results[0];
-        _transactions = results[1]['items'] as List;
-        _transactionTotal = results[1]['total'] as int;
+        _report = report;
+        _transactions = transactions;
+        _transactionTotal = total;
         _error = null;
         _loading = false;
       });

@@ -421,8 +421,8 @@ class _PrintersScreenState extends State<PrintersScreen>
     String selectedServerId =
         printer['server_id'] ?? (_agents.isNotEmpty ? _agents.first['id'] : '');
     bool isEnabled = printer['is_enabled'] != false;
-    bool supportsColor = printer['supports_color'] != false;
-    bool supportsDuplex = printer['supports_duplex'] != false;
+    bool supportsColor = printer['supports_color'] == true;
+    bool supportsDuplex = printer['supports_duplex'] == true;
     final uriCtrl = TextEditingController(text: printer['device_uri'] ?? '');
 
     final updated = await showDialog<bool>(

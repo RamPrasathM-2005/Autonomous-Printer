@@ -8,7 +8,32 @@ import 'admin_auth_service.dart';
 import 'api_error.dart';
 
 class AdminApiService {
+  // Retry a dropped connection or a transient gateway failure once. Writes
+  // must never be replayed because the first request may have succeeded.
+  static Future<http.Response> _get(Uri uri, {int seconds = 15}) async {
+    final headers = await AdminAuthService.getAuthenticatedHeaders();
+    Future<http.Response> read() =>
+        http.get(uri, headers: headers).timeout(Duration(seconds: seconds));
+    try {
+      final response = await read();
+      if (!const {502, 503, 504}.contains(response.statusCode)) return response;
+    } on http.ClientException {
+      // A stale browser connection can fail during a page transition.
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    if (headers['Authorization'] !=
+        AdminAuthService.authHeaders['Authorization']) {
+      throw const ApiError('Session changed. Refresh the page.');
+    }
+    try {
+      return await read();
+    } on http.ClientException {
+      throw const ApiError('Connection interrupted. Please try again.');
+    }
+  }
+
   static Exception _responseError(http.Response response, String fallback) {
+    AdminAuthService.checkSession(response);
     dynamic data;
     try {
       data = jsonDecode(response.body);
@@ -20,23 +45,8 @@ class AdminApiService {
 
   static Future<Map<String, dynamic>> getDashboardMetrics() async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
 
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
-
-    final response = await http
-        .get(
-          Uri.parse('$origin/api/admin/dashboard'),
-          headers: (await AdminAuthService.getAuthenticatedHeaders()),
-        )
-        .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
+    final response = await _get(Uri.parse('$origin/api/admin/dashboard'));
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -52,26 +62,11 @@ class AdminApiService {
     String? search,
   }) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final query = (search != null && search.trim().isNotEmpty)
         ? '?q=${Uri.encodeComponent(search.trim())}'
         : '';
-    final response = await http
-        .get(
-          Uri.parse('$origin/api/departments$query'),
-          headers: (await AdminAuthService.getAuthenticatedHeaders()),
-        )
-        .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
+    final response = await _get(Uri.parse('$origin/api/departments$query'));
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -86,23 +81,8 @@ class AdminApiService {
 
   static Future<Map<String, dynamic>> getDepartmentDetail(int id) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
 
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
-
-    final response = await http
-        .get(
-          Uri.parse('$origin/api/departments/$id'),
-          headers: (await AdminAuthService.getAuthenticatedHeaders()),
-        )
-        .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
+    final response = await _get(Uri.parse('$origin/api/departments/$id'));
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -120,11 +100,6 @@ class AdminApiService {
     String? description,
   }) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final response = await http
         .post(
@@ -155,11 +130,6 @@ class AdminApiService {
     String? description,
   }) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final body = <String, dynamic>{};
     if (code != null) body['code'] = code.trim();
@@ -186,11 +156,6 @@ class AdminApiService {
 
   static Future<void> deleteDepartment(int id) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final response = await http
         .delete(
@@ -217,11 +182,6 @@ class AdminApiService {
     bool? isColor,
   }) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final params = <String, String>{};
     if (departmentId != null) params['department_id'] = departmentId.toString();
@@ -235,14 +195,7 @@ class AdminApiService {
     final uri = Uri.parse('$origin/api/reports/department')
         .replace(queryParameters: params.isNotEmpty ? params : null);
 
-    final response = await http
-        .get(uri, headers: (await AdminAuthService.getAuthenticatedHeaders()))
-        .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
+    final response = await _get(uri);
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -262,11 +215,6 @@ class AdminApiService {
     bool? isColor,
   }) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final params = <String, String>{};
     if (departmentId != null) params['department_id'] = departmentId.toString();
@@ -278,14 +226,7 @@ class AdminApiService {
     final uri = Uri.parse('$origin/api/reports/printers')
         .replace(queryParameters: params.isNotEmpty ? params : null);
 
-    final response = await http
-        .get(uri, headers: (await AdminAuthService.getAuthenticatedHeaders()))
-        .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
+    final response = await _get(uri);
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -307,11 +248,6 @@ class AdminApiService {
     bool? isColor,
   }) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final params = <String, String>{};
     if (departmentId != null) params['department_id'] = departmentId.toString();
@@ -323,14 +259,7 @@ class AdminApiService {
     final uri = Uri.parse('$origin/api/reports/printers/$printerId')
         .replace(queryParameters: params.isNotEmpty ? params : null);
 
-    final response = await http
-        .get(uri, headers: (await AdminAuthService.getAuthenticatedHeaders()))
-        .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
+    final response = await _get(uri);
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -358,11 +287,6 @@ class AdminApiService {
     String sortOrder = 'desc',
   }) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final params = <String, String>{
       'page': page.toString(),
@@ -385,14 +309,7 @@ class AdminApiService {
     final uri = Uri.parse('$origin/api/reports/jobs')
         .replace(queryParameters: params);
 
-    final response = await http
-        .get(uri, headers: (await AdminAuthService.getAuthenticatedHeaders()))
-        .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
+    final response = await _get(uri);
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -406,23 +323,8 @@ class AdminApiService {
 
   static Future<Map<String, dynamic>> getPrintJobDetail(String jobId) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
 
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
-
-    final response = await http
-        .get(
-          Uri.parse('$origin/api/reports/jobs/$jobId'),
-          headers: (await AdminAuthService.getAuthenticatedHeaders()),
-        )
-        .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
+    final response = await _get(Uri.parse('$origin/api/reports/jobs/$jobId'));
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -448,11 +350,6 @@ class AdminApiService {
 
   static Future<Map<String, dynamic>> retryPrintJob(String jobId) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final response = await http
         .post(
@@ -460,11 +357,6 @@ class AdminApiService {
           headers: (await AdminAuthService.getAuthenticatedHeaders()),
         )
         .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -480,23 +372,8 @@ class AdminApiService {
 
   static Future<List<dynamic>> getPrinters() async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
 
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
-
-    final response = await http
-        .get(
-          Uri.parse('$origin/api/admin/printers'),
-          headers: (await AdminAuthService.getAuthenticatedHeaders()),
-        )
-        .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
+    final response = await _get(Uri.parse('$origin/api/admin/printers'));
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -516,11 +393,17 @@ class AdminApiService {
         .post(
           Uri.parse('$origin/api/admin/printers'),
           headers: (await AdminAuthService.getAuthenticatedHeaders()),
-          body: jsonEncode(data),
+          // Discovery may have no capability data. Never assume colour or duplex.
+          body: jsonEncode({
+            'supports_color': false,
+            'supports_duplex': false,
+            ...data,
+          }),
         )
         .timeout(const Duration(seconds: 15));
 
     if (response.statusCode >= 400) {
+      AdminAuthService.checkSession(response);
       try {
         final err = jsonDecode(response.body);
         throw Exception(err['message'] ?? 'Failed to register printer.');
@@ -561,6 +444,7 @@ class AdminApiService {
         .timeout(const Duration(seconds: 15));
 
     if (response.statusCode >= 400) {
+      AdminAuthService.checkSession(response);
       final err = jsonDecode(response.body);
       throw Exception(err['message'] ?? 'Failed to delete printer.');
     }
@@ -579,12 +463,8 @@ class AdminApiService {
         )
         .timeout(const Duration(seconds: 15));
 
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
-
     if (response.statusCode >= 400) {
+      AdminAuthService.checkSession(response);
       try {
         final err = jsonDecode(response.body);
         throw Exception(err['message'] ?? 'Failed to update printer.');
@@ -598,12 +478,7 @@ class AdminApiService {
 
   static Future<List<dynamic>> getPrintAgents() async {
     final origin = ApiConfig.backendUrl;
-    final response = await http
-        .get(
-          Uri.parse('$origin/api/admin/print-agents'),
-          headers: (await AdminAuthService.getAuthenticatedHeaders()),
-        )
-        .timeout(const Duration(seconds: 15));
+    final response = await _get(Uri.parse('$origin/api/admin/print-agents'));
 
     if (response.statusCode >= 400) {
       throw _responseError(response, 'Failed to load print agents.');
@@ -641,7 +516,7 @@ class AdminApiService {
         )
         .timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
-      throw Exception('Server returned ${response.statusCode}.');
+      throw _responseError(response, 'Could not rotate the token.');
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
@@ -656,6 +531,7 @@ class AdminApiService {
         .timeout(const Duration(seconds: 15));
 
     if (response.statusCode >= 400) {
+      AdminAuthService.checkSession(response);
       final err = jsonDecode(response.body);
       throw Exception(err['message'] ?? 'Failed to delete print agent.');
     }
@@ -663,17 +539,9 @@ class AdminApiService {
 
   static Future<List<dynamic>> getAgentCupsPrinters(String serverId) async {
     final origin = ApiConfig.backendUrl;
-    final response = await http
-        .get(
-          Uri.parse('$origin/api/admin/print-agents/$serverId/cups-printers'),
-          headers: (await AdminAuthService.getAuthenticatedHeaders()),
-        )
-        .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
+    final response = await _get(
+      Uri.parse('$origin/api/admin/print-agents/$serverId/cups-printers'),
+    );
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -698,11 +566,6 @@ class AdminApiService {
         )
         .timeout(const Duration(seconds: 15));
 
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
-
     if (response.statusCode >= 400) {
       throw _responseError(response, 'Failed to update print agent.');
     }
@@ -710,15 +573,12 @@ class AdminApiService {
 
   static Future<List<dynamic>> getDiscoveredPrinters() async {
     final origin = ApiConfig.backendUrl;
-    final response = await http
-        .get(
-          Uri.parse('$origin/api/admin/discovered-printers'),
-          headers: (await AdminAuthService.getAuthenticatedHeaders()),
-        )
-        .timeout(const Duration(seconds: 15));
+    final response = await _get(
+      Uri.parse('$origin/api/admin/discovered-printers'),
+    );
 
     if (response.statusCode >= 400) {
-      return [];
+      throw _responseError(response, 'Unable to load discovered printers.');
     }
 
     return jsonDecode(response.body) as List<dynamic>;
@@ -726,12 +586,15 @@ class AdminApiService {
 
   static Future<void> dismissDiscoveredPrinter(String id) async {
     final origin = ApiConfig.backendUrl;
-    await http
+    final response = await http
         .delete(
           Uri.parse('$origin/api/admin/discovered-printers/$id'),
           headers: (await AdminAuthService.getAuthenticatedHeaders()),
         )
         .timeout(const Duration(seconds: 15));
+    if (response.statusCode >= 400) {
+      throw _responseError(response, 'Unable to dismiss printer.');
+    }
   }
 
   static Future<void> updatePrintServer(
@@ -776,14 +639,7 @@ class AdminApiService {
 
     final uri = Uri.parse('$origin/api/admin/users')
         .replace(queryParameters: params);
-    final response = await http
-        .get(uri, headers: (await AdminAuthService.getAuthenticatedHeaders()))
-        .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
+    final response = await _get(uri);
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -799,11 +655,6 @@ class AdminApiService {
     Map<String, dynamic> data,
   ) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final response = await http
         .post(
@@ -812,11 +663,6 @@ class AdminApiService {
           body: jsonEncode(data),
         )
         .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -841,11 +687,6 @@ class AdminApiService {
         )
         .timeout(const Duration(seconds: 15));
 
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
-
     if (response.statusCode >= 400) {
       throw _responseError(
         response,
@@ -858,11 +699,6 @@ class AdminApiService {
 
   static Future<void> deleteUser(int id) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final response = await http
         .delete(
@@ -870,11 +706,6 @@ class AdminApiService {
           headers: (await AdminAuthService.getAuthenticatedHeaders()),
         )
         .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -895,17 +726,7 @@ class AdminApiService {
 
   static Future<Map<String, dynamic>> getSettings() async {
     final origin = ApiConfig.backendUrl;
-    final response = await http
-        .get(
-          Uri.parse('$origin/api/admin/settings'),
-          headers: (await AdminAuthService.getAuthenticatedHeaders()),
-        )
-        .timeout(const Duration(seconds: 15));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
+    final response = await _get(Uri.parse('$origin/api/admin/settings'));
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -929,11 +750,6 @@ class AdminApiService {
         )
         .timeout(const Duration(seconds: 15));
 
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
-
     if (response.statusCode >= 400) {
       throw _responseError(
         response,
@@ -956,11 +772,6 @@ class AdminApiService {
     bool? isColor,
   }) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final params = <String, String>{};
     if (departmentId != null) params['department_id'] = departmentId.toString();
@@ -978,14 +789,7 @@ class AdminApiService {
     final uri = Uri.parse('$origin/api/reports/analytics')
         .replace(queryParameters: params.isNotEmpty ? params : null);
 
-    final response = await http
-        .get(uri, headers: (await AdminAuthService.getAuthenticatedHeaders()))
-        .timeout(const Duration(seconds: 25));
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      await AdminAuthService.logout();
-      throw Exception('Session expired or unauthorized. Please sign in again.');
-    }
+    final response = await _get(uri, seconds: 25);
 
     if (response.statusCode >= 400) {
       throw _responseError(
@@ -1001,10 +805,6 @@ class AdminApiService {
     String period = 'last_month',
   }) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final uri = Uri.parse(
       '$origin/api/reports/scheduled/trigger?period=$period',
@@ -1031,10 +831,6 @@ class AdminApiService {
     bool? isColor,
   }) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final params = <String, String>{};
     if (departmentId != null) params['department_id'] = departmentId.toString();
@@ -1048,9 +844,7 @@ class AdminApiService {
 
     final uri = Uri.parse('$origin/api/reports/export/excel')
         .replace(queryParameters: params.isNotEmpty ? params : null);
-    final response = await http
-        .get(uri, headers: (await AdminAuthService.getAuthenticatedHeaders()))
-        .timeout(const Duration(seconds: 45));
+    final response = await _get(uri, seconds: 45);
 
     if (response.statusCode >= 400) {
       throw _responseError(response, 'Failed to export Excel report.');
@@ -1070,10 +864,6 @@ class AdminApiService {
     bool? isColor,
   }) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final params = <String, String>{};
     if (departmentId != null) params['department_id'] = departmentId.toString();
@@ -1087,9 +877,7 @@ class AdminApiService {
 
     final uri = Uri.parse('$origin/api/reports/export/pdf')
         .replace(queryParameters: params.isNotEmpty ? params : null);
-    final response = await http
-        .get(uri, headers: (await AdminAuthService.getAuthenticatedHeaders()))
-        .timeout(const Duration(seconds: 45));
+    final response = await _get(uri, seconds: 45);
 
     if (response.statusCode >= 400) {
       throw _responseError(response, 'Failed to export PDF report.');
@@ -1110,10 +898,6 @@ class AdminApiService {
     String reportType = 'department',
   }) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
 
     final params = <String, String>{};
     if (departmentId != null) params['department_id'] = departmentId.toString();
@@ -1128,9 +912,7 @@ class AdminApiService {
 
     final uri = Uri.parse('$origin/api/reports/export/csv')
         .replace(queryParameters: params);
-    final response = await http
-        .get(uri, headers: (await AdminAuthService.getAuthenticatedHeaders()))
-        .timeout(const Duration(seconds: 45));
+    final response = await _get(uri, seconds: 45);
 
     if (response.statusCode >= 400) {
       throw _responseError(response, 'Failed to export CSV report.');
@@ -1141,16 +923,7 @@ class AdminApiService {
 
   static Future<Map<String, dynamic>> getDatabaseStatus() async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
-    final response = await http
-        .get(
-          Uri.parse('$origin/api/admin/database/status'),
-          headers: (await AdminAuthService.getAuthenticatedHeaders()),
-        )
-        .timeout(const Duration(seconds: 15));
+    final response = await _get(Uri.parse('$origin/api/admin/database/status'));
     if (response.statusCode >= 400) {
       throw _responseError(response, 'Failed to fetch database status.');
     }
@@ -1159,16 +932,10 @@ class AdminApiService {
 
   static Future<Uint8List> downloadRosterTemplate() async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
-    final response = await http
-        .get(
-          Uri.parse('$origin/api/admin/users/import/template'),
-          headers: (await AdminAuthService.getAuthenticatedHeaders()),
-        )
-        .timeout(const Duration(seconds: 30));
+    final response = await _get(
+      Uri.parse('$origin/api/admin/users/import/template'),
+      seconds: 30,
+    );
     if (response.statusCode >= 400) {
       throw _responseError(response, 'Failed to download roster template.');
     }
@@ -1180,10 +947,6 @@ class AdminApiService {
     String filename,
   ) async {
     final origin = ApiConfig.backendUrl;
-    final token = await AdminAuthService.getValidAccessToken();
-    if (token == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
     final request = http.MultipartRequest(
       'POST',
       Uri.parse('$origin/api/admin/users/import'),
@@ -1215,9 +978,6 @@ class AdminApiService {
     Map<String, dynamic>? body,
     http.MultipartFile? file,
   }) async {
-    if (await AdminAuthService.getValidAccessToken() == null) {
-      throw Exception('Sign in as an administrator to continue.');
-    }
     final uri = Uri.parse(
       '${ApiConfig.backendUrl}/api/admin/reconciliation$path',
     ).replace(queryParameters: query);

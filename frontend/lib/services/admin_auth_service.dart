@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 
 import 'package:http/http.dart' as http;
 
@@ -17,6 +20,42 @@ class AdminAuthService {
   static String? get origin => SessionStore.read(_kOriginKey);
   static bool get isAuthenticated => accessToken != null;
   static Future<String?>? _refreshing;
+  static final sessionEnded = ValueNotifier<int>(0);
+
+  static bool get expired {
+    final deadline = sessionDeadline;
+    return accessToken == null ||
+        (deadline != null && !deadline.isAfter(DateTime.now()));
+  }
+
+  static Future<void> _clearSession() => Future.wait([
+    SessionStore.clear(_kAccessTokenKey),
+    SessionStore.clear(_kRefreshTokenKey),
+    SessionStore.clear(_kOriginKey),
+  ]);
+
+  // An expired session must close every admin view, including modal routes.
+  static void expire() {
+    if (accessToken == null) return;
+    unawaited(_clearSession());
+    sessionEnded.value++;
+  }
+
+  static void checkSession(http.Response response) {
+    if (response.statusCode != 401 && response.statusCode != 403) return;
+    final sent = response.request?.headers['Authorization'];
+    if (sent != null && sent != 'Bearer $accessToken') return;
+    if (response.statusCode == 403) {
+      // A permission denial on a single operation is not a sign-out.
+      try {
+        final body = jsonDecode(response.body);
+        if (body is! Map || body['error'] != 'ADMIN_SIGN_IN_REQUIRED') return;
+      } on FormatException {
+        return;
+      }
+    }
+    expire();
+  }
 
   static DateTime? get sessionDeadline {
     final token = accessToken;
@@ -34,8 +73,11 @@ class AdminAuthService {
   }
 
   static Future<String?> getValidAccessToken() async {
-    final token = accessToken;
-    if (token == null) return null;
+    if (expired) {
+      expire();
+      return null;
+    }
+    final token = accessToken!;
     try {
       final payload = jsonDecode(
         utf8.decode(base64Url.decode(base64Url.normalize(token.split('.')[1]))),
@@ -56,8 +98,14 @@ class AdminAuthService {
   }
 
   static Future<String?> _refreshAccessToken() async {
+    // Browser refresh markers are constant across logins. Compare the access
+    // marker as well before applying a late refresh to a different session.
+    final previousAccess = accessToken;
     final previousRefresh = refreshToken;
-    if (previousRefresh == null) return null;
+    if (previousRefresh == null) {
+      expire();
+      return null;
+    }
     try {
       final response = await http
           .post(
@@ -66,22 +114,21 @@ class AdminAuthService {
             body: jsonEncode({'refresh_token': previousRefresh}),
           )
           .timeout(const Duration(seconds: 10));
-      if ((response.statusCode == 401 || response.statusCode == 403) &&
-          refreshToken == previousRefresh) {
-        await SessionStore.clear(_kAccessTokenKey);
-        await SessionStore.clear(_kRefreshTokenKey);
-        await SessionStore.clear(_kOriginKey);
+      if (accessToken != previousAccess || refreshToken != previousRefresh) {
+        return null;
       }
-      if (response.statusCode != 200 || refreshToken != previousRefresh) {
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        expire();
+      }
+      if (response.statusCode != 200) {
         return null;
       }
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final updated = data['access_token'] as String;
-      await SessionStore.write(_kAccessTokenKey, updated);
-      await SessionStore.write(
-        _kRefreshTokenKey,
-        data['refresh_token'] as String,
-      );
+      await Future.wait([
+        SessionStore.write(_kAccessTokenKey, updated),
+        SessionStore.write(_kRefreshTokenKey, data['refresh_token'] as String),
+      ]);
       return updated;
     } catch (_) {
       return null;
@@ -95,7 +142,11 @@ class AdminAuthService {
 
   static Future<Map<String, String>> getAuthenticatedHeaders() async {
     if (await getValidAccessToken() == null) {
-      throw Exception('Administrator session expired. Please sign in.');
+      throw Exception(
+        accessToken == null
+            ? 'Administrator session expired. Please sign in.'
+            : 'Could not reach the server. Try again.',
+      );
     }
     return authHeaders;
   }
@@ -155,11 +206,7 @@ class AdminAuthService {
   static Future<void> logout() async {
     final token = refreshToken;
     final orig = origin ?? ApiConfig.backendUrl;
-    await Future.wait([
-      SessionStore.clear(_kAccessTokenKey),
-      SessionStore.clear(_kRefreshTokenKey),
-      SessionStore.clear(_kOriginKey),
-    ]);
+    await _clearSession();
     if (token != null) {
       try {
         await http
@@ -178,14 +225,20 @@ class AdminAuthService {
     if (token == null) return null;
     final orig = origin ?? ApiConfig.backendUrl;
     try {
-      return await _decode(
-        await http
-            .get(
-              Uri.parse('$orig/api/auth/admin/me'),
-              headers: {'Authorization': 'Bearer $token'},
-            )
-            .timeout(const Duration(seconds: 10)),
-      );
+      final response = await http
+          .get(
+            Uri.parse('$orig/api/auth/admin/me'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 10));
+      if (token != accessToken) return null;
+      // A denied identity check invalidates the entire admin view.
+      if (response.statusCode == 403) {
+        expire();
+        return null;
+      }
+      checkSession(response);
+      return await _decode(response);
     } catch (_) {
       return null;
     }

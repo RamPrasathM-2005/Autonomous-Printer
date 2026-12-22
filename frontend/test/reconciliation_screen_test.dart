@@ -268,6 +268,13 @@ void main() {
     );
   });
 
+  testWidgets('Incomplete responses show Retry without a partial report', (tester) async {
+    await open(tester, 1440, (requests, _) async {
+      expect(find.text('Retry'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }, respond: (_) => http.Response('{}', 200));
+  });
+
   testWidgets('A failed load can be retried', (tester) async {
     var fail = true;
     await open(tester, 1440, (requests, _) async {

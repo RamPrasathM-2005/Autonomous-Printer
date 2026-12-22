@@ -102,28 +102,49 @@ class _ReportsScreenState extends State<ReportsScreen>
     super.dispose();
   }
 
-  Future<void> _loadInitialData() async {
-    setState(() => _isLoading = true);
-    try {
-      final results = await Future.wait([
-        AdminApiService.getDepartments(),
-        AdminApiService.getPrinters(),
-      ]);
-      _departments = results[0];
-      _printers = results[1];
-      await _fetchAnalyticsReport();
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = userError(e, fallback: 'Reports could not be loaded.');
-          _isLoading = false;
-        });
+  int _reportRequest = 0;
+  int _jobsRequest = 0;
+  int _filterRequest = 0;
+  bool _filtersFailed = false;
+
+  void _loadInitialData() {
+    // Inventory is optional. Its availability must not block the report.
+    _loadFilters();
+    _fetchAnalyticsReport();
+  }
+
+  Future<void> _loadFilters() async {
+    final request = ++_filterRequest;
+    var failed = false;
+
+    Future<void> load(
+      Future<List<dynamic>> result,
+      void Function(List<dynamic>) save,
+    ) async {
+      try {
+        final values = await result;
+        if (mounted && request == _filterRequest) setState(() => save(values));
+      } catch (_) {
+        failed = true;
       }
+    }
+    await Future.wait([
+      load(AdminApiService.getDepartments(), (rows) => _departments = rows),
+      load(AdminApiService.getPrinters(), (rows) => _printers = rows),
+    ]);
+    if (mounted && request == _filterRequest) {
+      setState(() => _filtersFailed = failed);
     }
   }
 
   Future<void> _fetchAnalyticsReport() async {
+    final request = ++_reportRequest;
+    ++_jobsRequest;
     setState(() {
+      _jobsPage = 1;
+      _jobLogs = [];
+      _jobsTotal = 0;
+      _jobsLoading = true;
       _isLoading = true;
       _errorMessage = null;
     });
@@ -138,52 +159,23 @@ class _ReportsScreenState extends State<ReportsScreen>
         if (_customEndDate != null) endIso = DateFormat('yyyy-MM-dd').format(_customEndDate!);
       }
 
-      final data =
-          await AdminApiService.getAnalyticsReport(
-            departmentId: _selectedDepartmentId,
-            printerId: _selectedPrinterId,
-            period: _periodPreset != 'custom' ? _periodPreset : null,
-            startDate: startIso,
-            endDate: endIso,
-            status: _selectedStatus,
-            isColor: _selectedColorMode,
-          ).catchError((_) async {
-            final deptData = await AdminApiService.getDepartmentReport(
-              departmentId: _selectedDepartmentId,
-              printerId: _selectedPrinterId,
-              startDate: startIso,
-              endDate: endIso,
-              status: _selectedStatus,
-              isColor: _selectedColorMode,
-            );
-            return <String, dynamic>{
-              'summary': deptData['summary'] ?? {},
-              'volume_trend': <dynamic>[],
-              'daily_activity': <dynamic>[],
-              'department_performance': <dynamic>[],
-              'printer_stats': deptData['printer_stats'] ?? [],
-              'user_demographics': {
-                'student_users': 0,
-                'faculty_users': 0,
-                'total_active_users':
-                    (deptData['user_stats'] as List? ?? []).length,
-                'avg_pages_per_user': 0.0,
-                'active_users_list': deptData['user_stats'] ?? [],
-              },
-              'remarks': {'observations': [], 'recommendations': []},
-            };
-          });
-
-      if (mounted) {
-        setState(() {
-          _reportData = data;
-          _isLoading = false;
-        });
-      }
-
+      final data = await AdminApiService.getAnalyticsReport(
+        departmentId: _selectedDepartmentId,
+        printerId: _selectedPrinterId,
+        period: _periodPreset != 'custom' ? _periodPreset : null,
+        startDate: startIso,
+        endDate: endIso,
+        status: _selectedStatus,
+        isColor: _selectedColorMode,
+      );
+      if (!mounted || request != _reportRequest) return;
+      setState(() {
+        _reportData = data;
+        _isLoading = false;
+      });
       await _fetchDetailedJobLogs();
     } catch (e) {
-      if (mounted) {
+      if (mounted && request == _reportRequest) {
         setState(() {
           _errorMessage = userError(e, fallback: 'Reports could not be loaded.');
           _isLoading = false;
@@ -193,6 +185,7 @@ class _ReportsScreenState extends State<ReportsScreen>
   }
 
   Future<void> _fetchDetailedJobLogs() async {
+    final request = ++_jobsRequest;
     setState(() {
       _jobsLoading = true;
       _jobsError = null;
@@ -221,7 +214,7 @@ class _ReportsScreenState extends State<ReportsScreen>
         pageSize: _jobsPageSize,
       );
 
-      if (mounted) {
+      if (mounted && request == _jobsRequest) {
         setState(() {
           _jobLogs = res['jobs'] as List? ?? [];
           _jobsTotal = res['total'] as int? ?? 0;
@@ -230,7 +223,7 @@ class _ReportsScreenState extends State<ReportsScreen>
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && request == _jobsRequest) {
         setState(() {
           _jobsLoading = false;
           _jobsError = 'Unable to load print jobs.';
@@ -461,7 +454,7 @@ class _ReportsScreenState extends State<ReportsScreen>
     return AdminShell(
       currentSection: AdminNavSection.reports,
       title: 'Reports',
-      onRefresh: _fetchAnalyticsReport,
+      onRefresh: _loadInitialData,
       body: _isLoading && _reportData == null
           ? const AdminContentSkeleton(showMetrics: true)
           : _errorMessage != null
@@ -471,6 +464,12 @@ class _ReportsScreenState extends State<ReportsScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (_filtersFailed)
+                    TextButton.icon(
+                      onPressed: _loadFilters,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry unavailable filters'),
+                    ),
                   _buildHeaderFilterToolbar(),
                   SizedBox(
                     height: 12,
@@ -512,7 +511,7 @@ class _ReportsScreenState extends State<ReportsScreen>
           ElevatedButton.icon(
             icon: const Icon(Icons.refresh_rounded),
             label: const Text('Retry'),
-            onPressed: _fetchAnalyticsReport,
+            onPressed: _loadInitialData,
           ),
         ],
       ),
