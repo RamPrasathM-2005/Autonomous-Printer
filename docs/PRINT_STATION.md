@@ -25,11 +25,12 @@ Stop on errors. Check the backend and worker are healthy. Leave certificate chec
 - The **printer IP** comes from its physical configuration page or the network team. Reserve it by MAC address. Do not assign the same address to the Pi. Check the route with `ip route get "$PRINTER_IP"` after setting the variable below.
 - The **server URL** is `https://nec.edu.in/achuppori`. Setup supplies the API suffix.
 
-Fetch the new code before retiring anything. Use a fresh staging directory. Check the commit against the approved GitHub revision.
+Use a fresh staging directory. Clone as the desktop user so the agent service runs under that account. Git 2.36+ can select just the station directory and repository root files. Verify the full commit against the reviewed revision with a successful Build and test run before running setup.
 
 ```bash
-git clone --branch main --single-branch https://github.com/RamPrasathM-2005/Autonomous-Printer.git "$HOME/achuppori-next"
-git -C "$HOME/achuppori-next" log -1 --oneline
+git clone --filter=blob:none --sparse --branch main --single-branch https://github.com/RamPrasathM-2005/Autonomous-Printer.git "$HOME/achuppori-next" &&
+git -C "$HOME/achuppori-next" sparse-checkout set --cone print-agent &&
+git -C "$HOME/achuppori-next" rev-parse HEAD
 lpstat -p
 lpstat -o
 systemctl show print-agent.service -p WorkingDirectory --value

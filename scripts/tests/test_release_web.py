@@ -104,6 +104,21 @@ def test_commands_parse_and_print_help(script):
     assert unknown.returncode == 1 and 'unknown command' in unknown.stderr
 
 
+def test_server_export_excludes_station_and_private_handoffs(tmp_path):
+    if not (ROOT / '.git').exists():
+        pytest.skip('Export requires a Git checkout')
+    # Exercise the actual archive command without running setup or Docker.
+    source = (ROOT / 'deploy/server/achuppori').read_text().split('COMMAND=${1:-help}')[0]
+    source += '\nSRC="$PWD"\nexport_server HEAD "$1"\n'
+    subprocess.run([bash(), '-s', '--', tmp_path.as_posix()], input=source.encode(),
+                   cwd=ROOT, check=True)
+    assert {p.name for p in tmp_path.iterdir()} == {'backend', 'frontend', 'deploy', 'scripts'}
+    for path in ('backend/Dockerfile', 'frontend/pubspec.lock', 'deploy/docker/compose.yaml',
+                 'deploy/server/web.Dockerfile', 'deploy/web/retired-bootstrap.js',
+                 'scripts/release_web.py', 'scripts/verify_served_release.py'):
+        assert (tmp_path / path).is_file()
+
+
 @pytest.fixture
 def installation(tmp_path, monkeypatch):
     site = tmp_path / 'www'
@@ -111,10 +126,23 @@ def installation(tmp_path, monkeypatch):
     release_web.assemble(old, 'old', COMMIT)
     for apk in release_web.APKS:
         (old / 'downloads' / apk).write_bytes(b'PK\x03\x04signed')
+    if os.name == 'nt':
+        # Windows cannot replace an existing directory symlink atomically.
+        # Only unlink in this temporary fixture. Linux exercises the real swap.
+        switch = release_web.switch
+
+        def windows_switch(link, destination):
+            if link.is_symlink():
+                link.unlink()
+            switch(link, destination)
+
+        monkeypatch.setattr(release_web, 'switch', windows_switch)
     try:
         release_web.switch(site / 'current', old)
     except OSError as exc:
-        pytest.skip(f'Symlink support required: {exc}')
+        if getattr(exc, 'winerror', None) == 1314:
+            pytest.skip('Windows symlink privilege required')
+        raise
     backend = tmp_path / 'backend'
     (backend / 'deploy/web').mkdir(parents=True)
     shutil.copyfile(ROOT / 'deploy/web/retired-bootstrap.js', backend / 'deploy/web/retired-bootstrap.js')

@@ -18,6 +18,8 @@ umask 022
 REPO=${ACHUPPORI_REPO:-https://github.com/RamPrasathM-2005/Autonomous-Printer.git}
 APP=/opt/achuppori
 SRC=$APP/source
+# Keep the server checkout and full release export independent of the Pi tree.
+SERVER_PATHS=(backend frontend deploy scripts)
 RELEASES=$APP/releases
 WEB=/var/www/html/nec.edu.in/achuppori
 ENV_FILE=/etc/achuppori/backend.env
@@ -64,7 +66,7 @@ switch_link() {  # Atomically point $1 at $2.
 
 cmd_setup() {
     need_root
-    for tool in docker git curl python3 mysqldump apache2ctl rsync; do
+    for tool in docker git curl python3 mysqldump apache2ctl flock tar; do
         command -v "$tool" >/dev/null || die "$tool is not installed"
     done
     docker compose version >/dev/null || die 'docker compose is not installed'
@@ -75,8 +77,11 @@ cmd_setup() {
     install -d -m 0755 "$APP" "$RELEASES"
     if [[ ! -d $SRC/.git ]]; then
         say "Cloning $REPO"
-        git clone --quiet --branch main "$REPO" "$SRC"
+        git clone --quiet --filter=blob:none --sparse --branch main "$REPO" "$SRC"
+        git -C "$SRC" sparse-checkout set --cone "${SERVER_PATHS[@]}"
     fi
+    [[ -f $SRC/deploy/server/achuppori && -f $SRC/scripts/release_web.py ]] ||
+        die 'incomplete server checkout; check the revision and sparse paths'
     if [[ -z $(release_dir current) ]]; then
         local config dir
         if ! config=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' achuppori-api-1 2>/dev/null); then
@@ -131,6 +136,11 @@ restore_previous() {  # Runs with writes paused. Puts the old code and data back
     rm -rf -- "$NEW" "$NEW_WEB"
     docker image rm "achuppori-backend:$R" >/dev/null 2>&1 || true
     die "the update to $R was rolled back. The site runs $(basename "$OLD") again."
+}
+
+export_server() {
+    # git archive reads the commit, even for paths omitted by sparse checkout.
+    git -C "$SRC" archive "$1" -- "${SERVER_PATHS[@]}" | tar -x -C "$2"
 }
 
 build_site() {
@@ -234,7 +244,7 @@ PY
     STAGE=build
     trap cleanup_failed_build EXIT
     TMP=$(mktemp -d "$APP/.build-XXXXXX")
-    git -C "$SRC" archive "$target" | tar -x -C "$TMP"
+    export_server "$target" "$TMP"
 
     say 'Building the backend image (the site stays online)'
     docker build -t "achuppori-backend:$R" "$TMP/backend"

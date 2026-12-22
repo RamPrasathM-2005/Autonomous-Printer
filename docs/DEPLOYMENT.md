@@ -83,24 +83,71 @@ Confirm each host is reachable. The web builder also needs Debian package mirror
 
 A certificate error (`self-signed certificate in certificate chain`) means the campus firewall is inspecting HTTPS. Ask the network team to exempt the server for these sites. Do not turn certificate checks off. If access cannot be opened, use the workstation web build above.
 
-**2. Install the tools and the command.**
+**2. Check the existing host and source directory.** Docker and the application should already be running. Install Git only if missing (`sudo apt-get update && sudo apt-get install -y git`). Check for Python 3.12+, venv, Compose and the other tools. The older command at `e975783` also checks for rsync.
 
 ```bash
-sudo apt-get install -y git rsync python3-venv
-sudo git clone https://github.com/RamPrasathM-2005/Autonomous-Printer.git /opt/achuppori/source
-sudo bash /opt/achuppori/source/deploy/server/achuppori setup
+sudo docker compose version
+sudo docker ps --format '{{.Names}} {{.Status}}'
+curl -fsS http://127.0.0.1:8010/health
+sudo python3 --version
+sudo python3 -m venv --help >/dev/null
+sudo sh -c 'for t in git curl apache2ctl mysqldump flock tar; do command -v "$t" || echo "Missing $t"; done'
+src=/opt/achuppori/source
+sudo ls -ld /opt/achuppori "$src" "$src/.git"
+```
+
+The running Docker release and this Git checkout are separate. Use the same shell for the following steps. Stop for an unhealthy API or worker, missing prerequisites, a symlink at the checkout path, or an unexpected owner. Never clone into a running release or the Apache directory.
+
+**3A. If source is absent**, clone with Git 2.36+ and keep the history needed to compare deployed commits.
+
+```bash
+sudo git clone --filter=blob:none --sparse --branch main https://github.com/RamPrasathM-2005/Autonomous-Printer.git "$src" &&
+sudo git -C "$src" sparse-checkout set --cone backend frontend deploy scripts
+```
+
+**3B. If source exists**, use only a trusted, root-owned Git checkout dedicated to deployment. If it contains ordinary files without a .git directory, leave it intact and identify its owner and purpose before proceeding.
+
+```bash
+sudo git -C "$src" status --short --branch --ignored
+sudo git -C "$src" remote get-url origin
+sudo git -C "$src" log -1 --oneline
+```
+
+Check locally that origin matches the repository in 3A, the branch is main, and there are no edits, local commits, ignored files or untracked data to preserve. Do not share credential-bearing remote URLs. For a clean checkout, inspect incoming changes before advancing it.
+
+```bash
+sudo git -C "$src" fetch origin main &&
+sudo git -C "$src" diff --stat HEAD origin/main
+```
+
+After reviewing the target, fast-forward and select the server directories. Skip this when the reviewed checkout already has the desired revision and paths.
+
+```bash
+sudo git -C "$src" merge --ff-only origin/main &&
+sudo git -C "$src" sparse-checkout set --cone backend frontend deploy scripts
+```
+
+Sparse checkout also keeps root files. Existing Git objects remain cached. The filter on a new clone lets Git fetch file contents on demand. The server needs deployment templates and Python helpers alongside the two application folders. The Pi has its own checkout and service.
+
+**4. Install the reviewed command once.** Compare HEAD with the approved commit, check that both Build and test jobs passed for that exact SHA on GitHub, and review the script before running it as root. Repeat the CI check for each deployment target. The command does not query GitHub Actions.
+
+```bash
+sudo git -C "$src" rev-parse HEAD
+sudo less "$src/deploy/server/achuppori"
+sudo bash "$src/deploy/server/achuppori" setup &&
 sudo achuppori status
 ```
 
-`setup` finds the running release from its containers and records it as `current`. Run it once; use `sudo achuppori web` for frontend changes. Refresh the installed command after reviewed updater changes with a fast-forward pull in the source checkout and rerun setup.
+Setup installs /usr/local/bin/achuppori. If the backend current link is missing, it reads the API container's Compose path and checks the website before linking the existing release. It does not deploy code or restart services. Stop if setup reports a fresh install, the wrong release, paused writes, unhealthy services or a payment mode other than test. Refresh the installed command only after reviewing updater changes, using 3B and 4.
 
-**3. Apply the website update.**
+**5. Deploy the website.**
 
 ```bash
 sudo achuppori web
+sudo achuppori status
 ```
 
-Check the displayed commit before confirming. If only the Pi changed, update that station separately. Verify the public site and the supervised test order as above.
+Confirm only the reviewed target. For a pinned deployment use `sudo achuppori web <full-commit-sha>`. The updater fetches and exports that commit into a temporary directory, so the source checkout can stay at the installed tool version. The GitHub count in status compares against the backend and can remain nonzero after a web update. Check the Website line and verify the public site. Use `sudo achuppori web-rollback` to return to the saved previous website. A backend difference requires a separately reviewed release. Do not bypass the refusal by switching to update.
 
 ## Settings and recovery
 
