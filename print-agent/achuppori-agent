@@ -6,6 +6,8 @@
 #   achuppori-agent status            service, backend connection and printers
 #   achuppori-agent printers          printers connected to this station, with live status
 #   sudo achuppori-agent add IP [pcl] add IPP, or explicitly select legacy PCL
+#   sudo achuppori-agent remove-all   remove local queues after confirmation
+#   sudo achuppori-agent duplex QUEUE enable|disable
 #   achuppori-agent test QUEUE        print a CUPS test page
 #   achuppori-agent logs              follow the agent log
 #   sudo achuppori-agent restart
@@ -246,9 +248,15 @@ case $COMMAND in
     status) cmd_status ;;
     printers) cmd_printers ;;
     add) cmd_add "$@" ;;
+    remove-all|duplex)
+        need_root
+        exec 9>/run/lock/achuppori-agent-update.lock
+        flock -n 9 || die 'another station change is in progress'
+        "$PY" -m scripts.queue_admin "$COMMAND" "$@"
+        ;;
     test) [[ -n ${1:-} ]] || die 'usage: achuppori-agent test QUEUE'; lp -d "$1" /usr/share/cups/data/testprint ;;
     logs) journalctl -u "$SERVICE" -f -n 100 -o cat ;;
     restart) need_root; systemctl restart "$SERVICE"; wait_healthy && say Restarted ;;
-    help|-h|--help) sed -n '2,12p' "$SELF" | sed 's/^# \{0,1\}//' ;;
+    help|-h|--help) sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$SELF" ;;
     *) die "unknown command $COMMAND (see: achuppori-agent help)" ;;
 esac

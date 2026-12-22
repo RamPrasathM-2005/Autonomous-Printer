@@ -161,3 +161,32 @@ achuppori-agent printers
 ```
 
 The agent skips unrelated commits. After an update check the latest heartbeat and the touchscreen. For diagnostics use `achuppori-agent logs`. After editing station settings use `sudo achuppori-agent restart`. Never post tokens or the environment file in support messages.
+
+## 7. Queue maintenance on an installed Pi
+
+For a test station moving to production, pause new orders and reconcile outstanding jobs in Admin. Check the station and its local queues first.
+
+```bash
+achuppori-agent status
+achuppori-agent printers
+lpstat -o
+```
+
+**Change duplex capability for one installed queue.** Use the exact CUPS name. Run one command at a time with the station idle.
+
+```bash
+sudo achuppori-agent duplex Toshiba_e-STUDIO_2329A enable
+sudo achuppori-agent duplex Toshiba_e-STUDIO_2329A disable
+```
+
+Enabling makes two-sided orders available on supported hardware. Single-sided remains the default. The command reads the driver's options, checks a recognized installable duplexer or advertised two-sided support, and refuses an unknown capability. Disabling also blocks two-sided jobs in the agent, even if a driver continues to advertise duplex. Verify Admin after the next heartbeat and test with two pages before enabling customer access. For a monochrome printer, confirm **Colour printer** is off.
+
+**Remove all local queues.** Disable every printer mapped to this station in Admin first. Enabled IPP mappings can recreate queues. Keep the Pi connected to the server. This command is for a dedicated station only.
+
+```bash
+sudo achuppori-agent remove-all
+```
+
+Review the displayed names. Type `REMOVE` only to delete those queues and their driver settings. The command checks CUPS and the local print journal, pauses the service if running, rejects late submissions, and checks enabled mappings and released jobs on the server. It never cancels jobs or deletes the agent, credentials, order records or Admin mappings. Queue deletion is sequential. After an interruption check `lpstat -v`, `lpstat -a` and `achuppori-agent status` before continuing.
+
+Re-add only the required printers using section 4. Reuse the correct disabled Admin record where possible and verify its address, capabilities and queue name before re-enabling. Nearby devices may still appear as discovered even after their local queue is gone.

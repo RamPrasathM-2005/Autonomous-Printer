@@ -1,4 +1,5 @@
 from app.services.printer_security import validate_queue
+from app.services import duplex
 import re
 import uuid
 import threading
@@ -248,6 +249,8 @@ class CupsService:
             target_printer = self.resolve_queue_name(target_printer, printers)
             if target_printer not in printers:
                 raise CupsException(f"Assigned printer '{target_printer}' does not exist in CUPS.")
+            if options.get("sides", "").startswith("two-sided") and duplex.disabled_marker(target_printer).exists():
+                raise CupsException("Duplex is disabled for this queue.", error_code="DUPLEX_UNAVAILABLE")
             if not self.is_physical_uri(printers[target_printer].get("device-uri")):
                 raise CupsException(f"Assigned printer '{target_printer}' has no physical device URI. Correct its CUPS queue.", error_code="INVALID_PRINTER_URI")
             from app.services.printer_health import observe, queue_attributes
@@ -378,8 +381,6 @@ class CupsService:
                             ip = ip_match.group(1)
 
                     sides = info.get("sides-supported")
-                    if isinstance(sides, str):
-                        sides = [sides]
                     count = info.get("queued-job-count")
                     printers_list.append({
                         "cups_printer_name": name,
@@ -389,7 +390,7 @@ class CupsService:
                         "diagnostic": heartbeat_diagnostic(info),
                         "jobs": count if isinstance(count, int) and count >= 0 else None,
                         "supports_color": info.get("color-supported") if isinstance(info.get("color-supported"), bool) else None,
-                        "supports_duplex": any(str(side).startswith('two-sided') for side in sides) if sides else None,
+                        "supports_duplex": duplex.supported(name, sides),
                     })
                 if not self.mock_mode:
                     from app.services.printer_discovery import printer_discovery
