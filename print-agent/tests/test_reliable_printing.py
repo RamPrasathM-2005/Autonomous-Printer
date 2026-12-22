@@ -38,6 +38,24 @@ def test_cups_query_failure_does_not_report_completed():
     service.cups.Connection.assert_called_once()
 
 
+def test_physical_job_rejects_display_name_and_paused_queue(tmp_path):
+    service = CupsService()
+    service.has_pycups = True
+    service.mock_mode = False
+    service.printer_name = "Default"
+    service.cups = Mock()
+    service.prepare_printable_file = Mock(side_effect=lambda path, settings: path)
+    conn = service.cups.Connection.return_value
+    conn.getPrinters.return_value = {"Desk": {"device-uri": "usb://device/desk", "printer-state": 5}}
+    source = tmp_path / "doc.pdf"
+    with pytest.raises(CupsException):
+        service.submit_job(source, {"printer_name": "Desk"})
+    with pytest.raises(CupsException):
+        service.submit_job(source, {"cups_printer_name": "Desk"})
+    conn.enablePrinter.assert_not_called()
+    conn.printFile.assert_not_called()
+
+
 def test_missing_selected_queue_does_not_fall_back(tmp_path):
     service = CupsService()
     service.has_pycups = True

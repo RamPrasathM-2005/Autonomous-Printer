@@ -6,7 +6,8 @@
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How the parts fit together |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Running and testing locally, shipping a change |
-| [MANUAL_PRODUCTION_DEPLOYMENT.md](MANUAL_PRODUCTION_DEPLOYMENT.md) | Existing NEC server without Git |
+| [MANUAL_PRODUCTION_DEPLOYMENT.md](MANUAL_PRODUCTION_DEPLOYMENT.md) | Existing NEC server without Git: website release |
+| [MANUAL_PRODUCTION_DEPLOYMENT_release-20261214-r1.md](MANUAL_PRODUCTION_DEPLOYMENT_release-20261214-r1.md) | December 14 full release, for the record |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Alternative for servers with Git and registry access |
 | [PRINT_STATION.md](PRINT_STATION.md) | Raspberry Pi stations with `achuppori-agent` |
 | [PAYMENTS.md](PAYMENTS.md) | Payment checks, refunds and bank reconciliation |
@@ -21,7 +22,7 @@
 
 ## NEC server without Git
 
-Use [the offline upgrade guide](MANUAL_PRODUCTION_DEPLOYMENT.md) for the December 14 ZIP and checksum. It preserves existing records and runs Razorpay in test mode. Keep the site limited to authorized testing. The server needs no Git or online package downloads.
+Use [the offline upgrade guide](MANUAL_PRODUCTION_DEPLOYMENT.md) for the website ZIP and checksum. It preserves existing records and requires Razorpay test mode. Keep the site limited to authorized testing. The server needs no Git or online package downloads.
 
 ## Records
 

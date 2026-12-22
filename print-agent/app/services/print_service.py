@@ -206,7 +206,9 @@ class PrintService:
     def _do_execute(self, job_id: str, order_id: str, storage_key: str, settings: Dict[str, Any], intent: dict) -> bool:
         started = time.monotonic()
         agent_logger.info(f"Starting execution of job {job_id} (Order {order_id})")
-        raw_printer = settings.get("cups_printer_name") or settings.get("printer_name") or settings.get("selected_printer") or config.PRINTER_NAME
+        raw_printer = settings.get("cups_printer_name")
+        if config.MOCK_CUPS:
+            raw_printer = raw_printer or settings.get("printer_name") or config.PRINTER_NAME
         friendly_printer = settings.get("printer_name") or raw_printer or "Station printer"
 
         self.set_job_state(job_id, {

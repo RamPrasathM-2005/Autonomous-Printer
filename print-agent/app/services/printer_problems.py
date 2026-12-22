@@ -166,8 +166,6 @@ class PrinterProblemService:
         conn = cups_service.cups.Connection(host=config.CUPS_SERVER)
         result = []
         for name, info in conn.getPrinters().items():
-            if config.PRINTER_NAME and name != config.PRINTER_NAME:
-                continue
             if not cups_service.mock_mode and not cups_service.is_physical_uri(info.get("device-uri")):
                 continue
             attrs = queue_attributes(conn, name, info)

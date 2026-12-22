@@ -13,11 +13,15 @@ def printers():
         print('  sudo achuppori-agent add <printer IP address>')
         return 0
     width = max(len(row['cups_printer_name']) for row in rows)
-    print(f"{'Queue'.ljust(width)}  {'Status':<12}  {'Address':<15}  Note")
+    flags = {True: 'yes', False: 'no', None: '?'}
+    print(f"{'Queue'.ljust(width)}  {'Status':<12}  {'Address':<15}  Jobs  Color  Duplex  Note")
     for row in sorted(rows, key=lambda r: (r['status'] == 'DISCOVERED', r['cups_printer_name'])):
         note = 'Found on the network; register it in Admin > Printers > Register Printer' if row['status'] == 'DISCOVERED' else (
             row.get('diagnostic') or '')
-        print(f"{row['cups_printer_name'].ljust(width)}  {row['status']:<12}  {row.get('ip_address') or '-':<15}  {note}")
+        jobs = row.get('jobs')
+        print(f"{row['cups_printer_name'].ljust(width)}  {row['status']:<12}  {row.get('ip_address') or '-':<15}  "
+              f"{jobs if jobs is not None else '?':<4}  {flags[row.get('supports_color')]:<5}  "
+              f"{flags[row.get('supports_duplex')]:<6}  {note}")
     return 0
 
 

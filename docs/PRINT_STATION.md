@@ -1,96 +1,162 @@
-# Print station (Raspberry Pi)
+# Achuppori print station | Raspberry Pi production setup
 
-Each department has a Raspberry Pi with a touchscreen next to its printers. The Pi runs the print agent: it reports every printer's live status to the server, downloads paid jobs when a student enters their code on the touchscreen, and prints them through CUPS.
+Use one dedicated Raspberry Pi OS **Desktop** station per location. Run commands as its desktop user in Bash. Use sudo only where shown. Start with one or two supervised stations. Test payments still release real paper.
 
-One command manages the station: `achuppori-agent`.
+## 1. Prepare the station
 
-```text
-Server (nec.edu.in)  ◄──── HTTPS, every 10 s ────  Pi: print agent ──► CUPS ──► printers (network or USB)
-                          heartbeat + printer list       │
-                          released jobs                  └── touchscreen kiosk (http://127.0.0.1:5001/kiosk)
-```
-
-The Pi only makes outgoing HTTPS requests. Nothing on the server connects to the Pi, and the agent listens only on `127.0.0.1`.
-
-## Set up a station
-
-1. In the admin console open **Printers > Agents > Add Agent**. Copy the station ID and the token (the token is shown once).
-2. On the Pi (Raspberry Pi OS with desktop, logged in as the normal user, not root):
+Use a trusted network. Connect the display, touch USB cable if needed, and printer. Confirm touch input and orientation in the desktop first. Disconnect unrelated USB printers. Pause student releases at this station and reconcile outstanding jobs in Admin before replacing an install.
 
 ```bash
-git clone https://github.com/RamPrasathM-2005/Autonomous-Printer.git ~/achuppori
-sudo bash ~/achuppori/print-agent/achuppori-agent setup
+cd "$HOME"
+hostname -I
+ip -br address
+ip route
+sudo apt-get update
+sudo apt-get install -y git curl cups python3-cups chromium
+sudo systemctl enable --now cups
+curl -fsS --max-time 15 https://nec.edu.in/achuppori/health
+curl -fsS --max-time 15 https://nec.edu.in/achuppori/api/payments/capabilities |
+  python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("paymentMode")=="test" else "STOP: test mode required")'
 ```
 
-Setup asks for the station ID, the token and the server address (press Enter for `https://nec.edu.in/achuppori`). It installs CUPS and printer discovery, the agent service and the touchscreen kiosk, then prints the station status.
+Stop on errors. Check the backend and worker are healthy. Leave certificate checks enabled. Pi internet access to GitHub, OS package sources and Python packages is required. For a blocked connection, see [campus network recovery](COLLEGE_AGENT_RECOVERY.md).
 
-### A Pi that already runs the old agent
+- The **Pi IP** identifies the station on the LAN for support. DHCP is sufficient. The backend receives outbound HTTPS requests. Leave the kiosk on loopback.
+- The **printer IP** comes from its physical configuration page or the network team. Reserve it by MAC address. Do not assign the same address to the Pi. Check the route with `ip route get "$PRINTER_IP"` after setting the variable below.
+- The **server URL** is `https://nec.edu.in/achuppori`. Setup supplies the API suffix.
 
-The same two commands take over an older install (for example `~/print-agent`). The station keeps its ID, token, CUPS queues and unsent print results. The old agent keeps working until the new one is ready. If a download fails or the new agent does not start, the old one stays in use.
-
-Setup stops if print jobs are waiting in CUPS. Check them with `lpstat -o` before you finish or cancel them. On the library Pi, enabling the Toshiba queue prints the waiting jobs at once ([LIBRARY_PRINT_AGENT_SETUP.md](LIBRARY_PRINT_AGENT_SETUP.md)).
-
-Check the Pi can download first:
+Fetch the new code before retiring anything. Use a fresh staging directory. Check the commit against the approved GitHub revision.
 
 ```bash
-curl -sSI https://github.com | head -1
-curl -sSI https://pypi.org/simple/ | head -1
-curl -sSI https://www.piwheels.org/simple/ | head -1
+git clone --branch main --single-branch https://github.com/RamPrasathM-2005/Autonomous-Printer.git "$HOME/achuppori-next"
+git -C "$HOME/achuppori-next" log -1 --oneline
+lpstat -p
+lpstat -o
+systemctl show print-agent.service -p WorkingDirectory --value
 ```
 
-A certificate error means the campus firewall is inspecting HTTPS. This has happened on a college Pi before. Ask the network team to exempt the Pi, or use their verified CA certificate as described in [COLLEGE_AGENT_RECOVERY.md](COLLEGE_AGENT_RECOVERY.md). Do not turn certificate checks off.
+On a new Pi with no agent, no queues and no existing `~/achuppori`, skip directly to step 3. An empty printer list or a missing service is expected there. If this is a routine update use step 6 instead of reinstalling.
 
-3. Reboot or log out and in to start the kiosk on the touchscreen.
+## 2. Clean reinstall only
 
-## Add printers
-
-Network printers that advertise themselves (IPP Everywhere / AirPrint, almost every printer from the last ten years) appear on their own:
+This removes **every local CUPS printer** on this dedicated Pi. Record queue names, model, driver, paper sizes, duplex options and IPs before removal. Check `lpoptions -p QUEUE -l` for each queue. Verify the admin station ID and mappings. Never enable a paused queue to clear it. Old jobs can print immediately.
 
 ```bash
+cd "$HOME"
+python3 "$HOME/achuppori-next/print-agent/scripts/retire_station.py"
+```
+
+Review the listed paths and queues. Type `RESET` only when all belong to this station. The helper stops the old service, checks the print journal, rejects new submissions, rechecks CUPS and removes its queues. It moves the old agent out of the installation path into a private recovery folder. Supported layouts are `~/print-agent` and `~/achuppori/print-agent` with default storage. Stop for any other layout or custom storage. If the check fails, leave the station paused and resolve pending jobs or undelivered results before retrying. A late job can leave a queue rejecting submissions.
+
+Only after successful retirement, move the remaining dedicated checkout aside. Leave unrelated folders alone.
+
+```bash
+(
+  set -eu
+  cd "$HOME"
+  test -d .achuppori-retired
+  if test -e achuppori; then
+    test -d .achuppori-retired/managed
+    test -d achuppori/.git
+    test ! -e .achuppori-retired/checkout
+    mv -T achuppori .achuppori-retired/checkout
+  fi
+  lpstat -p
+)
+```
+
+The printer list should be empty. If printers reappear, check automatic CUPS queue creation before proceeding. Keep the same agent record and rotate its token in **Admin → Printers → Agents**. Never reuse a token on two Pis.
+
+## 3. Install and pair
+
+For a new station, use **Admin → Printers → Agents → Add Agent**. Enter the station ID and token at the prompts. Press Enter for the college URL. The token belongs only in the protected local environment file.
+
+```bash
+cd "$HOME" &&
+test ! -e achuppori &&
+mv -T achuppori-next achuppori &&
+sudo bash "$HOME/achuppori/print-agent/achuppori-agent" setup
+```
+
+Setup installs CUPS discovery, the PDF sandbox and the systemd service. It configures Chromium autostart. If setup fails after the move, fix the reported problem and rerun only the final setup command.
+
+```bash
+achuppori-agent status
+curl -fsS http://127.0.0.1:5001/health
+curl -fsS http://127.0.0.1:5001/kiosk -o /dev/null
 achuppori-agent printers
 ```
 
-To register one, open **Printers > Register Printer** in the admin console and choose the station: its printers are listed with their status. Pick the printer, set the department, and save. The station creates its CUPS queue within a minute.
+Wait for **Server connected**, simulation false, and an advancing heartbeat in Admin. A healthy local process alone cannot prove pairing. Check `achuppori-agent logs` for a rejected token or network outage. Log out and back in to start the kiosk. Test touch input on the keypad.
 
-A printer that is not found automatically:
+## 4. Register each printer
+
+The Pi reads local CUPS queues, discovers advertised IPP devices and sends the list to the backend. The admin screen refreshes every 10 seconds. Network discovery is cached for 30 seconds. The printers command forces a scan. A discovered device requires registration before the agent provisions a queue.
+
+1. In **Admin → Printers → Register Printer**, choose the correct station and match the physical printer to its queue and address. For an existing mapping, check it before adding another record.
+2. For a discovered IPP device, save the mapping and wait for the next heartbeats. For USB, verify the local CUPS queue first. If absent, use the desktop printer settings to add the USB device with its model driver.
+3. Only for an undiscovered network printer, read its current LAN address and choose **one** driver path.
 
 ```bash
-sudo achuppori-agent add 192.168.1.50
+read -rp 'Printer IPv4 address: ' PRINTER_IP
+ip route get "$PRINTER_IP"
 ```
 
-If the printer supports IPP, the station uses it. Otherwise it uses port 9100 with the generic PCL driver, which suits most office copiers such as the library Toshiba. Print a test page before students use it.
-
-USB printers are added by CUPS when plugged in and then appear in the list the same way.
-
-### Addresses
-
-Printers found automatically are followed when their address changes: if the router gives the printer a new address, the station moves its queue to the new address and the server record updates with it. Printers added by address (`add`) cannot be followed; reserve their address on the router (DHCP reservation).
-
-## Daily commands
+For IPP Everywhere at `/ipp/print` use
 
 ```bash
-achuppori-agent status           # service, server connection, every printer with its live status
+sudo achuppori-agent add "$PRINTER_IP"
+```
+
+For a confirmed PCL-compatible copier on TCP 9100 use
+
+```bash
+sudo achuppori-agent add "$PRINTER_IP" pcl
+```
+
+A failed IPP probe does not establish PCL support. Other models require their verified CUPS driver and endpoint. After a manual addition, select the new queue in Admin. An address change requires physical identity verification before remapping. A matching advertised name alone cannot authorize redirection.
+
+## 5. Verify physical output before reopening
+
+```bash
 achuppori-agent printers
-achuppori-agent test <queue>     # CUPS test page
-achuppori-agent logs
-sudo achuppori-agent restart
-sudo achuppori-agent update      # latest code from GitHub; returns to the previous version if it fails
+read -rp 'Exact CUPS queue: ' QUEUE
+lpstat -p "$QUEUE"
+lpoptions -p "$QUEUE" -l
+lpstat -o
 ```
 
-`update` refuses to run while a job is printing.
+Confirm no waiting jobs. Compare the reported color, duplex and paper options against the device. A question mark means CUPS did not advertise that capability. Print one test page only with staff present.
 
-## Live status in the admin console
+```bash
+achuppori-agent test "$QUEUE"
+lpstat -o
+```
 
-Every heartbeat carries all of the station's printers with their state (Ready, Busy, Out of paper, Paper jam, Door open, Offline, Stopped) and colour and duplex support. The admin Printers page refreshes every 10 seconds. A station that stops sending heartbeats for two minutes is shown offline, and its printers stop accepting new orders.
+Check the actual sheet and correct destination. With the queue empty, disconnect and reconnect the printer and watch Admin report the change. Complete a one-page test-mode order, enter its code at the touchscreen, and confirm exactly one sheet, one completed job and the correct payment record. Reboot and verify automatic kiosk startup, online status and the same queue. Repeat for each location. Keep general access closed until approved.
 
-## Files on the Pi
+After successful verification, inspect the private recovery folder. Delete only the retired agent copies below. Keep the rest of the old checkout until local changes have been reviewed.
 
-| Item | Location |
-|---|---|
-| Code | `~/achuppori` (agent in `~/achuppori/print-agent`) |
-| Station ID and token | `~/achuppori/print-agent/.env` (0600) |
-| Unsent print results | `~/achuppori/print-agent/storage/agent-journal.sqlite3` |
-| Service | `print-agent.service` (`journalctl -u print-agent`) |
-| Kiosk | `~/.config/autostart/kiosk.desktop` → `deploy/kiosk/kiosk-session.sh` |
+```bash
+(
+  set -eu
+  cd "$HOME"
+  test -d .achuppori-retired && test ! -L .achuppori-retired || exit 1
+  systemctl is-active --quiet print-agent
+  read -rp 'Permanently delete retired agent files? Type DELETE: ' answer
+  test "$answer" = DELETE
+  rm -rf -- .achuppori-retired/standalone .achuppori-retired/managed
+)
+```
 
-If a station's token leaks, rotate it in the admin console (**Printers > Agents**, row menu, **Rotate token**), then run `sudo nano ~/achuppori/print-agent/.env`, replace `AGENT_TOKEN` and run `sudo achuppori-agent restart`.
+## 6. Routine updates
+
+Pause new releases here. Verify `lpstat -o` is empty. Run the following only when a reviewed agent change is on GitHub. No clean reinstall or token rotation is needed.
+
+```bash
+sudo achuppori-agent update
+achuppori-agent status
+achuppori-agent printers
+```
+
+The agent skips unrelated commits. After an update check the latest heartbeat and the touchscreen. For diagnostics use `achuppori-agent logs`. After editing station settings use `sudo achuppori-agent restart`. Never post tokens or the environment file in support messages.

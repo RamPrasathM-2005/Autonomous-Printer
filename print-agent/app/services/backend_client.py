@@ -1,4 +1,5 @@
 import requests
+import time
 import shutil
 import uuid
 from urllib.parse import quote
@@ -13,6 +14,7 @@ from app.services.job_journal import job_journal
 
 class BackendClient:
     def __init__(self):
+        self._heartbeat = (None, False)
         self.base_url = config.BACKEND_URL
         self.token = config.AGENT_TOKEN
         self.session = requests.Session()
@@ -40,6 +42,14 @@ class BackendClient:
         })
 
 
+    def connection_status(self):
+        last, accepted = self._heartbeat
+        if last is None:
+            return "waiting"
+        if not accepted or time.monotonic() - last > max(30, 3 * config.HEARTBEAT_INTERVAL_SECONDS):
+            return "disconnected"
+        return "connected"
+
     def send_heartbeat(self, printer_state: str = "READY", paper_state: str = "AVAILABLE", force=False) -> bool:
         url = f"{self.base_url}/agent/heartbeat"
         try:
@@ -53,18 +63,20 @@ class BackendClient:
                 "version": getattr(config, "VERSION", "1.0.0"),
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
-            resp = self.session.post(url, json=payload, timeout=5)
-            if resp.status_code == 200:
+            resp = self.session.post(url, json=payload, timeout=5, allow_redirects=False)
+            data = resp.json() if resp.status_code == 200 else {}
+            if data.get("status") == "OK":
+                self._heartbeat = (time.monotonic(), True)
                 if not config.MOCK_CUPS:
                     from app.services.printer_discovery import printer_discovery
                     installed = {p['cups_printer_name'] for p in detected if p['status'] != 'DISCOVERED'}
-                    printer_discovery.provision(resp.json().get('assignments', []), installed)
+                    printer_discovery.provision(data.get('assignments', []), installed)
                 return True
             agent_logger.warning(f"Heartbeat responded with status code: {resp.status_code}")
-            return False
         except Exception as e:
             agent_logger.warning(f"Heartbeat error: {e}")
-            return False
+        self._heartbeat = (time.monotonic(), False)
+        return False
 
 
     def poll_jobs(self) -> List[Dict[str, Any]]:

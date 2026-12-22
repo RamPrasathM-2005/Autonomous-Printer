@@ -87,8 +87,9 @@ More detail is in [docs/SECURITY.md](docs/SECURITY.md).
 | --- | --- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the parts work together |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Running and testing locally, shipping a change |
-| [Offline NEC deployment](docs/MANUAL_PRODUCTION_DEPLOYMENT.md) | Existing college server without Git, December 14 test-payment upgrade |
-| [Git-based deployment](docs/DEPLOYMENT.md) | Alternative for servers with Git and registry access |
+| [Website deployment](docs/DEPLOYMENT.md) | Frontend-only handoff, optional Git update and rollback |
+| [NEC website release](docs/MANUAL_PRODUCTION_DEPLOYMENT.md) | Current ZIP handoff for the college server |
+| [Previous NEC deployment](docs/MANUAL_PRODUCTION_DEPLOYMENT_release-20261214-r1.md) | December 14 full-release procedure for reference |
 | [docs/PRINT_STATION.md](docs/PRINT_STATION.md) | Raspberry Pi stations: `achuppori-agent` |
 | [docs/PAYMENTS.md](docs/PAYMENTS.md) | Payment checks, refunds and bank reconciliation |
 | [docs/README.md](docs/README.md) | Index of every guide and record |

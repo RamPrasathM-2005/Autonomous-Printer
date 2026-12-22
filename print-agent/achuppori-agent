@@ -5,7 +5,7 @@
 #   sudo achuppori-agent update       get the latest code from GitHub and restart
 #   achuppori-agent status            service, backend connection and printers
 #   achuppori-agent printers          printers connected to this station, with live status
-#   sudo achuppori-agent add IP       add a network printer that is not found automatically
+#   sudo achuppori-agent add IP [pcl] add IPP, or explicitly select legacy PCL
 #   achuppori-agent test QUEUE        print a CUPS test page
 #   achuppori-agent logs              follow the agent log
 #   sudo achuppori-agent restart
@@ -31,7 +31,7 @@ no_waiting_jobs() {  # An unreachable CUPS must never be read as "no jobs".
     local jobs
     for _ in $(seq 20); do LC_ALL=C lpstat -r 2>/dev/null | grep -q 'is running' && break; sleep 1; done
     LC_ALL=C lpstat -r 2>/dev/null | grep -q 'is running' || die 'CUPS is not running (sudo systemctl start cups)'
-    jobs=$(lpstat -o 2>/dev/null || true)
+    jobs=$(lpstat -o) || die 'cannot read the CUPS queue'
     [[ -z $jobs ]] || { echo "$jobs"; die 'these print jobs are waiting in CUPS; finish or cancel them first'; }
 }
 
@@ -49,6 +49,8 @@ write_env() {  # Ask only for what differs per station. Values never appear on a
     [[ ${#token} -ge 20 && $token =~ ^[A-Za-z0-9_.~-]+$ ]] || die 'invalid station token'
     read -rp 'Server address [https://nec.edu.in/achuppori]: ' url
     url=${url:-https://nec.edu.in/achuppori}
+    url=${url%/}
+    url=${url%/api}
     [[ $url =~ ^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._/-]*)?$ ]] || die 'use an https:// address'
     install -m 0600 -o "$(owner)" /dev/null "$ENV_FILE"
     printf 'ENVIRONMENT=production\nAGENT_ID=%s\nAGENT_TOKEN=%s\nBACKEND_URL=%s/api\nKIOSK_WEB_URL=%s\n' \
@@ -103,7 +105,7 @@ cmd_setup() {
     as_owner "$PY" -m app.services.parser_selftest >/dev/null || die 'the document sandbox self-test failed'
 
     # Everything is ready: switch over, keeping unsent print results.
-    UNIT_BACKUP=$(mktemp -u)
+    UNIT_BACKUP=$(mktemp)
     if [[ -n $old ]]; then
         no_waiting_jobs
         cp "/etc/systemd/system/$SERVICE" "$UNIT_BACKUP"
@@ -122,7 +124,7 @@ cmd_setup() {
     systemctl enable "$SERVICE" >/dev/null
     systemctl restart "$SERVICE" || true
     if ! wait_healthy; then
-        restore_old "$old"
+        if [[ -n $old ]]; then restore_old "$old"; fi
         die 'the new agent did not start'
     fi
     rm -f "$UNIT_BACKUP"
@@ -150,9 +152,18 @@ cmd_update() {
     as_owner git -C "$REPO" fetch --quiet origin main
     target=$(repo rev-parse origin/main)
     if [[ $before == "$target" ]]; then say 'Already up to date'; return 0; fi
-    repo log --oneline --no-decorate "$before..$target" -- print-agent | head -15 | sed 's/^/  /'
+    if repo diff --quiet "$before" "$target" -- print-agent; then
+        say 'No station changes'
+        return 0
+    fi
+    [[ -z $(repo status --porcelain --untracked-files=no) ]] || die 'local changes block the update'
+    repo log -15 --oneline --no-decorate "$before..$target" -- print-agent | sed 's/^/  /'
     no_waiting_jobs
-    as_owner git -C "$REPO" merge --quiet --ff-only "$target" || die 'local code changes block the update (git status)'
+    systemctl stop "$SERVICE"
+    if ! (no_waiting_jobs) || ! as_owner git -C "$REPO" merge --quiet --ff-only "$target"; then
+        systemctl start "$SERVICE"
+        die 'station update stopped before installation'
+    fi
     if [[ ${ACHUPPORI_REEXEC:-} != 1 ]]; then  # Continue with the updated version of this script.
         ACHUPPORI_REEXEC=1 ACHUPPORI_BEFORE=$before exec "$SELF" update-finish
     fi
@@ -162,17 +173,22 @@ cmd_update_finish() {
     local before=${ACHUPPORI_BEFORE:?}
     rollback() {
         say 'Update failed; returning to the previous version'
-        as_owner git -C "$REPO" reset --quiet --hard "$before"
-        as_owner "$PY" -m pip install --quiet --disable-pip-version-check -r "$AGENT/requirements.txt" || true
+        as_owner git -C "$REPO" reset --quiet --keep "$before"
+        as_owner "$PY" -m pip install --quiet --disable-pip-version-check -r "$AGENT/requirements.txt"
+        install_unit
         systemctl restart "$SERVICE"
+        wait_healthy || die 'the previous version needs attention'
         die 'update failed; the previous version is running again'
+    }
+    install_unit() {
+        sed -e "s|^User=pi|User=$(owner)|" -e "s|/home/pi/print-agent|$AGENT|g" \
+            "$AGENT/deploy/systemd/print-agent.service" > "/etc/systemd/system/$SERVICE" || return 1
+        systemctl daemon-reload
     }
     as_owner "$PY" -m pip install --quiet --disable-pip-version-check -r "$AGENT/requirements.txt" || rollback
     as_owner "$PY" -m app.services.parser_selftest >/dev/null || rollback
-    sed -e "s|^User=pi|User=$(owner)|" -e "s|/home/pi/print-agent|$AGENT|g" \
-        "$AGENT/deploy/systemd/print-agent.service" > "/etc/systemd/system/$SERVICE"
-    systemctl daemon-reload
-    systemctl restart "$SERVICE"
+    install_unit || rollback
+    systemctl restart "$SERVICE" || rollback
     wait_healthy || rollback
     say "Updated to $(repo log -1 --format='%h %s')"
 }
@@ -184,13 +200,10 @@ cmd_status() {
     echo "Version:  $(repo log -1 --format='%h %s (%ar)')"
     echo "Service:  $(systemctl is-active "$SERVICE" 2>/dev/null || true)"
     if healthy; then echo 'Agent:    healthy'; else echo 'Agent:    not answering (achuppori-agent logs)'; fi
-    local run
-    run=$(systemctl show -p InvocationID --value "$SERVICE" 2>/dev/null)
-    if [[ -n $run ]] && journalctl _SYSTEMD_INVOCATION_ID="$run" --since '-1min' --no-pager -o cat 2>/dev/null | grep -qE 'Heartbeat (error|responded|network)'; then
-        echo 'Server:   not reachable or rejecting the station token (achuppori-agent logs)'
-    else
-        echo 'Server:   connected'
-    fi
+    local connection
+    connection=$(curl -fsS --max-time 3 http://127.0.0.1:5001/health 2>/dev/null |
+        python3 -c 'import json,sys; print(json.load(sys.stdin)["backend"])' 2>/dev/null) || connection=unknown
+    echo "Server:   $connection"
     echo
     cmd_printers
 }
@@ -200,18 +213,24 @@ cmd_printers() { (cd "$AGENT" && "$PY" -m app.cli printers); }
 cmd_add() {
     need_root
     local ip=${1:-} name
-    [[ $ip =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || die 'usage: sudo achuppori-agent add 192.168.1.50'
+    [[ $# -le 2 && ${2:-ipp} =~ ^(ipp|pcl)$ && $ip =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || die 'usage: sudo achuppori-agent add IP [pcl]'
     (cd "$AGENT" && "$PY" -c 'import sys; from app.services.printer_security import validate_address; validate_address(sys.argv[1])' "$ip") \
         || die "$ip is not a private network address"
     name="Printer_${ip//./_}"
+    no_waiting_jobs
+    if lpstat -p "$name" >/dev/null 2>&1; then
+        die "$name already exists. Inspect its queue before changing it."
+    fi
     say "Adding $name"
     # lpadmin reports success even for an address nobody answers, so ask the printer first.
-    if timeout 10 ipptool -q -T 5 "ipp://$ip/ipp/print" get-printer-attributes.test >/dev/null 2>&1; then
+    if [[ ${2:-ipp} == ipp ]]; then
+        timeout 10 ipptool -q -T 5 "ipp://$ip/ipp/print" get-printer-attributes.test >/dev/null 2>&1 \
+            || die 'IPP check failed. Confirm the address and supported protocol before adding a queue.'
         lpadmin -p "$name" -E -v "ipp://$ip/ipp/print" -m everywhere -o printer-is-shared=false \
             || die 'CUPS could not create the queue'
     else
         timeout 5 bash -c "exec 3<>/dev/tcp/$ip/9100" 2>/dev/null || die "no printer answers at $ip"
-        say 'The printer does not support IPP; using the generic PCL driver'
+        say 'Using the requested generic PCL driver'
         lpadmin -p "$name" -E -v "socket://$ip:9100" -m drv:///sample.drv/generpcl.ppd -o printer-is-shared=false \
             || die 'CUPS could not create the queue'
     fi

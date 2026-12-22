@@ -236,10 +236,12 @@ class CupsService:
             options.pop("orientation-requested", None)
 
         # Dynamic printer selection
-        target_printer = settings.get("cups_printer_name") or settings.get("printer_name") or self.printer_name
-        validate_queue(target_printer)
+        target_printer = settings.get("cups_printer_name")
+        if self.mock_mode:
+            target_printer = target_printer or settings.get("printer_name") or self.printer_name
         if not target_printer:
             raise CupsException("No CUPS printer is assigned to this job.")
+        validate_queue(target_printer)
         if self.has_pycups and not self.mock_mode:
             conn = self.cups.Connection(host=config.CUPS_SERVER)
             printers = conn.getPrinters()
@@ -250,11 +252,7 @@ class CupsService:
                 raise CupsException(f"Assigned printer '{target_printer}' has no physical device URI. Correct its CUPS queue.", error_code="INVALID_PRINTER_URI")
             from app.services.printer_health import observe, queue_attributes
             state, message = observe(queue_attributes(conn, target_printer, printers[target_printer]), force=True)
-            if state == "STOPPED":
-                # Auto-resume queue after USB reconnect or temporary pause
-                self.resume_printer_queue(target_printer)
-                attrs = conn.getPrinterAttributes(target_printer)
-                state, message = observe(attrs if isinstance(attrs, dict) else printers[target_printer], force=True)
+            # A pause may be intentional and older jobs may still be in the queue.
             if state not in ("READY", "BUSY"):
                 raise CupsException(message, error_code="PRINTER_UNAVAILABLE")
 
@@ -379,26 +377,24 @@ class CupsService:
                         if ip_match:
                             ip = ip_match.group(1)
 
+                    sides = info.get("sides-supported")
+                    if isinstance(sides, str):
+                        sides = [sides]
+                    count = info.get("queued-job-count")
                     printers_list.append({
                         "cups_printer_name": name,
                         "device_uri": uri,
                         "ip_address": ip,
                         "status": state_str,
                         "diagnostic": heartbeat_diagnostic(info),
-                        "jobs": 0,
+                        "jobs": count if isinstance(count, int) and count >= 0 else None,
                         "supports_color": info.get("color-supported") if isinstance(info.get("color-supported"), bool) else None,
-                        "supports_duplex": any(s.startswith('two-sided') for s in info.get('sides-supported', [])) if 'sides-supported' in info else None,
+                        "supports_duplex": any(str(side).startswith('two-sided') for side in sides) if sides else None,
                     })
                 if not self.mock_mode:
                     from app.services.printer_discovery import printer_discovery
-                    installed_uris = {p['device_uri'] for p in printers_list}
-                    installed_ips = {p['ip_address'] for p in printers_list if p['ip_address']}
-                    devices = printer_discovery.scan()
-                    # A printer that moved to a new DHCP address keeps printing.
-                    for printer in printers_list:
-                        moved = printer_discovery.follow(printer['cups_printer_name'], printer['device_uri'], devices)
-                        if moved:
-                            printer['device_uri'], printer['ip_address'] = moved
+                    # Advertised names are not identity. Never redirect a paid job by name.
+                    devices = printer_discovery.scan(force=force)
                     installed_uris = {p['device_uri'] for p in printers_list}
                     installed_ips = {p['ip_address'] for p in printers_list if p['ip_address']}
                     printers_list.extend(p for p in devices if p['device_uri'] not in installed_uris and p['ip_address'] not in installed_ips)

@@ -2,6 +2,8 @@
 # Achuppori server command. Installed as /usr/local/bin/achuppori by `setup`.
 #
 #   sudo achuppori setup            one time: clone the code, adopt the running release
+#   sudo achuppori web              Flutter only, refuse backend changes
+#   sudo achuppori web-rollback     undo the last website switch
 #   sudo achuppori update [REF]     build and switch to origin/main (or a branch, tag or commit)
 #   sudo achuppori status           release, health, and how far behind GitHub it is
 #   sudo achuppori logs [api|worker]
@@ -38,10 +40,9 @@ local_health() { curl -fsS --max-time 10 http://127.0.0.1:8010/health; }
 json_field() { python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
 current() { local dir; dir=$(release_dir current); [[ -n $dir ]] || die 'not set up yet. Run: sudo achuppori setup'; echo "$dir"; }
 
-payment_mode() {
-    tools "$1" -c 'import sys; from dotenv import dotenv_values
-key = dotenv_values(sys.argv[1]).get("RAZORPAY_KEY_ID") or ""
-print("live" if key.startswith("rzp_live_") else "test")' "$ENV_FILE"
+web_matches_backend() {
+    [[ $2 == "$WEB/releases/$(basename "$1")" ]] ||
+        [[ $2 == "$WEB"/releases/web-* && -L $1/previous-web && -f $2/deployment.json ]]
 }
 
 gate() {
@@ -76,7 +77,6 @@ cmd_setup() {
         say "Cloning $REPO"
         git clone --quiet --branch main "$REPO" "$SRC"
     fi
-    git config --global --add safe.directory "$SRC" 2>/dev/null || true
     if [[ -z $(release_dir current) ]]; then
         local config dir
         if ! config=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' achuppori-api-1 2>/dev/null); then
@@ -87,12 +87,12 @@ cmd_setup() {
         fi
         dir=${config%/deploy/docker/compose.yaml}
         [[ $dir == "$RELEASES"/* && -f $dir/release.env && -x $dir/ops-venv/bin/python ]] || die "cannot adopt $dir"
-        [[ $(readlink -e "$WEB/current") == "$WEB/releases/$(basename "$dir")" ]] || die 'the website and backend releases differ'
+        web_matches_backend "$dir" "$(readlink -e "$WEB/current")" || die 'the website and backend releases differ'
         switch_link "$APP/current" "$dir"
         say "Adopted the running release $(basename "$dir")"
     fi
     install -m 0755 "$SRC/deploy/server/achuppori" "$BIN"
-    say 'Ready. Update with: sudo achuppori update'
+    say 'Ready. Website only: sudo achuppori web'
 }
 
 host_requirements() {  # Backup tools run on the host, pinned to the backend lock file.
@@ -133,6 +133,16 @@ restore_previous() {  # Runs with writes paused. Puts the old code and data back
     die "the update to $R was rolled back. The site runs $(basename "$OLD") again."
 }
 
+build_site() {
+    say 'Building the website'
+    docker build -f "$TMP/deploy/server/web.Dockerfile" --build-arg "APP_RELEASE=$R" \
+        -t achuppori-web:build "$TMP/frontend"
+    local cid
+    cid=$(docker create achuppori-web:build)
+    docker cp "$cid:/home/builder/web" "$TMP/web" >/dev/null || { docker rm "$cid"; die 'web build copy failed'; }
+    docker rm "$cid" >/dev/null
+}
+
 cmd_update() {
     need_root
     local ref=main force=0
@@ -150,7 +160,7 @@ cmd_update() {
     OLD_WEB=
     if [[ -n $OLD ]]; then
         OLD_WEB=$(readlink -e "$WEB/current")
-        [[ $OLD_WEB == "$WEB/releases/$(basename "$OLD")" ]] || die 'the website and backend releases differ'
+        web_matches_backend "$OLD" "$OLD_WEB" || die 'the website and backend releases differ'
     else
         [[ -x $BIN && ! -e $WEB/current ]] || die 'not set up yet. Run: sudo achuppori setup'
         say 'No release is installed yet; this installs the first one'
@@ -163,29 +173,59 @@ cmd_update() {
         || die "unknown branch, tag or commit: $ref"
     local old_commit=''
     [[ -z $OLD ]] || old_commit=$(json_field source_commit < "$OLD/release.json" 2>/dev/null || true)
-    if [[ $target == "$old_commit" && $force == 0 ]]; then
-        say "Already up to date ($(basename "$OLD"))"
-        return 0
-    fi
-    # Run the updater that ships with the target code, so both always match.
-    if [[ ${ACHUPPORI_REEXEC:-} != "$target" ]]; then
-        git -C "$SRC" show "$target:deploy/server/achuppori" > "$BIN.next"
-        if ! cmp -s "$BIN.next" "$BIN"; then
-            install -m 0755 "$BIN.next" "$BIN" && rm -f "$BIN.next"
-            exec 9>&-
-            ACHUPPORI_REEXEC=$target exec "$BIN" update "$target" $([[ ${YES:-0} == 1 ]] && echo --yes) $([[ $force == 1 ]] && echo --force)
+    local web_only=0 web_commit
+    if [[ -n $OLD ]]; then
+        web_commit=$(json_field source_commit < "$OLD_WEB/deployment.json")
+        git -C "$SRC" cat-file -e "$old_commit^{commit}" || die 'unknown backend baseline'
+        git -C "$SRC" cat-file -e "$web_commit^{commit}" || die 'unknown web baseline'
+        if git -C "$SRC" diff --quiet "$old_commit" "$target" -- backend deploy/docker deploy/apache; then
+            web_only=1
+            if [[ $force == 0 ]] && git -C "$SRC" diff --quiet "$web_commit" "$target" -- frontend; then
+                say 'No server or website changes'
+                return 0
+            fi
+        else
+            [[ $? == 1 ]] || die 'could not compare backend sources'
         fi
-        rm -f "$BIN.next"
+    fi
+    if [[ $web_only == 1 ]]; then
+        say 'Website only. Keeping the API, worker, database and APKs.'
+    else
+        [[ $COMMAND != web ]] || die 'web requires an installed backend with unchanged server sources'
+        say 'Full update including backend and database'
     fi
     echo
     echo "Running: ${OLD:+$(basename "$OLD")}"
     echo "Target:  $(git -C "$SRC" log -1 --format='%h %s (%an, %ar)' "$target")"
     if [[ -n $old_commit ]] && git -C "$SRC" cat-file -e "$old_commit^{commit}" 2>/dev/null; then
         echo "Changes:"
-        git -C "$SRC" log --oneline --no-decorate "$old_commit..$target" | head -25 | sed 's/^/  /'
+        git -C "$SRC" log -25 --oneline --no-decorate "$old_commit..$target" | sed 's/^/  /'
     fi
     echo
     confirm 'Build and switch to this version?' || die 'cancelled'
+
+    if [[ $web_only == 1 ]]; then
+        R=web-${target:0:12}
+        TMP=$(mktemp -d "$APP/.web-XXXXXX")
+        trap 'rm -rf -- "$TMP"' EXIT
+        git -C "$SRC" archive "$target" frontend deploy/server/web.Dockerfile scripts | tar -x -C "$TMP"
+        build_site
+        # The update lock stays held across the build, switch and verification.
+        (cd "$TMP" && python3 - "$OLD" "$old_commit" "$R" "$target" <<'PY'
+from pathlib import Path
+import sys
+from scripts.release_web import assemble, digest_tree, publish
+backend, base, release, commit = sys.argv[1:]
+folder = Path('handoff')
+folder.mkdir()
+web = Path('web').rename(folder / 'web')
+assemble(web, release, commit)
+(folder / 'backend-commit').write_text(base)
+publish(Path(backend), folder, digest_tree(folder))
+PY
+        )
+        return 0
+    fi
 
     R="$(date +%Y%m%d-%H%M)-${target:0:7}"
     NEW=$RELEASES/$R
@@ -198,13 +238,7 @@ cmd_update() {
 
     say 'Building the backend image (the site stays online)'
     docker build -t "achuppori-backend:$R" "$TMP/backend"
-    say 'Building the website (the first time downloads Flutter, about 10 minutes)'
-    docker build -f "$TMP/deploy/server/web.Dockerfile" --build-arg "APP_RELEASE=$R" \
-        -t achuppori-web:build "$TMP/frontend"
-    local cid
-    cid=$(docker create achuppori-web:build)
-    docker cp "$cid:/home/builder/web" "$TMP/web" >/dev/null
-    docker rm "$cid" >/dev/null
+    build_site
     python3 "$TMP/scripts/release_web.py" assemble --web "$TMP/web" --release "$R" --commit "$target" ${OLD_WEB:+--previous "$OLD_WEB"} >/dev/null
 
     rm -rf "$TMP/frontend"
@@ -221,8 +255,7 @@ cmd_update() {
         -r <(host_requirements "$NEW")
 
     say 'Checking settings, database and storage with the new version'
-    local mode
-    mode=$(payment_mode "$NEW")
+    local mode=test
     compose "$NEW" config --quiet
     compose "$NEW" run --rm --no-deps -T --pull never api python deployment_check.py --payment-mode "$mode"
 
@@ -244,15 +277,30 @@ with SessionLocal() as db:
     trap - EXIT
     say 'Pausing writes and stopping the old version'
     gate on "$NEW"
+    if [[ -n $OLD ]]; then
+        local headers
+        headers=$(mktemp)
+        if ! curl --silent --show-error --noproxy '*' --resolve nec.edu.in:443:127.0.0.1 \
+            --max-time 10 -X POST -D "$headers" -o /dev/null "$SITE/api/_deployment_gate" ||
+            ! grep -qE '^HTTP/[^ ]+ 403' "$headers" || ! grep -qi '^X-Achuppori-Maintenance: 1' "$headers"; then
+            rm -f "$headers"
+            gate off
+            die 'could not verify the Apache write gate; migration cancelled'
+        fi
+        rm -f "$headers"
+    fi
     [[ -z $OLD ]] || compose "$OLD" stop worker api
     say 'Backing up the database and documents'
-    SNAP=$(tools "$NEW" "$NEW/scripts/backup_production.py" --env-file "$ENV_FILE" --storage-dir "$STORE" \
-        --backup-dir "$BACKUPS/update-$R" --retention-days 3650 | json_field backup_path) || {
-        [[ -z $OLD ]] || compose "$OLD" up -d --no-build --pull never --wait || true
+    if ! SNAP=$(tools "$NEW" "$NEW/scripts/backup_production.py" --env-file "$ENV_FILE" --storage-dir "$STORE" \
+        --backup-dir "$BACKUPS/update-$R" --retention-days 3650 | json_field backup_path) ||
+       ! tools "$NEW" "$NEW/scripts/restore_production.py" --env-file "$ENV_FILE" --storage-dir "$STORE" \
+            --backup-dir "$SNAP" --dry-run; then
+        [[ -z $OLD ]] || compose "$OLD" up -d --no-build --pull never --wait || die 'Cannot restart the previous version. Writes stay paused.'
         gate off
-        die 'backup failed. The previous release was restarted and nothing changed.'
-    }
+        die 'Backup validation failed before migration.'
+    fi
     say 'Updating the database'
+    compose "$NEW" run --rm --no-deps -T --pull never api python -m app.db.migrate --schema-only || restore_previous
     compose "$NEW" run --rm --no-deps -T --pull never api python -m app.db.migrate || restore_previous
     say 'Starting the new version'
     compose "$NEW" up -d --no-build --pull never --wait --wait-timeout 240 || restore_previous
@@ -275,8 +323,13 @@ with SessionLocal() as db:
     done
     tools "$NEW" "$NEW/scripts/verify_served_release.py" --web "$NEW_WEB" --release "$R" --route origin \
         --payment-mode "$mode" || restore_previous
+    tools "$NEW" "$NEW/scripts/verify_served_release.py" --web "$NEW_WEB" --release "$R" --route public \
+        --payment-mode "$mode" || restore_previous
 
-    [[ -z $OLD ]] || switch_link "$APP/previous" "$OLD"
+    if [[ -n $OLD ]]; then
+        switch_link "$APP/previous" "$OLD"
+        switch_link "$APP/previous-web" "$OLD_WEB"
+    fi
     switch_link "$APP/current" "$NEW"
     gate off
     prune
@@ -319,7 +372,11 @@ cmd_rollback() {
         gate off
         die 'the previous release did not start; kept the current one'
     }
-    switch_link "$WEB/current" "$WEB/releases/$(basename "$prev")"
+    local prev_web now_web
+    prev_web=$(release_dir previous-web)
+    now_web=$(readlink -e "$WEB/current")
+    switch_link "$WEB/current" "${prev_web:-$WEB/releases/$(basename "$prev")}"
+    switch_link "$APP/previous-web" "$now_web"
     switch_link "$APP/previous" "$now"
     switch_link "$APP/current" "$prev"
     gate off
@@ -370,7 +427,8 @@ shift || true
 for arg in "$@"; do [[ $arg == --yes ]] && YES=1; done
 case $COMMAND in
     setup) cmd_setup ;;
-    update) cmd_update "$@" ;;
+    update|web) cmd_update "$@" ;;
+    web-rollback) need_root; python3 "$SRC/scripts/release_web.py" rollback ;;
     status) cmd_status ;;
     logs) need_root; compose "$(current)" logs -f --tail 200 "$@" ;;
     restart) need_root; compose "$(current)" up -d --no-build --pull never --force-recreate --wait api worker && say Restarted ;;
@@ -380,6 +438,6 @@ case $COMMAND in
                 --storage-dir "$STORE" --backup-dir "$BACKUPS" --retention-days 30 ;;
     rollback) cmd_rollback ;;
     apk) cmd_apk "$@" ;;
-    help|-h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
+    help|-h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) die "unknown command $COMMAND (see: achuppori help)" ;;
 esac

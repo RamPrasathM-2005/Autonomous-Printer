@@ -1,5 +1,7 @@
 # Development and Deployment
 
+**Website-only release** · Use the [NEC website manual](MANUAL_PRODUCTION_DEPLOYMENT.md) for a frontend update. The full release procedure below is historical.
+
 Setup, release packaging and test commands for Achuppori. For what the system does, see the [README](../README.md).
 
 ## Production Deployment (College Server)

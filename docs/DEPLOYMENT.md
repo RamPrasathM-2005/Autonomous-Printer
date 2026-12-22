@@ -1,12 +1,22 @@
-# Server deployment
+# NEC deployment | supervised test payments
 
-The college server (Ubuntu 24.04, `web-ProLiant-DL380-Gen9`) runs Achuppori with one command, `achuppori`. It pulls the code from GitHub, builds it on the server, and switches over only when you run it. Nothing updates by itself, and nobody needs to build or copy a ZIP on a laptop.
+Use **one** path per component. Nothing runs on a push. The December 21 report showed backend `release-20261214-r1` and a healthy worker. The matching release manifest identifies source `d66f393`. The report did not establish active payment mode. Keep access limited to staff and the pilot locations. A Razorpay test payment can release real paper.
 
-```text
-Laptop (Windows)            GitHub (main)               College server
-edit, test, push   ──────►  RamPrasathM-2005/   ──────► sudo achuppori update
-                            Autonomous-Printer          builds, backs up, switches, verifies
-```
+| Change | Manual action |
+| --- | --- |
+| Flutter web, no server Git | [Website manual](MANUAL_PRODUCTION_DEPLOYMENT.md) |
+| Flutter web, Git enabled | `sudo achuppori web` |
+| Pi or touchscreen | [Station guide](PRINT_STATION.md) and `sudo achuppori-agent update` on that Pi |
+| Android | Separately sign and verify an in-place APK upgrade |
+| Backend, Docker or Apache | Prepare a reviewed full release. The [December procedure](MANUAL_PRODUCTION_DEPLOYMENT_release-20261214-r1.md) documents the previous cutover. Never replay its old IDs or payment transition. |
+
+## Website only on the existing server
+
+Follow [MANUAL_PRODUCTION_DEPLOYMENT.md](MANUAL_PRODUCTION_DEPLOYMENT.md). It uses the December ZIP handoff: one bundle and its `.zip.sha256` in `~/Downloads`, the same checks, an atomic switch, origin and public verification, and a recorded rollback command. No Docker image build, database login, migration, APK replacement, configuration change or Apache reload is needed.
+
+## Optional Git setup
+
+Use this only after the updated commands have been reviewed and pushed. The current server can stay offline from GitHub. Git mode requires outbound access for the clone and the Flutter builder. The web build uses a disposable Docker builder and leaves both backend containers running.
 
 ## What lives where
 
@@ -23,11 +33,15 @@ edit, test, push   ──────►  RamPrasathM-2005/   ──────
 
 A release is named `<date>-<time>-<commit>`, for example `20261215-1030-9f3c2ab`.
 
-## Commands
+## Command reference
 
-```bash
+Choose a single command.
+
+```text
 sudo achuppori status            # running release, health, how many new commits are on GitHub
-sudo achuppori update            # build and switch to the latest main
+sudo achuppori web               # refuse backend changes
+sudo achuppori web-rollback      # previous website only
+sudo achuppori update            # full release if server sources changed
 sudo achuppori update <branch|tag|commit>
 sudo achuppori rollback          # back to the previous release; orders and payments are kept
 sudo achuppori logs              # follow API and worker logs (logs api / logs worker)
@@ -37,7 +51,9 @@ sudo achuppori backup            # encrypted database and document backup
 sudo achuppori apk achuppori.apk [achuppori-x86_64.apk]   # publish a signed Android build
 ```
 
-## What `update` does
+## Full update behavior
+
+Use `web` for the pilot. The general updater skips unrelated changes and selects a website-only build if server sources match. The following steps apply only to a reviewed full release.
 
 1. Fetches GitHub and shows the incoming commits. Nothing changes until you answer `y`.
 2. Builds the backend image and the website on the server while the current site keeps running. The first build downloads Flutter (about 10 minutes); later builds reuse it.
@@ -52,7 +68,7 @@ If step 6 or 7 fails, it restores the backup, starts the previous release and re
 
 ## First time on the NEC server
 
-The server already runs `release-20261204-r1` with live payments. These steps adopt it without stopping it.
+Adopt the running backend once. Check its release first. Skip the clone if a verified root-owned checkout already exists.
 
 **1. Check internet access from the server.** The build downloads code and packages.
 
@@ -60,13 +76,12 @@ The server already runs `release-20261204-r1` with live payments. These steps ad
 curl -sSI https://github.com | head -1
 curl -sSI https://storage.googleapis.com | head -1
 curl -sSI https://pub.dev | head -1
-curl -sSI https://pypi.org/simple/ | head -1
-sudo docker pull debian:bookworm-slim && sudo docker pull python:3.12-slim-bookworm
+sudo docker pull debian:bookworm-slim
 ```
 
-Each must succeed. If one is blocked, ask the network team to allow `github.com`, `storage.googleapis.com`, `pub.dev`, `pypi.org`, `files.pythonhosted.org`, `deb.debian.org`, `registry-1.docker.io` and `production.cloudflare.docker.com`.
+Confirm each host is reachable. The web builder also needs Debian package mirrors and the Docker registry. A future full backend release requires access to Python packages.
 
-A certificate error (`self-signed certificate in certificate chain`) means the campus firewall is inspecting HTTPS. Ask the network team to exempt the server for these sites. Do not turn certificate checks off. If access cannot be opened, use the ZIP method in [MANUAL_PRODUCTION_DEPLOYMENT.md](MANUAL_PRODUCTION_DEPLOYMENT.md), without its data reset.
+A certificate error (`self-signed certificate in certificate chain`) means the campus firewall is inspecting HTTPS. Ask the network team to exempt the server for these sites. Do not turn certificate checks off. If access cannot be opened, use the workstation web build above.
 
 **2. Install the tools and the command.**
 
@@ -77,59 +92,23 @@ sudo bash /opt/achuppori/source/deploy/server/achuppori setup
 sudo achuppori status
 ```
 
-`setup` finds the running release from its containers and records it as `current`. Run it once; afterwards always use `sudo achuppori update`.
+`setup` finds the running release from its containers and records it as `current`. Run it once; use `sudo achuppori web` for frontend changes. Refresh the installed command after reviewed updater changes with a fast-forward pull in the source checkout and rerun setup.
 
-**3. Razorpay dashboard.** Under Webhooks for `https://nec.edu.in/achuppori/api/payments/webhook`, keep `payment.captured` and `order.paid`, and add `refund.created` and `refund.processed`. A refund made in the dashboard then cancels the print automatically.
-
-**4. First update.**
+**3. Apply the website update.**
 
 ```bash
-sudo achuppori update
+sudo achuppori web
 ```
 
-Then open `https://nec.edu.in/achuppori` on a phone, pay for a one-page print and release it at a station. In the admin console, open Reconciliation, press Sync and check the payment appears.
+Check the displayed commit before confirming. If only the Pi changed, update that station separately. Verify the public site and the supervised test order as above.
 
-## Settings
+## Settings and recovery
 
-`sudo achuppori env` opens `/etc/achuppori/backend.env`. Type secrets only in that editor, never in chat or on a command line. Required production values:
+Preserve the production environment, database account, SMTP, private keys, historical payment settings and storage. Keep the deployment login separate from the API account. Use the private station reference for the manual MariaDB username. Never share the environment file or print connection strings. Use only the Razorpay test dashboard and test webhook for this pilot.
 
-```text
-ENVIRONMENT=production
-ROOT_PATH=/achuppori
-STORAGE_ROOT=/data/storage
-ALLOWED_ORIGINS='["https://nec.edu.in"]'
-EMAIL_PROVIDER=smtp
-DATABASE_URL=mysql+pymysql://<user>:<password>@127.0.0.1:3306/<database>
-JWT_SECRET_KEY=<keep the existing value>
-SMTP_HOST / SMTP_USER / SMTP_PASSWORD / SMTP_FROM_EMAIL / ADMIN_EMAIL
-RAZORPAY_KEY_ID=rzp_live_...
-RAZORPAY_KEY_SECRET=<live key secret>
-RAZORPAY_WEBHOOK_SECRET=<live webhook secret>
-STAFF_ACCESS_REQUIRED=false      # true once the Cloudflare Access staff app exists
-```
+A web rollback changes only the website. A full rollback requires compatible database schema and payment settings. Never restore an older snapshot over new activity. See the [full cutover procedure](MANUAL_PRODUCTION_DEPLOYMENT_release-20261214-r1.md) for write gating, backup validation and recovery, and [security operations](SECURITY_OPERATIONS.md) for key management.
 
-The full list with comments is [deploy/docker/backend.env.example](../deploy/docker/backend.env.example). The Razorpay key is shared with the fee portal; rotate it only together with that team.
-
-Keep an encrypted offline copy of `/etc/achuppori/keys`. Without `otp-keys.json` paid release codes cannot be read, and without `backup.key` backups cannot be restored. Key rotation is described in [SECURITY_OPERATIONS.md](SECURITY_OPERATIONS.md).
-
-## Rollback and restore
-
-`sudo achuppori rollback` switches code back to the previous release and keeps all data. This is safe because updates only add tables and columns.
-
-To return the database itself to a backup (for example after data was damaged), stop the service and restore with the release's tools:
-
-```bash
-R=/opt/achuppori/current
-sudo docker compose -p achuppori --env-file $R/release.env -f $R/deploy/docker/compose.yaml stop worker api
-sudo ACHUPPORI_BACKUP_KEY_FILE=/etc/achuppori/keys/backup.key $R/ops-venv/bin/python $R/scripts/restore_production.py \
-  --env-file /etc/achuppori/backend.env --storage-dir /var/lib/achuppori/storage --backup-dir <backup folder> --dry-run
-# repeat with --confirm instead of --dry-run, then:
-sudo achuppori restart
-```
-
-Payments captured after the backup are still at Razorpay; the worker picks them up again after the restore.
-
-## Android APK
+## APK updates
 
 The APK is signed on the release laptop (see [ANDROID_SECURITY_RELEASE.md](ANDROID_SECURITY_RELEASE.md)); the signing key never goes to the server or GitHub. Copy the signed files to the server, then:
 
@@ -142,11 +121,3 @@ Updates carry the published APK into every new release.
 ## Cloudflare and caching
 
 Each build puts its files in a new `flutter-assets-<hash>/` folder, so Cloudflare never serves a mix of old and new files. Older asset folders are replaced by a small script that moves stale pages to the live build. No cache purge is needed. Details: [CLOUDFLARE_CACHE_RULE.md](CLOUDFLARE_CACHE_RULE.md).
-
-## A brand-new server
-
-1. Install Docker, Apache, MariaDB client and tools: `sudo apt-get install -y docker.io docker-compose-v2 apache2 mariadb-client git rsync python3-venv curl`.
-2. Create the MySQL database and user, then `/etc/achuppori/backend.env` (0600) from the example.
-3. Create the keys once: `sudo python3 /opt/achuppori/source/scripts/initialize_security_keys.py --directory /etc/achuppori/keys` (needs `python3-cryptography`), then `sudo chown 10001:10001 /etc/achuppori/keys/otp-keys.json`.
-4. Create `/var/lib/achuppori/storage` owned by `10001:10001`, and add [deploy/apache/achuppori-subpath.conf](../deploy/apache/achuppori-subpath.conf) inside the HTTPS virtual host.
-5. Clone the code and run `sudo bash /opt/achuppori/source/deploy/server/achuppori setup`, then `sudo achuppori update`. The first update installs the first release; publish the APK afterwards with `sudo achuppori apk`.

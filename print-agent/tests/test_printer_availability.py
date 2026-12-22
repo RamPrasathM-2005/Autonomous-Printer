@@ -71,22 +71,50 @@ def test_existing_offline_job_reports_pause_then_completion_without_resubmit(mon
     conn.printFile.assert_not_called()
 
 
-def test_queue_follows_printer_to_its_new_dhcp_address(monkeypatch):
-    run = Mock(return_value=Mock(stdout='Library Toshiba\tipp://toshiba.local:631/ipp/print\n', returncode=0))
+def test_scan_skips_malformed_and_duplicate_advertisements(monkeypatch):
+    run = Mock(return_value=Mock(stdout='Bad\tipp://device.local:bad/ipp/print\n' +
+                                 'Printer\tipp://device.local:631/ipp/print\n' * 2))
     monkeypatch.setattr('app.services.printer_discovery.subprocess.run', run)
-    monkeypatch.setattr('socket.gethostbyname', lambda host: '192.168.1.40')
+    monkeypatch.setattr('socket.gethostbyname', lambda _: '192.168.1.40')
     discovery = PrinterDiscovery()
-    moved = discovery.scan()
-    # The queue was created when the printer had another address.
-    queue = 'Library_Toshiba_' + '0' * 8
-    assert discovery.follow(queue, 'ipp://192.168.1.23/ipp/print', moved) == (
-        'ipp://192.168.1.40/ipp/print', '192.168.1.40')
-    assert run.call_args.args[0][-4:] == ['-p', queue, '-v', 'ipp://192.168.1.40/ipp/print']
-    # Unchanged, socket-based, manually named or ambiguous queues are left alone.
-    calls = run.call_count
-    assert discovery.follow(queue + 'x', 'ipp://192.168.1.23/ipp/print', moved) is None
-    assert discovery.follow('Library_Toshiba_11111111', 'ipp://192.168.1.40/ipp/print', moved) is None
-    assert discovery.follow('Library_Toshiba_22222222', 'socket://192.168.1.23:9100', moved) is None
-    assert discovery.follow('Front_desk', 'ipp://192.168.1.23/ipp/print', moved) is None
-    assert discovery.follow('Library_Toshiba_33333333', 'ipp://192.168.1.23/ipp/print', moved * 2) is None
-    assert run.call_count == calls
+    assert len(discovery.scan()) == len(discovery.scan()) == 1
+    assert run.call_count == 1
+    discovery.scan(force=True)
+    assert run.call_count == 2
+
+
+def test_heartbeat_reports_all_queues_without_retargeting_by_name(monkeypatch):
+    from app.services.backend_client import BackendClient
+    from app.services.cups_service import cups_service
+    from app.config import config
+    monkeypatch.setattr(config, 'MOCK_CUPS', False)
+    monkeypatch.setattr(cups_service, 'mock_mode', False)
+    monkeypatch.setattr(cups_service, 'has_pycups', True)
+    monkeypatch.setattr(cups_service, 'cups', Mock())
+    conn = cups_service.cups.Connection.return_value
+    conn.getPrinters.return_value = {
+        'Laser_00000000': {'device-uri': 'ipp://192.168.1.23/ipp/print', 'printer-state': 3},
+        'Desk': {'device-uri': 'usb://device/usb', 'printer-state': 4, 'queued-job-count': 2,
+                 'color-supported': False, 'sides-supported': 'two-sided-long-edge'}}
+    run = Mock(return_value=Mock(stdout='Laser\tipp://device.local:631/ipp/print\n'))
+    monkeypatch.setattr('app.services.printer_discovery.subprocess.run', run)
+    monkeypatch.setattr('socket.gethostbyname', lambda _: '192.168.1.40')
+    monkeypatch.setattr('app.services.printer_health.reachable', lambda uri, force: uri.startswith('usb'))
+    client = BackendClient()
+    client.session = Mock()
+    response = client.session.post.return_value
+    response.status_code = 200
+    response.json.return_value = {'status': 'OK', 'assignments': []}
+    assert client.connection_status() == 'waiting'
+    assert client.send_heartbeat(force=True)
+    assert client.connection_status() == 'connected'
+    rows = client.session.post.call_args.kwargs['json']['printers']
+    assert [p['status'] for p in rows] == ['OFFLINE', 'BUSY', 'DISCOVERED']
+    assert rows[0]['ip_address'] == '192.168.1.23'
+    assert rows[1]['jobs'] == 2 and rows[1]['supports_color'] is False and rows[1]['supports_duplex']
+    assert run.call_count == 1 and run.call_args.args[0][0] == 'ippfind'
+    client._heartbeat = (-1000, True)
+    assert client.connection_status() == 'disconnected'
+    response.status_code = 403
+    assert not client.send_heartbeat()
+    assert client.connection_status() == 'disconnected'
