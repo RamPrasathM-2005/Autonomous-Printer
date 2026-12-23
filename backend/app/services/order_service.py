@@ -559,6 +559,7 @@ class OrderService:
 
     @staticmethod
     def get_orders_for_user(db: Session, user_id: int) -> List[Order]:
-        return db.query(Order).filter(Order.user_id == user_id).order_by(Order.created_at.desc()).limit(50).all()
+        return (db.query(Order).filter(Order.user_id == user_id, Order.test_archived_at.is_(None))
+                .order_by(Order.created_at.desc()).limit(50).all())
 
 order_service = OrderService()

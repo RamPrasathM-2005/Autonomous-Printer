@@ -84,6 +84,7 @@ class AdminService:
                    .outerjoin(Order, Order.id == PrintJob.order_id)
                    .outerjoin(Document, Document.id == Order.document_id)
                    .outerjoin(User, User.id == Order.user_id)
+                   .filter(Order.test_archived_at.is_(None))
                    .group_by(*groups))
         failures = (PrintJobStatus.FAILED, PrintJobStatus.FINAL_FAILED)
         total_print_jobs = successful_print_jobs = failed_print_jobs = 0
@@ -111,7 +112,7 @@ class AdminService:
         partial = (db.query(Order, PrintJob.pages_printed, User.department_id, User.department, colour)
                    .join(PrintJob, PrintJob.order_id == Order.id)
                    .outerjoin(User, User.id == Order.user_id)
-                   .filter(PrintJob.status.in_(failures), PrintJob.pages_printed > 0))
+                   .filter(Order.test_archived_at.is_(None), PrintJob.status.in_(failures), PrintJob.pages_printed > 0))
         for order, impressions, uid, user_label, is_color in partial.yield_per(200):
             printed, _ = JobService.billable_progress(order, impressions)
             dept = department(order.department, uid, user_label)
@@ -130,6 +131,7 @@ class AdminService:
                   .outerjoin(Document, Document.id == Order.document_id)
                   .outerjoin(User, User.id == Order.user_id)
                   .outerjoin(Printer, Printer.id == PrintJob.printer_id)
+                  .filter(Order.test_archived_at.is_(None))
                   .order_by(PrintJob.created_at.desc(), PrintJob.id).limit(100))
         for job, order, doc, user, printer, is_color in latest:
             dept = department(order.department if order else None, user.department_id if user else None,
@@ -249,7 +251,8 @@ class AdminService:
         for p in printers:
             server = db.query(PrintServer).filter(PrintServer.id == p.server_id).first()
             dept = db.query(Department).filter(Department.id == p.department_id).first() if p.department_id else None
-            job_count = db.query(PrintJob).filter(PrintJob.printer_id == p.id).count()
+            job_count = (db.query(PrintJob).join(Order, Order.id == PrintJob.order_id)
+                         .filter(PrintJob.printer_id == p.id, Order.test_archived_at.is_(None)).count())
 
             # Determine dynamic server status
             server_status = server.status.value if (server and hasattr(server.status, "value")) else ("OFFLINE" if not server else str(server.status))
@@ -934,14 +937,14 @@ class AdminService:
             func.sum(case((Order.status == OrderStatus.COMPLETED,
                            Order.total_pages * func.coalesce(Order.copies, 1)), else_=0)),
             func.sum(case((Order.status.in_(paid_statuses), Order.amount), else_=0)),
-        ).filter(Order.user_id.in_(matching_ids), Order.status != OrderStatus.CREATED)
+        ).filter(Order.test_archived_at.is_(None), Order.user_id.in_(matching_ids), Order.status != OrderStatus.CREATED)
         for uid, count, pages, spent in ordinary.group_by(Order.user_id):
             totals[uid] = [count, int(pages), spent]
 
         partial = (db.query(Order, PrintJob.pages_printed, Refund.amount)
                    .join(PrintJob, PrintJob.order_id == Order.id)
                    .outerjoin(Refund, (Refund.order_id == Order.id) & (Refund.status == RefundStatus.COMPLETED))
-                   .filter(Order.user_id.in_(matching_ids),
+                   .filter(Order.test_archived_at.is_(None), Order.user_id.in_(matching_ids),
                            Order.status.in_([OrderStatus.FAILED, OrderStatus.REFUNDED]),
                            PrintJob.pages_printed > 0))
         for order, impressions, returned in partial.yield_per(200):

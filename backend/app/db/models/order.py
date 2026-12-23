@@ -35,6 +35,9 @@ class Order(Base):
     currency = Column(String(10), default="INR", nullable=False)
     
     status = Column(Enum(OrderStatus), default=OrderStatus.CREATED, nullable=False, index=True)
+    # Only history and operational reports filter this. Financial processing
+    # and direct receipt lookups must still see the underlying transaction.
+    test_archived_at = Column(DateTime, nullable=True)
     
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)

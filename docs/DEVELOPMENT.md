@@ -27,7 +27,7 @@ cd frontend && flutter analyze && flutter test
 ## Shipping a change
 
 1. Commit and push to `main` (or merge a pull request).
-2. On the server: `sudo achuppori update`. On each Pi, if the agent changed: `sudo achuppori-agent update`.
+2. On the server: `sudo achuppori web` for website changes, or `sudo achuppori update` for a reviewed backend release. On each Pi, if the agent changed: `sudo achuppori-agent update`.
 
 No ZIP files and nothing to copy. Never commit `.env` files, keys, database dumps or signed APKs.
 

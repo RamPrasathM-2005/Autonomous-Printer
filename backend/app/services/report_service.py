@@ -67,6 +67,7 @@ class ReportService:
         query = (
             db.query(PrintJob, Order, Document, User, Printer)
             .join(Order, Order.id == PrintJob.order_id)
+            .filter(Order.test_archived_at.is_(None))
             .outerjoin(Document, Document.id == Order.document_id)
             .outerjoin(User, User.id == Order.user_id)
             .outerjoin(Printer, Printer.id == PrintJob.printer_id)
@@ -408,6 +409,7 @@ class ReportService:
         query = (
             db.query(PrintJob, Order, Document, User, Printer, Department)
             .join(Order, Order.id == PrintJob.order_id)
+            .filter(Order.test_archived_at.is_(None))
             .outerjoin(Document, Document.id == Order.document_id)
             .outerjoin(User, User.id == Order.user_id)
             .outerjoin(Printer, Printer.id == PrintJob.printer_id)
@@ -504,6 +506,7 @@ class ReportService:
         record = (
             db.query(PrintJob, Order, Document, User, Printer, Department)
             .join(Order, Order.id == PrintJob.order_id)
+            .filter(Order.test_archived_at.is_(None))
             .outerjoin(Document, Document.id == Order.document_id)
             .outerjoin(User, User.id == Order.user_id)
             .outerjoin(Printer, Printer.id == PrintJob.printer_id)
@@ -545,6 +548,7 @@ class ReportService:
         query = (
             db.query(PrintJob, Order, Document, User, Printer)
             .join(Order, Order.id == PrintJob.order_id)
+            .filter(Order.test_archived_at.is_(None))
             .outerjoin(Document, Document.id == Order.document_id)
             .outerjoin(User, User.id == Order.user_id)
             .outerjoin(Printer, Printer.id == PrintJob.printer_id)
@@ -771,6 +775,7 @@ class ReportService:
         query = (
             db.query(PrintJob, Order, Document, User, Printer)
             .join(Order, Order.id == PrintJob.order_id)
+            .filter(Order.test_archived_at.is_(None))
             .outerjoin(Document, Document.id == Order.document_id)
             .outerjoin(User, User.id == Order.user_id)
             .outerjoin(Printer, Printer.id == PrintJob.printer_id)
@@ -1059,6 +1064,7 @@ class ReportService:
         query = (
             db.query(PrintJob, Order, Document, User, Printer)
             .join(Order, Order.id == PrintJob.order_id)
+            .filter(Order.test_archived_at.is_(None))
             .outerjoin(Document, Document.id == Order.document_id)
             .outerjoin(User, User.id == Order.user_id)
             .outerjoin(Printer, Printer.id == PrintJob.printer_id)
@@ -1482,10 +1488,13 @@ class ReportService:
             duration = parsed_end - parsed_start
             prev_end = parsed_start
             prev_start = prev_end - duration
-            prev_count_query = db.query(PrintJob).filter(PrintJob.created_at >= prev_start, PrintJob.created_at < prev_end,
-                                                         PrintJob.status.in_((PrintJobStatus.COMPLETED, PrintJobStatus.FAILED, PrintJobStatus.FINAL_FAILED)))
+            prev_count_query = db.query(PrintJob).join(Order, Order.id == PrintJob.order_id).filter(
+                Order.test_archived_at.is_(None),
+                PrintJob.created_at >= prev_start, PrintJob.created_at < prev_end,
+                PrintJob.status.in_((PrintJobStatus.COMPLETED, PrintJobStatus.FAILED, PrintJobStatus.FINAL_FAILED)),
+            )
             if dept:
-                prev_count_query = prev_count_query.join(Order, Order.id == PrintJob.order_id).outerjoin(User, User.id == Order.user_id).filter(
+                prev_count_query = prev_count_query.outerjoin(User, User.id == Order.user_id).filter(
                     or_(User.department_id == dept.id, Order.department == dept.name, Order.department == dept.code)
                 )
             prev_jobs = prev_count_query.all()

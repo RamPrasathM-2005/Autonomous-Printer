@@ -9,6 +9,7 @@ import openpyxl
 from sqlalchemy import func, or_
 
 from app.config.settings import settings
+from app.db.models.order import Order
 from app.db.models.payment import Payment, PaymentStatus
 from app.db.models.refund import Refund, RefundStatus
 from app.db.models.settlement import ReconciliationReview, Settlement, SettlementItem, SettlementSync
@@ -69,6 +70,13 @@ def build_report(db, month):
     syncs = {state.month: state for state in db.query(SettlementSync).filter(
         SettlementSync.month.in_((month, shift_month(month, 1))))}
     live = settings.RAZORPAY_KEY_ID.startswith("rzp_live_")
+    # Live bank reconciliation must include every real payment, even a staff
+    # test. Only explicitly tagged sandbox transactions can leave this view.
+    visible = Payment.current_gateway()
+    if not live:
+        archived = db.query(Order.id).filter(Order.test_archived_at.is_not(None))
+        visible = visible & or_(Payment.gateway_mode.is_(None), Payment.review_code.isnot(None),
+                                ~Payment.order_id.in_(archived))
 
     # Legacy captures have no confirmation timestamp. Prefer the gateway
     # transaction date over checkout creation for those rows only.
@@ -76,11 +84,11 @@ def build_report(db, month):
     payments = db.query(Payment, paid_at).outerjoin(
         SettlementItem, SettlementItem.entity_id == Payment.razorpay_payment_id
     ).filter(
-        Payment.current_gateway(),
+        visible,
         or_(Payment.status.in_((PaymentStatus.CAPTURED, PaymentStatus.REFUNDED)), Payment.review_code.isnot(None)),
         paid_at >= start, paid_at < end).order_by(paid_at).all()
     refunds = db.query(Refund).join(Payment, Payment.id == Refund.payment_id).filter(
-        Payment.current_gateway(),
+        visible,
         Refund.refund_requested_at >= start, Refund.refund_requested_at < end,
         Refund.status != RefundStatus.NOT_REQUIRED).order_by(Refund.refund_requested_at).all()
     month_items = db.query(SettlementItem).filter(

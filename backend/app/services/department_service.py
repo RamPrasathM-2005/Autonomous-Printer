@@ -60,6 +60,7 @@ class DepartmentService:
             # Jobs & pages count through order / user
             orders = (
                 db.query(Order)
+                .filter(Order.test_archived_at.is_(None))
                 .join(User, User.id == Order.user_id, isouter=True)
                 .filter(
                     or_(
@@ -151,6 +152,7 @@ class DepartmentService:
         query_jobs = (
             db.query(PrintJob, Order, Document, User, Printer)
             .join(Order, Order.id == PrintJob.order_id)
+            .filter(Order.test_archived_at.is_(None))
             .outerjoin(Document, Document.id == Order.document_id)
             .outerjoin(User, User.id == Order.user_id)
             .outerjoin(Printer, Printer.id == PrintJob.printer_id)

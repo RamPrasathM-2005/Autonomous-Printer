@@ -1,5 +1,7 @@
 # NEC server-room deployment for `web-9d977cc2afe2`
 
+> **Record only.** This ZIP release was installed on 22 December 2026. Use [DEPLOYMENT.md](DEPLOYMENT.md) now.
+
 Update only the website on top of `release-20261214-r1`. **Razorpay stays in Test Mode. Email, accounts, database and physical printing remain in production.** Test payments can release real paper without collecting money. Restrict this window to authorized testers and keep staff at the printers.
 
 The laptop prepares the ZIP. The server needs no Git, source checkout, Flutter, image load or package installation. The API, worker, database, uploads, keys, settings, APKs and Apache configuration stay as they are. No backend, Docker or Apache file changed since the running release (`d66f393`), so this update has no write gate, backup or migration. The installer refuses to run against any other backend.

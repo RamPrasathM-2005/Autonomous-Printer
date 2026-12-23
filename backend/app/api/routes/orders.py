@@ -339,7 +339,7 @@ def get_active_order(
 @router.get("", response_model=List[OrderResponse])
 def list_orders(request: Request, db: Session = Depends(get_db)):
     session, user = identity(request, db)
-    query = db.query(Order)
+    query = db.query(Order).filter(Order.test_archived_at.is_(None))
     from app.db.models.user import UserRole
     if not user or user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
         owner_filter = (Order.print_settings["session_token"].as_string() == guest_owner(session)) & Order.user_id.is_(None)

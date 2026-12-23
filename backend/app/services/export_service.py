@@ -352,6 +352,7 @@ class ExportService:
             cell.fill = primary_fill
         ledger.freeze_panes = "B2"
         payments = (db.query(Payment, Order, Refund).join(Order, Order.id == Payment.order_id)
+                    .filter(Order.test_archived_at.is_(None))
                     .outerjoin(Refund, Refund.payment_id == Payment.id))
         if department_id is not None:
             department = db.get(Department, department_id)

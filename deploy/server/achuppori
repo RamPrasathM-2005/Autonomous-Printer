@@ -5,13 +5,15 @@
 #   sudo achuppori web              Flutter only, refuse backend changes
 #   sudo achuppori web-rollback     undo the last website switch
 #   sudo achuppori update [REF]     build and switch to origin/main (or a branch, tag or commit)
-#   sudo achuppori status           release, health, and how far behind GitHub it is
+#   sudo achuppori self-update      refresh this command from origin/main after review
+#   sudo achuppori status           release, health, and changes waiting on GitHub
 #   sudo achuppori logs [api|worker]
 #   sudo achuppori restart          after editing settings
 #   sudo achuppori env              edit /etc/achuppori/backend.env
 #   sudo achuppori backup           encrypted database and document backup
 #   sudo achuppori rollback         return to the previous release (data is kept)
 #   sudo achuppori apk FILE [X86]   publish a signed Android APK
+#   sudo achuppori archive-tests    preview closed test orders; --help for live tests and undo
 set -euo pipefail
 umask 022
 
@@ -28,6 +30,7 @@ BACKUPS=/var/backups/achuppori
 GATE=achuppori-update-gate
 SITE=https://nec.edu.in/achuppori
 BIN=/usr/local/bin/achuppori
+LOG=/var/log/achuppori-update.log
 KEEP_RELEASES=3
 YES=0
 
@@ -119,6 +122,8 @@ cleanup_failed_build() {
 }
 
 restore_previous() {  # Runs with writes paused. Puts the old code and data back.
+    STAGE=restore
+    trap '' INT TERM HUP
     say 'Update failed. Restoring the previous release.'
     compose "$NEW" stop worker api || true
     if [[ -n ${SNAP:-} ]]; then
@@ -136,6 +141,10 @@ restore_previous() {  # Runs with writes paused. Puts the old code and data back
     rm -rf -- "$NEW" "$NEW_WEB"
     docker image rm "achuppori-backend:$R" >/dev/null 2>&1 || true
     die "the update to $R was rolled back. The site runs $(basename "$OLD") again."
+}
+
+recover_interrupted() {  # Any exit between pausing writes and verification lands here.
+    [[ ${STAGE:-} != switch ]] || restore_previous
 }
 
 export_server() {
@@ -177,7 +186,8 @@ cmd_update() {
     fi
 
     say "Fetching $ref"
-    git -C "$SRC" fetch --quiet --prune --tags origin
+    # --force: a tag moved on GitHub must not stop the update.
+    git -C "$SRC" fetch --quiet --force --prune --tags origin || die 'could not fetch from GitHub'
     local target
     target=$(git -C "$SRC" rev-parse --verify --quiet "origin/$ref^{commit}" || git -C "$SRC" rev-parse --verify --quiet "$ref^{commit}") \
         || die "unknown branch, tag or commit: $ref"
@@ -201,12 +211,14 @@ cmd_update() {
     if [[ $web_only == 1 ]]; then
         say 'Website only. Keeping the API, worker, database and APKs.'
     else
-        [[ $COMMAND != web ]] || die 'web requires an installed backend with unchanged server sources'
+        [[ $COMMAND != web ]] || die 'backend, Docker or Apache files changed, so this is not a website-only update. Nothing was changed. Review the full release, then use: sudo achuppori update'
         say 'Full update including backend and database'
     fi
     echo
     echo "Running: ${OLD:+$(basename "$OLD")}"
+    [[ -z $OLD_WEB ]] || echo "Website: $(basename "$OLD_WEB")"
     echo "Target:  $(git -C "$SRC" log -1 --format='%h %s (%an, %ar)' "$target")"
+    [[ $web_only == 0 ]] || old_commit=$web_commit
     if [[ -n $old_commit ]] && git -C "$SRC" cat-file -e "$old_commit^{commit}" 2>/dev/null; then
         echo "Changes:"
         git -C "$SRC" log -25 --oneline --no-decorate "$old_commit..$target" | sed 's/^/  /'
@@ -221,7 +233,7 @@ cmd_update() {
         git -C "$SRC" archive "$target" frontend deploy/server/web.Dockerfile scripts | tar -x -C "$TMP"
         build_site
         # The update lock stays held across the build, switch and verification.
-        (cd "$TMP" && python3 - "$OLD" "$old_commit" "$R" "$target" <<'PY'
+        (cd "$TMP" && python3 - "$OLD" "$(json_field source_commit < "$OLD/release.json")" "$R" "$target" <<'PY'
 from pathlib import Path
 import sys
 from scripts.release_web import assemble, digest_tree, publish
@@ -284,7 +296,9 @@ with SessionLocal() as db:
 
     # From here customers cannot write (orders, payments) until the switch is verified.
     STAGE=switch
-    trap - EXIT
+    trap recover_interrupted EXIT
+    trap 'exit 130' INT TERM
+    trap 'exec >>"$LOG" 2>&1 </dev/null; exit 129' HUP  # SSH dropped: recover without the terminal.
     say 'Pausing writes and stopping the old version'
     gate on "$NEW"
     if [[ -n $OLD ]]; then
@@ -294,6 +308,7 @@ with SessionLocal() as db:
             --max-time 10 -X POST -D "$headers" -o /dev/null "$SITE/api/_deployment_gate" ||
             ! grep -qE '^HTTP/[^ ]+ 403' "$headers" || ! grep -qi '^X-Achuppori-Maintenance: 1' "$headers"; then
             rm -f "$headers"
+            STAGE=stopped
             gate off
             die 'could not verify the Apache write gate; migration cancelled'
         fi
@@ -305,6 +320,7 @@ with SessionLocal() as db:
         --backup-dir "$BACKUPS/update-$R" --retention-days 3650 | json_field backup_path) ||
        ! tools "$NEW" "$NEW/scripts/restore_production.py" --env-file "$ENV_FILE" --storage-dir "$STORE" \
             --backup-dir "$SNAP" --dry-run; then
+        STAGE=stopped
         [[ -z $OLD ]] || compose "$OLD" up -d --no-build --pull never --wait || die 'Cannot restart the previous version. Writes stay paused.'
         gate off
         die 'Backup validation failed before migration.'
@@ -336,6 +352,7 @@ with SessionLocal() as db:
     tools "$NEW" "$NEW/scripts/verify_served_release.py" --web "$NEW_WEB" --release "$R" --route public \
         --payment-mode "$mode" || restore_previous
 
+    STAGE=verified
     if [[ -n $OLD ]]; then
         switch_link "$APP/previous" "$OLD"
         switch_link "$APP/previous-web" "$OLD_WEB"
@@ -393,15 +410,39 @@ cmd_rollback() {
     say "Running $(basename "$prev")"
 }
 
+cmd_self_update() {  # The installed command and its helper scripts never change by themselves.
+    need_root
+    exec 9>/run/lock/achuppori-update.lock
+    flock -n 9 || die 'an update is running'
+    [[ -d $SRC/.git ]] || die 'not set up yet'
+    [[ -z $(git -C "$SRC" status --porcelain) ]] || die "$SRC has local changes"
+    git -C "$SRC" fetch --quiet origin main
+    if cmp -s "$BIN" <(git -C "$SRC" show origin/main:deploy/server/achuppori) &&
+        git -C "$SRC" diff --quiet HEAD origin/main -- deploy scripts; then
+        say 'The command is up to date'
+        return 0
+    fi
+    git -C "$SRC" --no-pager diff --stat HEAD origin/main -- deploy scripts
+    echo "Target:  $(git -C "$SRC" log -1 --format='%H %s' origin/main)"
+    confirm 'Install this version of the command?' || die 'cancelled'
+    git -C "$SRC" merge --quiet --ff-only origin/main
+    bash -n "$SRC/deploy/server/achuppori"
+    install -m 0755 "$SRC/deploy/server/achuppori" "$BIN.next"
+    mv -f "$BIN.next" "$BIN"
+    say 'Command updated. The website and backend were not changed.'
+}
+
 cmd_status() {
-    local dir commit behind=''
+    local dir commit web_commit waiting=''
     dir=$(current)
     commit=$(json_field source_commit < "$dir/release.json" 2>/dev/null || echo unknown)
     if git -C "$SRC" fetch --quiet origin 2>/dev/null && git -C "$SRC" cat-file -e "$commit^{commit}" 2>/dev/null; then
-        behind=$(git -C "$SRC" rev-list --count "$commit..origin/main")
+        web_commit=$(json_field source_commit < "$WEB/current/deployment.json" 2>/dev/null || echo "$commit")
+        waiting="$(git -C "$SRC" rev-list --count "$commit..origin/main" -- backend deploy/docker deploy/apache) backend, $(
+            git -C "$SRC" rev-list --count "$web_commit..origin/main" -- frontend) website"
     fi
     echo "Release:  $(basename "$dir") (${commit:0:7})"
-    [[ -n $behind ]] && echo "GitHub:   $behind new commit(s) on main"
+    [[ -n $waiting ]] && echo "Waiting:  $waiting commit(s) on GitHub main"
     echo "Website:  $(basename "$(readlink -e "$WEB/current")")"
     [[ -e /etc/apache2/conf-enabled/$GATE.conf ]] && echo 'Writes:   PAUSED (maintenance gate is on)'
     echo
@@ -439,6 +480,7 @@ case $COMMAND in
     setup) cmd_setup ;;
     update|web) cmd_update "$@" ;;
     web-rollback) need_root; python3 "$SRC/scripts/release_web.py" rollback ;;
+    self-update) cmd_self_update ;;
     status) cmd_status ;;
     logs) need_root; compose "$(current)" logs -f --tail 200 "$@" ;;
     restart) need_root; compose "$(current)" up -d --no-build --pull never --force-recreate --wait api worker && say Restarted ;;
@@ -448,6 +490,14 @@ case $COMMAND in
                 --storage-dir "$STORE" --backup-dir "$BACKUPS" --retention-days 30 ;;
     rollback) cmd_rollback ;;
     apk) cmd_apk "$@" ;;
-    help|-h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+    archive-tests)
+        need_root
+        exec 9>/run/lock/achuppori-update.lock
+        flock -n 9 || die 'another update is running'
+        dir=$(current)
+        compose "$dir" exec -T api test -f app/archive_tests.py ||
+            die 'the running backend does not include this feature yet. It needs a full release first.'
+        compose "$dir" exec -T api python -m app.archive_tests "$@" ;;
+    help|-h|--help) sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0" ;;
     *) die "unknown command $COMMAND (see: achuppori help)" ;;
 esac

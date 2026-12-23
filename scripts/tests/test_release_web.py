@@ -203,7 +203,7 @@ def test_non_test_payment_mode_stops_before_switch(installation, monkeypatch, mo
 
 
 @pytest.mark.parametrize('command,server,frontend,expected', [
-    ('web', 1, 1, 'web requires an installed backend'),
+    ('web', 1, 1, 'not a website-only update'),
     ('update', 0, 0, 'No server or website changes'),
     ('update', 0, 1, 'Website only.'),
     ('web', 0, 1, 'Website only.'),
