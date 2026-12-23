@@ -11,7 +11,7 @@ Code goes from GitHub `main` to the college server and the Pi. No ZIP files. Not
 
 Not sure which one? Run `sudo achuppori web`. It refuses and changes nothing if the backend also changed.
 
-The pilot uses Razorpay **test** mode. `web` and `update` both stop if the server is in live mode. A test order still prints real paper.
+Every command works in Razorpay **test** and **live** mode. The mode comes from the key in the server settings, and an update never changes it. A test order still prints real paper, so only signed-in college accounts can order.
 
 ## Every deployment
 
@@ -19,10 +19,13 @@ The pilot uses Razorpay **test** mode. `web` and `update` both stop if the serve
 2. On the server:
 
 ```bash
+sudo achuppori self-update
 sudo achuppori status
 sudo achuppori web
 sudo achuppori status
 ```
+
+`self-update` comes first because the installed command does not change by itself. The command installed before 24 December 2026 refuses live mode until this is run once.
 
 3. Read the target commit it shows. Type `y` to continue, or press Enter to cancel.
 4. Open https://nec.edu.in/achuppori/ and place one supervised test order.
@@ -98,7 +101,7 @@ Run it inside `tmux`, with staff at the printers.
 1. Shows the incoming commits and waits for `y`.
 2. Builds the backend image and website while the site keeps running. The first build downloads Flutter, about 10 minutes.
 3. Checks settings, database, storage and the document sandbox with the new version.
-4. Waits up to 10 minutes for active prints to finish.
+4. Waits up to 2 minutes for active prints to finish, then asks whether to continue. Answer `y` only if nothing is printing.
 5. Pauses orders at Apache, stops the old version, and takes and verifies an encrypted backup.
 6. Adds new tables and columns, starts the new version and switches the website.
 7. Checks pages, files, health, payment mode and APK, then reopens orders.
@@ -106,6 +109,36 @@ Run it inside `tmux`, with staff at the printers.
 A failure before step 5 leaves the site untouched. From step 5 on, a failure, Ctrl+C or a dropped SSH connection restores the backup and the old release. After a dropped connection, read `/var/log/achuppori-update.log` and run `sudo achuppori status`. If status shows `Writes: PAUSED`, get help before doing anything else.
 
 It keeps the last three full releases and five pre-update backups.
+
+## Switch from test to live payments
+
+Do this at night, when nobody is ordering. Deploy and test everything in test mode first.
+
+**1. Finish the test orders.** In Admin, print or cancel every open test order and wait until its refund is complete. After the switch, an unfinished test order cannot be printed or refunded.
+
+**2. Take a backup.**
+
+```bash
+sudo achuppori backup
+```
+
+**3. Set up Razorpay.** In the dashboard, switch to **Live Mode**. Turn on automatic capture. Add a webhook with a new secret:
+
+- URL: `https://nec.edu.in/achuppori/api/payments/webhook`
+- Events: `payment.captured`, `order.paid`, `refund.created`, `refund.processed`
+
+**4. Change the three keys.** Replace `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` with the live values. Leave `RAZORPAY_LEGACY_MODE` as it is. Save, then answer `y` to restart.
+
+```bash
+sudo achuppori env
+sudo achuppori status
+```
+
+Status must show `Payments: live`.
+
+**5. Check with real money.** Pay for a one-page order and print it. Pay for a second one, cancel it, and check that the refund appears in Razorpay.
+
+To go back to test mode, finish the live orders and refunds first, then put the test keys back the same way.
 
 ## What lives where
 
@@ -154,6 +187,17 @@ sudo achuppori archive-tests --restore "$order" --apply
 ## Settings and recovery
 
 Keep the production settings, database account, SMTP, keys and storage as they are. Never share the settings file.
+
+Do not wipe the live database: it holds real payment records. Use `archive-tests` to hide test orders.
+
+Everyone on campus can reach the server from one internet address, so these limits are shared. Change them with `sudo achuppori env` only if students see "Too many requests".
+
+| Setting | Default | Limits, per address and minute |
+| --- | --- | --- |
+| `CAMPUS_REQUESTS_PER_MINUTE` | 1200 | Sign-in requests, and separately station and price lookups |
+| `CAMPUS_EMAIL_CODES_PER_MINUTE` | 120 | Sign-in codes emailed |
+
+Password sign-in stays at 60 attempts. The mail account also has its own daily sending limit.
 
 A website rollback changes only the website. A full rollback needs a compatible database and payment settings. Never restore an older backup over new orders or payments. [Security operations](SECURITY_OPERATIONS.md) covers keys and recovery.
 

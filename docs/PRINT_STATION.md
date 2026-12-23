@@ -1,6 +1,6 @@
 # Achuppori print station | Raspberry Pi production setup
 
-Use one dedicated Raspberry Pi OS **Desktop** station per location. Run commands as its desktop user in Bash. Use sudo only where shown. Start with one or two supervised stations. Test payments still release real paper.
+Use one dedicated Raspberry Pi OS **Desktop** station per location. Run commands as its desktop user in Bash. Use sudo only where shown. Start with one or two supervised stations. Test payments still release real paper, and in live mode every order takes real money.
 
 ## 1. Prepare the station
 
@@ -16,7 +16,7 @@ sudo apt-get install -y git curl cups python3-cups chromium
 sudo systemctl enable --now cups
 curl -fsS --max-time 15 https://nec.edu.in/achuppori/health
 curl -fsS --max-time 15 https://nec.edu.in/achuppori/api/payments/capabilities |
-  python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("paymentMode")=="test" else "STOP: test mode required")'
+  python3 -c 'import json,sys; m=json.load(sys.stdin).get("paymentMode"); print("Payments:", m); sys.exit(0 if m in ("test","live") else "STOP: payments are not configured")'
 ```
 
 Stop on errors. Check the backend and worker are healthy. Leave certificate checks enabled. Pi internet access to GitHub, OS package sources and Python packages is required. For a blocked connection, see [campus network recovery](COLLEGE_AGENT_RECOVERY.md).

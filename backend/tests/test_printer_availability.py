@@ -86,7 +86,7 @@ def test_customer_order_exposes_offline_printer_message(client, test_print_serve
     assert 'offline' in data['errorMessage'].lower()
 
 def test_color_receipt_and_checkout_follow_current_capabilities(client, test_print_server, gateway, db_session):
-    from tests.conftest import create_sample_pdf, checkout_payload
+    from tests.conftest import create_sample_pdf, checkout_payload, customer_token
     mono, color = db_session.query(Printer).order_by(Printer.id).all()
     mono.supports_color = False
     color.supports_color = True
@@ -110,7 +110,7 @@ def test_color_receipt_and_checkout_follow_current_capabilities(client, test_pri
     assert listed[mono.id]['unavailable_reason'] == 'Black and white only'
     assert listed[color.id]['unavailable_reason'] is None
     assert selectable() == [color.id]
-    other = {'X-Customer-Session': client.post('/api/sessions').json()['token']}
+    other = {'Authorization': 'Bearer ' + customer_token(db_session, 'other@nec.edu.in')}
     assert client.get(path, headers=other).status_code == 404
     color.printer_status = 'OFFLINE'
     db_session.commit()

@@ -225,10 +225,10 @@ def publish(backend, folder=None, checksum=None):
     previous = backend / 'previous-web'
     if not current.is_symlink() or old.parent != SITE / 'releases' or read_marker(old)['release'] != old.name:
         raise ValueError('Unexpected current website')
-    mode = subprocess.check_output(['curl', '-fsS', '--noproxy', '*', '--max-time', '10',
-                                    'http://127.0.0.1:8010/api/payments/capabilities'])
-    if json.loads(mode)['paymentMode'] != 'test':
-        raise ValueError('Razorpay test mode required')
+    mode = json.loads(subprocess.check_output(['curl', '-fsS', '--noproxy', '*', '--max-time', '10',
+                                               'http://127.0.0.1:8010/api/payments/capabilities']))['paymentMode']
+    if mode not in ('test', 'live'):
+        raise ValueError('Razorpay is not configured on the running backend')
     if folder is None:
         new = previous.resolve(strict=True)
         if not previous.is_symlink() or new.parent != old.parent or read_marker(new)['release'] != new.name:
@@ -271,7 +271,7 @@ def publish(backend, folder=None, checksum=None):
         switch(current, new)
         for route in ('origin', 'public'):
             subprocess.run([sys.executable, str(backend / 'scripts/verify_served_release.py'), '--web', str(new),
-                            '--release', new.name, '--route', route, '--payment-mode', 'test'], check=True)
+                            '--release', new.name, '--route', route, '--payment-mode', mode], check=True)
     except BaseException:
         switch(current, old)
         if folder is None:

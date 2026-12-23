@@ -20,7 +20,7 @@ from app.services.otp_service import code_expired, otp_service
 from app.utils.crypto import hash_sha256, encrypt_value
 from app.utils.errors import AppException
 from app.utils.messages import message, PRINTER_REASON_KEYS
-from app.api.customer_access import customer_access, identity, check_owner
+from app.api.customer_access import customer_access, identity, check_owner, require_account
 from fastapi import Request
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"], dependencies=[Depends(customer_access)])
@@ -37,7 +37,7 @@ def receipt_settings(db, order):
     return cfg
 
 
-@router.post("", response_model=OrderResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", dependencies=[Depends(require_account)], response_model=OrderResponse, status_code=status.HTTP_201_CREATED)
 def create_order(
     request: Request,
     req: OrderCreateRequest,
@@ -46,9 +46,8 @@ def create_order(
     db: Session = Depends(get_db)
 ):
     """
-    Public order creation - no login required.
-    Creates an order for an uploaded document and calculates authoritative price.
-    Stores a guest ownership reference for order recovery.
+    Creates a signed-in customer's order for an uploaded document and
+    calculates the authoritative price.
     """
     session_token, customer = identity(request, db)
     user_id = customer.id if customer else None

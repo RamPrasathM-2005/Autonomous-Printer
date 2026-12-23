@@ -71,6 +71,14 @@ def check_owner(resource, session, user):
     raise AppException(404, "NOT_FOUND", "Record not found for this customer.")
 
 
+def require_account(request: Request, db: Session = Depends(get_db)) -> User:
+    """Uploads may start before sign-in. Ordering and paying need an account."""
+    _, user = identity(request, db)
+    if not user:
+        raise AppException(401, "UNAUTHENTICATED", "Sign in to continue.")
+    return user
+
+
 async def customer_access(request: Request, db: Session = Depends(get_db)):
     session, user = identity(request, db)
     order_ids = []

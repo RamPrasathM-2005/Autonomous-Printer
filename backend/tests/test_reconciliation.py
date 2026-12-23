@@ -19,7 +19,7 @@ from app.main import app
 from app.services import settlement_sync
 from app.services.payment_service import payment_service
 from app.services.reconciliation_service import build_report
-from tests.conftest import checkout_payload, confirm_printer, sign_payload
+from tests.conftest import sign_out, checkout_payload, confirm_printer, sign_payload
 from tests.test_payment_gateway import checkout_order  # noqa: F401
 
 NOW = datetime.now(timezone.utc)
@@ -103,6 +103,7 @@ def today():
     ("post", "/statement"), ("put", "/settlements/setl_one/bank"), ("delete", "/settlements/setl_one/bank"),
     ("post", "/reviews")])
 def test_every_endpoint_requires_an_administrator(client, method, path):
+    sign_out(client)
     assert getattr(client, method)("/api/admin/reconciliation" + path).status_code == 401
 
 

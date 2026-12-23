@@ -5,7 +5,7 @@ from app.db.models.order import Order, OrderStatus
 from app.db.models.print_server import PrintServer, PrintServerStatus
 from app.services.auth_service import AuthService
 from app.config.security import create_access_token, hash_password
-from tests.conftest import create_sample_pdf
+from tests.conftest import sign_out, create_sample_pdf
 
 
 def test_public_station_and_department_catalogs_omit_agent_version(client, test_print_server, db_session):
@@ -95,8 +95,10 @@ def test_admin_maintenance_reports_and_agent_require_auth(db_session):
 
 
 def test_query_and_alias_idor_cannot_bypass_customer_access(client, test_print_server, db_session):
-    sess_a = {"X-Customer-Session": client.post("/api/sessions").json()["token"]}
-    sess_b = {"X-Customer-Session": client.post("/api/sessions").json()["token"]}
+    from tests.conftest import customer_token
+    sess_a, sess_b = ({"Authorization": "Bearer " + customer_token(db_session, email),
+                       "X-Customer-Session": client.post("/api/sessions").json()["token"]}
+                      for email in ("first@nec.edu.in", "second@nec.edu.in"))
 
     doc_a = client.post(
         "/api/documents/upload",
@@ -188,6 +190,7 @@ def test_signed_in_user_cannot_access_other_users_order_via_shared_browser_sessi
 
 
 def test_orders_my_rejects_guest_session_and_customer_access_rejects_expired_admin(client, db_session):
+    sign_out(client)
     assert client.get("/api/orders/my").status_code == 401
 
     admin = User(email="expired_adm@example.com", role=UserRole.ADMIN, is_active=True)

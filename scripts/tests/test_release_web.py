@@ -155,12 +155,14 @@ def installation(tmp_path, monkeypatch):
     return backend, folder, site, old
 
 
-def test_web_only_switch_preserves_downloads_and_undoes_failed_verification(installation, monkeypatch):
+@pytest.mark.parametrize('mode', ['test', 'live'])
+def test_web_only_switch_preserves_downloads_and_undoes_failed_verification(installation, monkeypatch, mode):
     backend, folder, site, old = installation
+    monkeypatch.setattr(subprocess, 'check_output', lambda args: json.dumps({'paymentMode': mode}))
     routes = []
 
     def verify(args, check):
-        assert args[-2:] == ['--payment-mode', 'test']
+        assert args[-2:] == ['--payment-mode', mode]
         routes.append(args[-3])
         if len(routes) == 2:
             raise subprocess.CalledProcessError(1, args)
@@ -193,11 +195,11 @@ def test_web_rejects_wrong_base_or_modified_files(installation):
     assert (site / 'current').resolve() == old
 
 
-@pytest.mark.parametrize('mode', ['live', 'unavailable', ''])
-def test_non_test_payment_mode_stops_before_switch(installation, monkeypatch, mode):
+@pytest.mark.parametrize('mode', ['unavailable', ''])
+def test_unconfigured_payments_stop_before_switch(installation, monkeypatch, mode):
     backend, folder, site, old = installation
     monkeypatch.setattr(subprocess, 'check_output', lambda args: json.dumps({'paymentMode': mode}))
-    with pytest.raises(ValueError, match='test mode'):
+    with pytest.raises(ValueError, match='not configured'):
         release_web.publish(backend, folder, release_web.digest_tree(folder))
     assert (site / 'current').resolve() == old
 
@@ -236,6 +238,64 @@ cmd_update
                             env={**os.environ, 'COMMAND': command, 'SERVER': str(server), 'FRONTEND': str(frontend)})
     assert expected in result.stdout + result.stderr
     assert result.returncode == int(command == 'web' and server == 1)
+
+
+@pytest.mark.parametrize('mode,busy,answer,reached', [
+    ('test', 0, 'n', True),
+    ('live', 0, 'n', True),
+    ('live', 2, 'y', True),
+    ('live', 2, 'n', False),
+    ('', 0, 'y', False),
+])
+def test_full_update_runs_in_either_payment_mode(tmp_path, mode, busy, answer, reached):
+    # Run the real update up to the write gate. Only host commands are replaced.
+    source = (ROOT / 'deploy/server/achuppori').read_text(encoding='utf-8').split('COMMAND=${1:-help}')[0]
+    for old, new in (('/run/lock/achuppori-update.lock', 'test.lock'), ('APP=/opt/achuppori', 'APP=$PWD/app'),
+                     ('WEB=/var/www/html/nec.edu.in/achuppori', 'WEB=$PWD/www')):
+        assert old in source
+        source = source.replace(old, new)
+    source += """
+mkdir -p app/releases www old
+for f in release.json deployment.json; do echo '{}' > old/$f; done
+need_root() { :; }
+flock() { :; }
+release_dir() { echo "$PWD/old"; }
+readlink() { echo "$PWD/old"; }
+web_matches_backend() { :; }
+json_field() { echo baseline; }
+chown() { :; }
+sleep() { :; }
+git() { case "$3" in rev-parse) echo 1234567890abcdef ;; diff) return 1 ;; esac; }
+docker() { :; }
+export_server() { mkdir -p "$2/backend" "$2/frontend"; }
+build_site() { mkdir -p "$TMP/web"; echo '{}' > "$TMP/web/release-info.json"; }
+host_requirements() { :; }
+python3() {
+    [[ $2 == venv ]] || return 0
+    mkdir -p "$3/bin"; printf '#!/bin/sh\\n' > "$3/bin/pip"; chmod +x "$3/bin/pip"
+}
+compose() {
+    case "$*" in
+        *RAZORPAY_KEY_ID*) echo "$MODE" ;;
+        *PrintJobStatus*) echo "$BUSY" ;;
+        *) echo "compose ${*:2}" ;;
+    esac
+}
+confirm() { [[ $1 == Build* || $ANSWER == y ]]; }
+gate() { echo "REACHED GATE $mode"; trap - EXIT; exit 0; }
+cmd_update
+"""
+    (tmp_path / 'command.sh').write_text(source, encoding='utf-8', newline='\n')
+    result = subprocess.run([bash(), 'command.sh'], cwd=tmp_path, capture_output=True, text=True,
+                            env={**os.environ, 'COMMAND': 'update', 'MODE': mode, 'BUSY': str(busy), 'ANSWER': answer})
+    output = result.stdout + result.stderr
+    assert (f'REACHED GATE {mode}' in result.stdout) == reached, output
+    assert result.returncode == int(not reached), output
+    assert 'python deployment_check.py' in output and '--payment-mode test' not in output
+    if not reached:
+        # Nothing was switched and the unfinished build was removed.
+        assert 'The site was not changed' in output
+        assert not list((tmp_path / 'app/releases').iterdir())
 
 
 @pytest.mark.parametrize('args,expected,code', [

@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from app.config.settings import settings
 from app.db.models.worker_heartbeat import WorkerHeartbeat
 from app.services.worker_health import record_worker_pass, worker_status
+from tests.conftest import sign_out
 
 
 def test_worker_health_survives_session_restart_and_detects_stall(db_session):
@@ -22,6 +23,7 @@ def test_worker_health_survives_session_restart_and_detects_stall(db_session):
 
 
 def test_production_readiness_requires_worker_but_liveness_does_not(client, db_session, monkeypatch):
+    sign_out(client)
     monkeypatch.setattr(settings, "ENVIRONMENT", "production")
     response = client.get("/health")
     assert response.status_code == 503

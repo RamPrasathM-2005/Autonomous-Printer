@@ -165,7 +165,8 @@ def test_admin_cancels_queued_job_and_blocks_claimed_job(client, test_print_serv
     order_id = paid_order(client, test_print_server, gateway)
     job = db_session.query(PrintJob).filter_by(order_id=order_id).one()
     path = f"/api/admin/jobs/{job.id}/cancel"
-    assert client.post(path).status_code == 401
+    assert client.post(path).status_code == 403
+    assert client.post(path, headers={"Authorization": ""}).status_code == 401
     response = client.post(path, headers={"Authorization": f"Bearer {admin_token}"})
     assert response.status_code == 200, response.text
     db_session.refresh(job)

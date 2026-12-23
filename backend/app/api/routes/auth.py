@@ -34,7 +34,15 @@ async def throttle_auth(request: Request, db: Session = Depends(get_db)):
     address = request.client.host if request.client else "unknown"
     # Never trust a caller-supplied forwarded IP here. Nginx/Uvicorn handle the
     # explicitly trusted proxy configuration before request.client is populated.
-    auth_limiter.check(("auth-ip", address), 60, 60, db=db)
+    # Password endpoints stay strict. Student email codes are also limited per email
+    # and per attempt, so a whole campus can share one address.
+    if request.url.path.endswith(("/auth/login", "/auth/admin/login", "/auth/register")):
+        auth_limiter.check(("auth-password-ip", address), 60, 60, db=db)
+    else:
+        auth_limiter.check(("auth-ip", address), settings.CAMPUS_REQUESTS_PER_MINUTE, 60, db=db)
+    if request.url.path.endswith("/send-otp"):
+        # Every code is a real email, and mail accounts have a daily sending limit.
+        auth_limiter.check(("email-send-ip", address), settings.CAMPUS_EMAIL_CODES_PER_MINUTE, 60, db=db)
     if request.url.path.endswith(("/login", "/send-otp", "/verify-otp", "/signup", "/register")):
         try:
             body = await request.json()

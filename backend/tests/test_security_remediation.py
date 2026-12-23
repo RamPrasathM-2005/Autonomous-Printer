@@ -131,7 +131,10 @@ def test_upgrade_preserves_paid_guest_and_encrypts_legacy_codes(client, db_sessi
     from app.db.models.document import Document
     token = client.headers['X-Customer-Session']
     config['session_token'] = token
-    db_session.get(Document, order.document_id).session_token = token
+    document = db_session.get(Document, order.document_id)
+    document.session_token = token
+    order.user_id = document.user_id = None
+    client.headers.pop('Authorization')
     for queue, item in config['printer_otps'].items():
         item.pop('encrypted_value')
         item['otp'] = codes[queue]['otp']

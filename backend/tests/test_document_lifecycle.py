@@ -8,20 +8,25 @@ from app.config.security import guest_owner
 from app.db.models.document import Document, DocumentStatus
 from app.db.models.order import Order
 from app.db.models.user import User, UserRole
+from app.schemas.order import OrderCreateRequest
 from app.services.admin_service import AdminService
 from app.services.cleanup_service import cleanup_service
+from app.services.order_service import OrderService
 from app.services.security_migration import migrate_guest_owners
 from app.services.storage_service import storage_service
 from app.utils.document_inspector import merge
 from app.utils.errors import AppException
+from tests.conftest import sign_out
 from tests.test_review_fixes_2026_12_06 import upload
 
 
 def test_guest_upgrade_and_account_deletion(client, db_session, test_user, test_print_server):
     token = client.headers["X-Customer-Session"]
+    sign_out(client)
     doc = db_session.get(Document, upload(client))
-    response = client.post("/api/orders", json={"documentId": doc.id, "printServerId": test_print_server.id})
-    order = db_session.get(Order, response.json()["id"])
+    # Guest orders made before sign-in was required are still in the database.
+    order = OrderService.create_order(db_session, OrderCreateRequest(
+        documentId=doc.id, printServerId=test_print_server.id), session_token=token)
     assert doc.session_token == order.print_settings["session_token"] == guest_owner(token)
     doc.session_token = token
     order.print_settings = {"session_token": token}

@@ -278,9 +278,13 @@ PY
         -r <(host_requirements "$NEW")
 
     say 'Checking settings, database and storage with the new version'
-    local mode=test
+    local mode
     compose "$NEW" config --quiet
-    compose "$NEW" run --rm --no-deps -T --pull never api python deployment_check.py --payment-mode "$mode"
+    compose "$NEW" run --rm --no-deps -T --pull never api python deployment_check.py
+    # Test and live both deploy. The served site must report the mode in the settings file.
+    mode=$(compose "$NEW" run --rm --no-deps -T --pull never api python -c 'from app.config.settings import settings; print(settings.RAZORPAY_KEY_ID.split("_")[1])')
+    [[ $mode == test || $mode == live ]] || die 'could not read the Razorpay mode'
+    say "Razorpay mode: $mode"
 
     say 'Waiting for prints in progress to finish'
     local busy waited=0
@@ -291,7 +295,12 @@ from app.db.models.print_job import PrintJob, PrintJobStatus
 with SessionLocal() as db:
     print(db.query(PrintJob).filter(PrintJob.status.in_([PrintJobStatus.RELEASED, PrintJobStatus.PRINTING])).count())')
         [[ $busy == 0 ]] && break
-        (( waited < 600 )) || die "$busy print job(s) are still printing. Try again later."
+        if (( waited >= 120 )); then
+            # A job with an unknown outcome stays open until staff resolve it, so it cannot block updates.
+            # Stations keep their own print records and report again after the switch.
+            confirm "$busy print job(s) are still open. Update anyway?" || die 'cancelled'
+            break
+        fi
         sleep 15; waited=$((waited + 15))
     done
 

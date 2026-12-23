@@ -17,7 +17,8 @@ from app.utils.errors import AppException
 # sensitive fields (IPs, URIs, agent software_version, token hashes) are excluded from the public schemas.
 def catalog_limit(request: Request, db: Session = Depends(get_db)):
     from app.utils.rate_limit import auth_limiter
-    auth_limiter.check(('catalog', request.client.host if request.client else 'unknown'), 120, 60, db=db)
+    auth_limiter.check(('catalog', request.client.host if request.client else 'unknown'),
+                       settings.CAMPUS_REQUESTS_PER_MINUTE, 60, db=db)
 
 router = APIRouter(prefix="/api/print-servers", tags=["Print Servers"], dependencies=[Depends(catalog_limit)])
 

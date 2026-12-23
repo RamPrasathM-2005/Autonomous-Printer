@@ -12,7 +12,7 @@ from app.db.models.document import Document, DocumentStatus
 from app.db.models.order import Order, OrderStatus
 from app.db.models.print_job import PrintJob
 from app.db.models.user import User, UserRole
-from tests.conftest import checkout_payload, confirm_printer, create_sample_pdf
+from tests.conftest import sign_out, checkout_payload, confirm_printer, create_sample_pdf
 
 
 def _upload(client, headers=None):
@@ -51,6 +51,7 @@ def _student_headers(client, test_user):
 # --- Finding 1: shared browser guest session reaches a signed-in student's orders ---
 
 def test_guest_session_cannot_reach_student_order_after_logout(client, test_user, test_print_server, gateway):
+    sign_out(client)
     student, refresh = _student_headers(client, test_user)
     order_id, doc_id = _paid_order(client, gateway, test_print_server, student)
 
@@ -91,15 +92,14 @@ def test_second_student_on_shared_browser_cannot_reach_first_students_order(clie
     assert client.get(f"/api/orders/{order_id}/otp", headers=second).status_code == 404
 
 
-def test_guest_printing_and_guest_to_student_upload_still_work(client, test_user, test_print_server, gateway):
-    # Legitimate guest flow on its own session.
-    order_id, _ = _paid_order(client, gateway, test_print_server)
-    assert client.get(f"/api/orders/{order_id}/otp").json()["otp"]
+def test_guest_upload_can_be_ordered_only_after_signing_in(client, test_user, test_print_server):
+    sign_out(client)
     # A file uploaded as a guest can be ordered after signing in on the same browser.
     doc_id = _upload(client)
+    order = {"documentId": doc_id, "printServerId": test_print_server.id}
+    assert client.post("/api/orders", json=order).status_code == 401
     student, _ = _student_headers(client, test_user)
-    response = client.post("/api/orders", headers=student,
-                           json={"documentId": doc_id, "printServerId": test_print_server.id})
+    response = client.post("/api/orders", headers=student, json=order)
     assert response.status_code == 201, response.text
     assert response.json()["userId"] == test_user.id
 

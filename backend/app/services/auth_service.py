@@ -30,6 +30,8 @@ from app.schemas.auth import (
 from app.utils.errors import AppException
 
 _email_lock = threading.RLock()
+# Several codes can be sent at once, within what a mail provider accepts from one account.
+_email_slots = threading.BoundedSemaphore(5)
 
 
 def serialized_email_operation(function):
@@ -66,8 +68,33 @@ class AuthService:
     _email_otps: Dict[str, Dict[str, Any]] = {}
 
     @classmethod
-    @serialized_email_operation
     def send_email_otp(cls, db: Session, email: str, purpose: str = "login") -> str:
+        clean_email, clean_purpose, otp, code_hash = cls._create_email_challenge(db, email, purpose)
+        # Mail delivery takes seconds. Holding the lock here would make every student wait in line.
+        # A slow mail server must not hold every request thread either.
+        sent = False
+        if _email_slots.acquire(timeout=10):
+            try:
+                sent = email_service.send_otp(clean_email, otp, clean_purpose)
+            finally:
+                _email_slots.release()
+        if not sent:
+            from sqlalchemy import update
+            from app.db.models.security_state import EmailChallenge
+            # Withdraw only this code, never a newer one.
+            db.execute(update(EmailChallenge).where(EmailChallenge.email == clean_email,
+                EmailChallenge.code_hash == code_hash).values(consumed=True))
+            db.commit()
+            raise AppException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                error_code="EMAIL_DELIVERY_FAILED",
+                message="Could not send the verification email. Please try again shortly."
+            )
+        return otp
+
+    @classmethod
+    @serialized_email_operation
+    def _create_email_challenge(cls, db: Session, email: str, purpose: str) -> Tuple[str, str, str, str]:
         clean_email = email.strip().lower()
         clean_purpose = (purpose or "login").lower().strip()
         if clean_purpose not in {"login", "signup"}:
@@ -109,23 +136,14 @@ class AuthService:
         if record is None:
             record = EmailChallenge(email=clean_email)
             db.add(record)
-        record.code_hash = hash_release_code('email:' + clean_email + ':' + otp)
+        code_hash = hash_release_code('email:' + clean_email + ':' + otp)
+        record.code_hash = code_hash
         record.purpose = clean_purpose
         record.expires_at = now + timedelta(minutes=5)
         record.attempts = 0
         record.consumed = False
         db.commit()
-
-        # Dispatch via Gmail SMTP
-        if not email_service.send_otp(clean_email, otp, clean_purpose):
-            record.consumed = True
-            db.commit()
-            raise AppException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                error_code="EMAIL_DELIVERY_FAILED",
-                message="Could not send the verification email. Please try again shortly."
-            )
-        return otp
+        return clean_email, clean_purpose, otp, code_hash
 
     @classmethod
     def verify_email_otp(cls, email: str, otp: str, consume: bool = True, purpose: str = None, db: Session = None) -> bool:

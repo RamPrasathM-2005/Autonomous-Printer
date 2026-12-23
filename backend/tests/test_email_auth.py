@@ -1,7 +1,10 @@
 import pytest
 import uuid
 
+from tests.conftest import sign_out
+
 def test_email_otp_flow_and_student_auth(client, test_print_server, test_agent_token, monkeypatch, gateway, isolate_email_delivery):
+    sign_out(client)
     uid = uuid.uuid4().hex[:8]
     test_email = f"student_otp_{uid}@example.com"
     test_roll = f"ROLL_{uid.upper()}"

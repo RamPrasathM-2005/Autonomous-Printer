@@ -138,6 +138,19 @@ def db_session():
     transaction.rollback()
     connection.close()
 
+def customer_token(db_session, email="customer@nec.edu.in"):
+    from app.config.security import create_access_token
+    user = User(email=email, full_name="Signed-in Customer", role=UserRole.USER, is_active=True)
+    db_session.add(user)
+    db_session.commit()
+    return create_access_token({"sub": str(user.id), "role": "USER", "ver": 0, "jti": uuid.uuid4().hex})
+
+
+def sign_out(client):
+    """Continue as a visitor who holds only a guest session."""
+    client.headers.pop("Authorization")
+
+
 @pytest.fixture
 def client(db_session):
     from app.utils.rate_limit import auth_limiter
@@ -151,6 +164,8 @@ def client(db_session):
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:
         test_client.headers["X-Customer-Session"] = test_client.post("/api/sessions").json()["token"]
+        # Ordering needs an account, so the default customer is a signed-in student.
+        test_client.headers["Authorization"] = "Bearer " + customer_token(db_session)
         yield test_client
     app.dependency_overrides.clear()
 

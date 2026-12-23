@@ -7,7 +7,7 @@ from app.config.settings import settings
 from app.db.session import get_db
 from app.schemas.payment import PaymentCreateRequest, PaymentCreateResponse, PaymentVerifyRequest
 from app.services.payment_service import payment_service
-from app.api.customer_access import customer_access
+from app.api.customer_access import customer_access, require_account
 from app.utils.rate_limit import auth_limiter
 
 router = APIRouter(prefix="/api/payments", tags=["Payments"])
@@ -22,14 +22,13 @@ def payment_capabilities():
             mode = "live"
     return {"paymentMode": mode}
 
-@router.post("/create", dependencies=[Depends(customer_access)], response_model=PaymentCreateResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/create", dependencies=[Depends(customer_access), Depends(require_account)], response_model=PaymentCreateResponse, status_code=status.HTTP_201_CREATED)
 def create_payment(
     req: PaymentCreateRequest,
     db: Session = Depends(get_db)
 ):
     """
-    Public payment initiation - no login required.
-    Initializes a Razorpay order for the requested print order.
+    Initializes a Razorpay order for the signed-in customer's print order.
     """
     auth_limiter.check(("payment", req.orderId), limit=60, window=60, db=db)
     res = payment_service.create_payment(

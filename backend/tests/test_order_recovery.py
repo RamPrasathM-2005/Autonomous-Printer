@@ -7,7 +7,7 @@ from tests.conftest import create_sample_pdf, checkout_payload
 
 @pytest.mark.parametrize("existing_status", ["CREATED", "WAITING_FOR_OTP", "PRINTING", "COMPLETED"])
 def test_new_order_preserves_existing_order(client, test_print_server, db_session, gateway, existing_status):
-    headers = {"Authorization": "Bearer " + client.post("/api/sessions").json()["token"]}
+    headers = {"Authorization": client.headers["Authorization"]}
 
     def upload_and_order(filename):
         uploaded = client.post("/api/documents/upload", files={
@@ -51,8 +51,7 @@ def test_order_recovery_lifecycle(client, test_print_server, db_session, gateway
     ).json()
     doc_id = doc_resp["documentId"]
 
-    sess_token = client.post("/api/sessions").json()["token"]
-    headers = {"Authorization": f"Bearer {sess_token}"}
+    headers = {"Authorization": client.headers["Authorization"]}
 
     create_resp = client.post(
         "/api/orders",
@@ -152,8 +151,7 @@ def test_cancel_unpaid_order(client, test_print_server, db_session):
     ).json()
     doc_id = doc_resp["documentId"]
 
-    sess_token = client.post("/api/sessions").json()["token"]
-    headers = {"Authorization": f"Bearer {sess_token}"}
+    headers = {"Authorization": client.headers["Authorization"]}
 
     create_resp = client.post(
         "/api/orders",
@@ -189,8 +187,7 @@ def test_cancel_paid_order_triggers_refund(client, test_print_server, db_session
     ).json()
     doc_id = doc_resp["documentId"]
 
-    sess_token = client.post("/api/sessions").json()["token"]
-    headers = {"Authorization": f"Bearer {sess_token}"}
+    headers = {"Authorization": client.headers["Authorization"]}
 
     create_resp = client.post(
         "/api/orders",

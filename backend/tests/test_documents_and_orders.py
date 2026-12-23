@@ -1,7 +1,8 @@
-from tests.conftest import create_sample_pdf
+from tests.conftest import sign_out, create_sample_pdf
 
 def test_document_upload_without_login(client):
     """Verifies that any user can upload documents without login."""
+    sign_out(client)
     pdf_bytes = create_sample_pdf(4)
 
     res = client.post(
@@ -25,11 +26,11 @@ def test_document_upload_corrupt_rejected(client):
     assert res.status_code == 400
     assert res.json()["error"] == "INVALID_FILE"
 
-def test_order_creation_and_pricing_without_login(client, test_print_server):
-    """Verifies that an order can be created and priced without login."""
+def test_order_creation_and_pricing(client, test_print_server):
+    """Verifies that a signed-in customer's order is created and priced by the server."""
     pdf_bytes = create_sample_pdf(5)
 
-    # 1. Upload 5-page PDF with no auth
+    # 1. Upload 5-page PDF
     up_res = client.post(
         "/api/documents/upload",
         files={"file": ("project.pdf", pdf_bytes, "application/pdf")}

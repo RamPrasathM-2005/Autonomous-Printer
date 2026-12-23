@@ -8,7 +8,7 @@ from app.db.models.order import Order, OrderStatus
 from app.db.models.otp import OTP
 from app.db.models.refund import Refund, RefundStatus
 from app.services.settings_service import load_platform_settings
-from tests.conftest import create_sample_pdf, checkout_payload, confirm_printer
+from tests.conftest import create_sample_pdf, checkout_payload, confirm_printer, customer_token
 
 AGENT = {"Authorization": "Bearer test-agent-device-token-secret"}
 
@@ -59,14 +59,16 @@ def test_station_ownership_and_atomic_claim(client, test_print_server, gateway, 
     assert client.get(f"/api/agent/file/{key}", headers=AGENT).status_code == 200
 
 
-def test_customer_isolation_includes_documents_payments_and_recovery(client, test_print_server, gateway):
+def test_customer_isolation_includes_documents_payments_and_recovery(client, test_print_server, gateway, db_session):
     order_id, doc_id = checkout(client, test_print_server, gateway)
-    stranger = {"X-Customer-Session": client.post("/api/sessions").json()["token"]}
-    for path in (f"/api/orders/{order_id}", f"/api/orders/{order_id}/otp", f"/api/orders/active?order_id={order_id}", f"/api/documents/{doc_id}"):
-        assert client.get(path, headers=stranger).status_code == 404
-    assert client.post("/api/payments/reconcile", headers=stranger, json={"orderId": order_id}).status_code == 404
-    assert client.delete(f"/api/documents/{doc_id}", headers=stranger).status_code == 404
-    assert client.get("/api/orders", headers=stranger).json() == []
+    guest = client.post("/api/sessions").json()["token"]
+    for stranger in ({"Authorization": "Bearer " + customer_token(db_session, "stranger@nec.edu.in")},
+                     {"Authorization": "Bearer " + guest, "X-Customer-Session": guest}):
+        for path in (f"/api/orders/{order_id}", f"/api/orders/{order_id}/otp", f"/api/orders/active?order_id={order_id}", f"/api/documents/{doc_id}"):
+            assert client.get(path, headers=stranger).status_code == 404
+        assert client.post("/api/payments/reconcile", headers=stranger, json={"orderId": order_id}).status_code == 404
+        assert client.delete(f"/api/documents/{doc_id}", headers=stranger).status_code == 404
+        assert client.get("/api/orders", headers=stranger).json() == []
     settings = client.get(f"/api/orders/{order_id}").json()["printSettings"]
     assert "session_token" not in settings
     assert all("otp_hash" not in info and "otp" not in info for info in settings["printer_otps"].values())

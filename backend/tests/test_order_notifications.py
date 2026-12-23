@@ -1,11 +1,11 @@
 """Customer nav-bar notices mirror the two order emails."""
-from tests.conftest import checkout_payload, confirm_printer, create_sample_pdf, get_auth_token
+from tests.conftest import sign_out, checkout_payload, confirm_printer, create_sample_pdf, get_auth_token
 
 AGENT = {"Authorization": "Bearer test-agent-device-token-secret"}
 
 
 def owned_paid_order(client, headers, station, gateway, filename="notice.pdf"):
-    upload = client.post("/api/documents/upload", files={"file": (filename, create_sample_pdf(1), "application/pdf")})
+    upload = client.post("/api/documents/upload", headers=headers, files={"file": (filename, create_sample_pdf(1), "application/pdf")})
     order = client.post("/api/orders", headers=headers, json={
         "document_id": upload.json()["documentId"], "print_server_id": station.id, "settings": {"copies": 1}})
     order_id = order.json()["id"]
@@ -35,6 +35,7 @@ def test_notifications_show_code_then_completion(client, test_user, test_print_s
 
 
 def test_notifications_require_login(client):
+    sign_out(client)
     assert client.get("/api/orders/notifications").status_code == 401
 
 
