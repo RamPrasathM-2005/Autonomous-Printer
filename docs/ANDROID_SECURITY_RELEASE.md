@@ -1,25 +1,25 @@
-# Android release 1.0.10
+# Android release 1.0.11
 
-Both downloads use package `com.autonomous.printer.frontend`, version code 15011 and the 1.0.5 signing certificate. The website's `downloads/achuppori.apk` serves 32-bit and 64-bit ARM phones. Intel Android devices use `downloads/achuppori-x86_64.apk`. The student app reads both per-page rates and the base fee from the server and asks for confirmation when a checkout total changes.
+Both downloads use package `com.autonomous.printer.frontend`, version code 15012 and the 1.0.5 signing certificate. The website's `downloads/achuppori.apk` serves 32-bit and 64-bit ARM phones. Intel Android devices use `downloads/achuppori-x86_64.apk`. The student app reads both per-page rates and the base fee from the server and asks for confirmation when a checkout total changes.
 
-Phones running 1.0.5 through 1.0.8 can update in place. Version 1.0.4 used the previous key and requires a one-time uninstall. The deployment guide covers the college's Android App Links association. [Server-room deployment](MANUAL_PRODUCTION_DEPLOYMENT.md)
+Phones running 1.0.5 through 1.0.10 can update in place. Version 1.0.4 used the previous key and requires a one-time uninstall. Publish both files with `sudo achuppori apk`. [Deployment guide](DEPLOYMENT.md#apk-updates)
 
 For subsequent APK releases, point `ACHUPPORI_ANDROID_SIGNING_PROPERTIES` at this release's private properties file, or use the project's private `frontend/android/key.properties` on the signing workstation. Back up the properties and encrypted keystore together in the operator's restricted recovery store. Check the APK with `apksigner verify --verbose --print-certs` and compare its signing fingerprint with the public association. [Public certificate fingerprint](../deploy/android/assetlinks.json)
 
 Build from `frontend` in PowerShell. Save the ARM APK before the second build writes the same output path. Keep the Dart symbols with the release on the build workstation.
 
 ```powershell
-$artifacts = (New-Item -ItemType Directory -Force -Path ..\release-artifacts\2026-12-14 -ErrorAction Stop).FullName
-$symbols = Join-Path $artifacts 'android-symbols-1.0.10+15011'
-flutter build apk --release --target-platform=android-arm,android-arm64 --split-debug-info="$symbols" --dart-define=BACKEND_URL=https://nec.edu.in/achuppori --dart-define=APP_RELEASE=release-20261214-r1
+$artifacts = (New-Item -ItemType Directory -Force -Path ..\release-artifacts\2026-12-23 -ErrorAction Stop).FullName
+$symbols = Join-Path $artifacts 'android-symbols-1.0.11+15012'
+flutter build apk --release --target-platform=android-arm,android-arm64 --split-debug-info="$symbols" --dart-define=BACKEND_URL=https://nec.edu.in/achuppori --dart-define=APP_RELEASE=android-1.0.11
 if ($LASTEXITCODE -ne 0) { throw 'ARM build failed' }
-Copy-Item build\app\outputs\flutter-apk\app-release.apk (Join-Path $artifacts 'achuppori-1.0.10+15011.apk')
-flutter build apk --release --target-platform=android-x64 --split-debug-info="$symbols" --dart-define=BACKEND_URL=https://nec.edu.in/achuppori --dart-define=APP_RELEASE=release-20261214-r1
+Copy-Item build\app\outputs\flutter-apk\app-release.apk (Join-Path $artifacts 'achuppori-1.0.11+15012.apk')
+flutter build apk --release --target-platform=android-x64 --split-debug-info="$symbols" --dart-define=BACKEND_URL=https://nec.edu.in/achuppori --dart-define=APP_RELEASE=android-1.0.11
 if ($LASTEXITCODE -ne 0) { throw 'Intel build failed' }
-Copy-Item build\app\outputs\flutter-apk\app-release.apk (Join-Path $artifacts 'achuppori-1.0.10+15011-x86_64.apk')
+Copy-Item build\app\outputs\flutter-apk\app-release.apk (Join-Path $artifacts 'achuppori-1.0.11+15012-x86_64.apk')
 ```
 
-From the repository root, package both APKs with the existing-server options in the [workstation handoff instructions](MANUAL_PRODUCTION_DEPLOYMENT.md). The packager enforces a 25,000,000-byte limit per download. Android verifies the signer and the integrity of each APK. Website installations can still show browser warnings, an install-source permission and a Play Protect scan. Google Play distribution gives students the store installation flow with Play Protect enabled. For in-place updates across distribution channels, enroll the existing release key as the Play app signing key. [Android signing](https://developer.android.com/studio/publish/app-signing) · [Play Protect](https://support.google.com/googleplay/answer/2812853)
+Each download is limited to 25,000,000 bytes. Android verifies the signer and the integrity of each APK. Website installations can still show browser warnings, an install-source permission and a Play Protect scan. Google Play distribution gives students the store installation flow with Play Protect enabled. For in-place updates across distribution channels, enroll the existing release key as the Play app signing key. [Android signing](https://developer.android.com/studio/publish/app-signing) · [Play Protect](https://support.google.com/googleplay/answer/2812853)
 
 The Android upload button opens the same source chooser as the mobile website. Scan & print opens the Google Play services document scanner. Upload & print opens the device file picker. The first use can require an internet connection to obtain the scanner module. The resulting PDF and page count enter the standard upload flow.
 
