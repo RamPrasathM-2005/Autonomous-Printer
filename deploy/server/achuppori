@@ -13,6 +13,7 @@
 #   sudo achuppori backup           encrypted database and document backup
 #   sudo achuppori rollback         return to the previous release (data is kept)
 #   sudo achuppori apk FILE [X86]   publish a signed Android APK
+#   sudo achuppori super-admin [EMAIL]  list super admins, or create or promote one
 #   sudo achuppori archive-tests    preview closed test orders; --help for live tests and undo
 set -euo pipefail
 umask 022
@@ -473,6 +474,34 @@ cmd_apk() {
     say 'APK published'
 }
 
+cmd_super_admin() {
+    need_root
+    local dir script=$SRC/scripts/provision_super_admin.py
+    dir=$(current)
+    if [[ $# == 0 ]]; then
+        compose "$dir" exec -T api python -c "$LIST_SUPER_ADMINS"
+        return
+    fi
+    [[ $1 == ?*@?*.?* && $1 != -* ]] || die 'usage: sudo achuppori super-admin EMAIL [--keep-password]'
+    [[ $# == 1 || ( $# == 2 && $2 == --keep-password ) ]] || die 'usage: sudo achuppori super-admin EMAIL [--keep-password]'
+    [[ -f $script ]] || die "missing $script. Run: sudo achuppori setup"
+    # The container is read-only and has no scripts folder, so pass the code as an argument.
+    compose "$dir" exec api python -c "__file__='/app/scripts/provision_super_admin.py'
+$(<"$script")" --email "$@"
+}
+
+LIST_SUPER_ADMINS='
+from app.db.base import *
+from app.config.database import SessionLocal
+from app.db.models.user import User, UserRole
+with SessionLocal() as db:
+    rows = db.query(User).filter(User.role == UserRole.SUPER_ADMIN).order_by(User.id).all()
+    for user in rows:
+        print(user.id, user.email, "active" if user.is_active else "inactive")
+    if not rows:
+        print("No super admin yet. Create one: sudo achuppori super-admin EMAIL")
+'
+
 COMMAND=${1:-help}
 shift || true
 for arg in "$@"; do [[ $arg == --yes ]] && YES=1; done
@@ -490,6 +519,7 @@ case $COMMAND in
                 --storage-dir "$STORE" --backup-dir "$BACKUPS" --retention-days 30 ;;
     rollback) cmd_rollback ;;
     apk) cmd_apk "$@" ;;
+    super-admin) cmd_super_admin "$@" ;;
     archive-tests)
         need_root
         exec 9>/run/lock/achuppori-update.lock

@@ -44,6 +44,7 @@ To deploy one exact commit, add its full ID: `sudo achuppori web <full-commit-id
 | `sudo achuppori restart` | Restarts the API and worker | Short interruption |
 | `sudo achuppori env` | Edits the private settings, then offers a restart | After the restart |
 | `sudo achuppori apk FILE [X86_FILE]` | Publishes signed Android files | Downloads only |
+| `sudo achuppori super-admin [EMAIL]` | Lists Super Admins. With an email, creates one or promotes that account, and asks for a password twice. Add `--keep-password` to keep an existing password | Accounts only |
 | `sudo achuppori archive-tests` | Lists closed test orders that can be hidden from history | Only with `--apply` |
 | `sudo achuppori setup` | First-time connection to the running release. Safe to repeat | No |
 

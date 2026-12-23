@@ -238,6 +238,32 @@ cmd_update
     assert result.returncode == int(command == 'web' and server == 1)
 
 
+@pytest.mark.parametrize('args,expected,code', [
+    ('', 'exec -T api python -c', 0),
+    ('staff@example.com', '--email staff@example.com', 0),
+    ('staff@example.com --keep-password', '--email staff@example.com --keep-password', 0),
+    ('--email staff@example.com', 'usage:', 1),
+    ('staff@example.com --yes', 'usage:', 1),
+    ('not-an-email', 'usage:', 1),
+])
+def test_super_admin_command(tmp_path, args, expected, code):
+    source = (ROOT / 'deploy/server/achuppori').read_text(encoding='utf-8').split('COMMAND=${1:-help}')[0]
+    source = source.replace('SRC=$APP/source', 'SRC=.')
+    source += """
+need_root() { :; }
+current() { echo release; }
+compose() { shift; echo "$@"; }
+cmd_super_admin "$@"
+"""
+    (tmp_path / 'scripts').mkdir()
+    (tmp_path / 'scripts/provision_super_admin.py').write_text('print("provision")')
+    (tmp_path / 'command.sh').write_text(source, encoding='utf-8', newline='\n')
+    result = subprocess.run([bash(), 'command.sh', *args.split()], cwd=tmp_path, capture_output=True, text=True)
+    assert expected in result.stdout + result.stderr
+    assert result.returncode == code
+    assert ('print("provision")' in result.stdout) == (code == 0 and bool(args))
+
+
 def test_bundle_reproduces_the_checked_folder(tmp_path, monkeypatch):
     import hashlib
     import zipfile
