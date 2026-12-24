@@ -70,7 +70,8 @@ switch_link() {  # Atomically point $1 at $2.
 
 cmd_setup() {
     need_root
-    for tool in docker git curl python3 mysqldump apache2ctl flock tar; do
+    # mysql is only used to restore a failed update, when it is too late to install it.
+    for tool in docker git curl python3 mysqldump mysql apache2ctl flock tar; do
         command -v "$tool" >/dev/null || die "$tool is not installed"
     done
     docker compose version >/dev/null || die 'docker compose is not installed'

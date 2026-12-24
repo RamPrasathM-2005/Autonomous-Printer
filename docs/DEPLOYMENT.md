@@ -13,6 +13,41 @@ Not sure which one? Run `sudo achuppori web`. It refuses and changes nothing if 
 
 Every command works in Razorpay **test** and **live** mode. The mode comes from the key in the server settings, and an update never changes it. A test order still prints real paper, so only signed-in college accounts can order.
 
+## Next deployment: Saturday 26 December 2026
+
+The server backend is still the 14 December release (`d66f393`), and the backend has changed since. This one needs the full `update`. `web` will refuse and change nothing.
+
+Do this when nobody is printing, with staff at a printer. Keep Razorpay in **test** mode; switch to live later as a separate job.
+
+1. Finish [first-time setup](#first-time-setup-on-the-nec-server) if `sudo achuppori status` says command not found.
+2. Check that **Build and test** passed on GitHub for the newest commit on `main`.
+3. Start `tmux`, so a dropped connection does not stop the update:
+
+```bash
+tmux new -s achuppori
+```
+
+4. Update the command, then check that the API and worker are healthy and status shows `Payments: test`:
+
+```bash
+sudo achuppori self-update
+sudo achuppori status
+```
+
+5. Run the update. Compare the target commit with GitHub, then type `y`. The first build takes about 10 minutes, and orders pause only near the end:
+
+```bash
+sudo achuppori update
+```
+
+6. Run `sudo achuppori status` again. Then open the site on a phone and a laptop, sign in, place one test order and print it.
+
+If the new version has a problem after the update succeeds, run `sudo achuppori rollback`. A failed update goes back by itself.
+
+What changes for students: they must sign in before ordering, which the installed app (1.0.10) already asks for. The database gets one new optional column. The Android app stays on its published version.
+
+The Pi can be updated separately, before or after, with `sudo achuppori-agent update`. It adds queue cleanup and duplex controls.
+
 ## Every deployment
 
 1. Push to `main`. Wait until **Build and test** passes on GitHub for that commit. The server does not check this.
