@@ -22,6 +22,7 @@ class DeveloperBadge extends StatefulWidget {
     required this.flipped,
     required this.touchPull,
     required this.onFlip,
+    required this.onHovered,
     required this.onFocused,
     required this.onOpenLink,
   });
@@ -40,6 +41,7 @@ class DeveloperBadge extends StatefulWidget {
   /// Allows pulling by touch; off where it would block page scrolling.
   final bool touchPull;
   final VoidCallback onFlip;
+  final ValueChanged<bool> onHovered;
   final ValueChanged<bool> onFocused;
   final ValueChanged<String> onOpenLink;
 
@@ -267,6 +269,8 @@ class DeveloperBadgeState extends State<DeveloperBadge>
 
   Widget _interactive(Widget card, bool showBack) {
     Widget child = MouseRegion(
+      onEnter: (_) => widget.onHovered(true),
+      onExit: (_) => widget.onHovered(false),
       onHover: (event) => nudge(event.delta.dx * 0.022),
       child: GestureDetector(onTap: widget.onFlip, child: card),
     );

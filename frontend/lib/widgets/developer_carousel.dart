@@ -7,8 +7,8 @@ import '../models/developer_profile.dart';
 import 'developer_badge.dart';
 import 'developer_badge_faces.dart';
 
-/// Developer badges hanging from a circular rail that keeps turning until the
-/// pointer comes near. Opening a badge brings it to the front.
+/// Developer badges hanging from a circular rail that keeps turning. It slows
+/// under the pointer, and opening a badge brings it to the front.
 class DeveloperCarousel extends StatefulWidget {
   const DeveloperCarousel({
     super.key,
@@ -40,8 +40,11 @@ class DeveloperCarousel extends StatefulWidget {
 
 class _DeveloperCarouselState extends State<DeveloperCarousel>
     with SingleTickerProviderStateMixin {
-  /// Radians per second; one turn takes about half a minute.
-  static const _cruise = -0.22;
+  /// Radians per second; one turn takes about twenty seconds.
+  static const _cruise = -0.32;
+
+  /// Slow enough to click a badge while the ring still moves.
+  static const _hoverCruise = -0.07;
 
   late final Ticker _ticker = createTicker(_tick);
   late final _badges = [
@@ -50,11 +53,11 @@ class _DeveloperCarouselState extends State<DeveloperCarousel>
   late final _phase = ValueNotifier(-widget.initialIndex * _slot);
 
   /// Seconds the first badge stays in front before the ring starts turning.
-  double _hold = 2;
+  double _hold = 1;
   Duration _last = Duration.zero;
   double _speed = 0;
   double _radius = 300;
-  bool _near = false;
+  int? _hovered;
   bool _dragging = false;
   int? _focused;
   bool _reduceMotion = false;
@@ -119,15 +122,19 @@ class _DeveloperCarouselState extends State<DeveloperCarousel>
       }
     } else {
       _hold = math.max(0, _hold - dt);
-      final wanted = _near || _hold > 0 ? 0.0 : _cruise;
-      _speed += (wanted - _speed) * (1 - math.exp(-dt * (_near ? 5 : 1.8)));
+      final hovered = _hovered != null;
+      final wanted = _hold > 0
+          ? 0.0
+          : hovered
+          ? _hoverCruise
+          : _cruise;
+      _speed += (wanted - _speed) * (1 - math.exp(-dt * (hovered ? 5 : 1.8)));
       _phase.value += _speed * dt;
-      if (_near && _speed.abs() < 0.002) _rest();
     }
     _swing(_speed - before);
   }
 
-  // An idle ring stops ticking until something moves it again.
+  // A ring held on one badge stops ticking until something moves it again.
   void _rest() {
     _speed = 0;
     _ticker.stop();
@@ -142,10 +149,13 @@ class _DeveloperCarouselState extends State<DeveloperCarousel>
     }
   }
 
-  void _setNear(bool near) {
-    if (_near == near) return;
-    _near = near;
-    _wake();
+  // Badges overlap, so one can report leaving after the next is entered.
+  void _setHovered(int index, bool hovered) {
+    if (hovered) {
+      _hovered = index;
+    } else if (_hovered == index) {
+      _hovered = null;
+    }
   }
 
   void _setFocused(int index, bool focused) {
@@ -175,58 +185,53 @@ class _DeveloperCarouselState extends State<DeveloperCarousel>
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final width = constraints.maxWidth / widget.scale;
-      _radius = (width / 2 - 130).clamp(300.0, 600.0);
-      return MouseRegion(
-        // Movement, not mere presence, pauses the ring: the pointer may
-        // already be resting here when the page opens.
-        onHover: (_) => _setNear(true),
-        onExit: (_) => _setNear(false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onHorizontalDragStart: (_) => _dragging = true,
-          onHorizontalDragUpdate: _dragUpdate,
-          onHorizontalDragEnd: (details) =>
-              _dragEnd(details.primaryVelocity ?? 0),
-          onHorizontalDragCancel: _dragEnd,
-          child: FocusTraversalGroup(
-            policy: OrderedTraversalPolicy(),
-            child: Flow(
-              clipBehavior: Clip.none,
-              delegate: _RingDelegate(
-                phase: _phase,
-                count: widget.developers.length,
-                radius: _radius,
-                scale: widget.scale,
-              ),
-              children: [
-                for (var i = 0; i < widget.developers.length; i++)
-                  FocusTraversalOrder(
-                    order: NumericFocusOrder(i.toDouble()),
-                    child: DeveloperBadge(
-                      key: _badges[i],
-                      developer: widget.developers[i],
-                      index: i,
-                      flipped: widget.open == i,
-                      touchPull: widget.touchPull,
-                      onFlip: () => widget.onFlip(i),
-                      onFocused: (focused) => _setFocused(i, focused),
-                      onOpenLink: widget.onOpenLink,
-                    ),
-                  ),
-                for (final front in [false, true])
-                  IgnorePointer(
-                    child: CustomPaint(
-                      painter: RingRailPainter(
-                        radius: _radius,
-                        rise: _RingDelegate.rise,
-                        centerY: _RingDelegate.centerY,
-                        scale: widget.scale,
-                        front: front,
-                      ),
-                    ),
-                  ),
-              ],
+      _radius = (width / 2 - 130).clamp(370.0, 600.0);
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: (_) => _dragging = true,
+        onHorizontalDragUpdate: _dragUpdate,
+        onHorizontalDragEnd: (details) =>
+            _dragEnd(details.primaryVelocity ?? 0),
+        onHorizontalDragCancel: _dragEnd,
+        child: FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(),
+          child: Flow(
+            clipBehavior: Clip.none,
+            delegate: _RingDelegate(
+              phase: _phase,
+              count: widget.developers.length,
+              radius: _radius,
+              scale: widget.scale,
             ),
+            children: [
+              for (var i = 0; i < widget.developers.length; i++)
+                FocusTraversalOrder(
+                  order: NumericFocusOrder(i.toDouble()),
+                  child: DeveloperBadge(
+                    key: _badges[i],
+                    developer: widget.developers[i],
+                    index: i,
+                    flipped: widget.open == i,
+                    touchPull: widget.touchPull,
+                    onFlip: () => widget.onFlip(i),
+                    onHovered: (hovered) => _setHovered(i, hovered),
+                    onFocused: (focused) => _setFocused(i, focused),
+                    onOpenLink: widget.onOpenLink,
+                  ),
+                ),
+              for (final front in [false, true])
+                IgnorePointer(
+                  child: CustomPaint(
+                    painter: RingRailPainter(
+                      radius: _radius,
+                      rise: _RingDelegate.rise,
+                      centerY: _RingDelegate.centerY,
+                      scale: widget.scale,
+                      front: front,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       );
@@ -244,7 +249,7 @@ class _RingDelegate extends FlowDelegate {
   }) : super(repaint: phase);
 
   /// Half the ring's height on screen, as if seen from slightly above.
-  static const rise = 36.0;
+  static const rise = 34.0;
   static const centerY = 22 + rise;
 
   final ValueNotifier<double> phase;
@@ -267,7 +272,8 @@ class _RingDelegate extends FlowDelegate {
   @override
   void paintChildren(FlowPaintingContext context) {
     final angles = [
-      for (var i = 0; i < count; i++) i * 2 * math.pi / count + phase.value,
+      for (var i = 0; i < count; i++)
+        _spread(i * 2 * math.pi / count + phase.value),
     ];
     final order = [for (var i = 0; i < count; i++) i]
       ..sort((a, b) => math.cos(angles[a]).compareTo(math.cos(angles[b])));
@@ -280,17 +286,18 @@ class _RingDelegate extends FlowDelegate {
         context.paintChild(count + 1);
         frontRailPainted = true;
       }
-      _paintBadge(context, i, math.sin(angles[i]), depth);
+      _paintBadge(context, i, angles[i]);
     }
   }
 
-  void _paintBadge(
-    FlowPaintingContext context,
-    int i,
-    double side,
-    double depth,
-  ) {
-    final size = scale * (0.78 + 0.22 * depth);
+  /// Shifts the back of the ring by half a slot, so with a badge at the front
+  /// the ones behind hang in the gaps instead of being covered.
+  double _spread(double angle) =>
+      angle + math.pi / count * (1 - math.cos(angle)) / 2;
+
+  void _paintBadge(FlowPaintingContext context, int i, double angle) {
+    final Offset(dx: side, dy: depth) = ringPoint(angle);
+    final size = scale * (0.77 + 0.23 * depth);
     final turn = Matrix4.identity()
       ..setEntry(3, 2, 0.0011)
       ..rotateY(-0.42 * side);
@@ -308,9 +315,7 @@ class _RingDelegate extends FlowDelegate {
             0,
             1,
           );
-    // Badges fade into the page as they pass behind.
-    final opacity = depth >= 0.2 ? 1.0 : 0.5 + 0.5 * (depth + 1) / 1.2;
-    context.paintChild(i, transform: transform, opacity: opacity);
+    context.paintChild(i, transform: transform);
   }
 
   @override

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/models/document.dart';
 import 'package:frontend/screens/order_summary_screen.dart';
-import 'package:frontend/widgets/help_action.dart';
+import 'package:frontend/screens/help_screen.dart';
 import 'package:frontend/widgets/checkout_motion.dart';
 
 import 'station_fixture.dart';

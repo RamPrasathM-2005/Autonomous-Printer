@@ -45,7 +45,7 @@ class BadgeFront extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 36, 12, 10),
         child: Column(
           children: [
-            _Portrait(developer: developer),
+            DeveloperPortrait(developer: developer),
             const SizedBox(height: 8),
             _FitLine(
               developer.name,
@@ -262,14 +262,16 @@ class _SkillChip extends StatelessWidget {
   );
 }
 
-class _Portrait extends StatelessWidget {
-  const _Portrait({required this.developer});
+class DeveloperPortrait extends StatelessWidget {
+  const DeveloperPortrait({super.key, required this.developer, this.size = 92});
 
   final DeveloperProfile developer;
 
+  /// Photo diameter, without the white frame around it.
+  final double size;
+
   @override
   Widget build(BuildContext context) {
-    const size = 92.0;
     final crop = developer.portrait;
     final width = size / crop.span;
     return Container(
@@ -302,7 +304,7 @@ class _Portrait extends StatelessWidget {
                   filterQuality: FilterQuality.medium,
                   excludeFromSemantics: true,
                   errorBuilder: (_, error, stackTrace) =>
-                      const Icon(Icons.person_outline, size: 48),
+                      Icon(Icons.person_outline, size: size / 2),
                 ),
               ),
             ],
@@ -648,6 +650,18 @@ class BadgeClipPainter extends CustomPainter {
   bool shouldRepaint(BadgeClipPainter old) => false;
 }
 
+/// Point on the ring at [angle] from the front: sideways position and depth,
+/// each from -1 to 1. Flatter than a circle along the front and back, which
+/// spaces the badges evenly there and keeps the two rows apart.
+Offset ringPoint(double angle) {
+  const spread = 0.95;
+  const flatness = 5.0;
+  return Offset(
+    math.asin(spread * math.sin(angle)) / math.asin(spread),
+    math.atan(flatness * math.cos(angle)) / math.atan(flatness),
+  );
+}
+
 /// One half of the circular steel rail, thicker towards the viewer.
 class RingRailPainter extends CustomPainter {
   const RingRailPainter({
@@ -668,28 +682,27 @@ class RingRailPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.translate(size.width / 2, centerY * scale);
     canvas.scale(scale);
-    final oval = Rect.fromCenter(
-      center: Offset.zero,
-      width: radius * 2,
-      height: rise * 2,
-    );
+    const steps = 72;
+    Offset point(int i) {
+      final angle = math.pi * (i / steps - 0.5) + (front ? 0 : math.pi);
+      final Offset(dx: side, dy: depth) = ringPoint(angle);
+      return Offset(side * radius, depth * rise);
+    }
+
+    double tubeAt(int i) =>
+        9 + 3 * math.sin(math.pi * i / steps) * (front ? 1 : -1);
+
     if (front) {
-      canvas.drawArc(
-        oval.shift(const Offset(0, 10)),
-        0,
-        math.pi,
-        false,
+      canvas.drawPath(
+        Path()..addPolygon([
+          for (var i = 0; i <= steps; i++) point(i) + const Offset(0, 10),
+        ], false),
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 10
           ..color = badgeShadow.withValues(alpha: 0.16)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
       );
-    }
-    const steps = 72;
-    Offset point(int i) {
-      final angle = math.pi * i / steps + (front ? 0 : math.pi);
-      return Offset(math.cos(angle) * radius, math.sin(angle) * rise);
     }
 
     for (final (width, lift, color) in const [
@@ -703,7 +716,7 @@ class RingRailPainter extends CustomPainter {
         ..color = color;
       for (var i = 0; i < steps; i++) {
         final from = point(i);
-        final tube = 9 + 3 * from.dy / rise;
+        final tube = tubeAt(i);
         paint.strokeWidth = tube * width;
         final shift = Offset(0, lift * tube / 12);
         canvas.drawLine(from + shift, point(i + 1) + shift, paint);
@@ -713,5 +726,5 @@ class RingRailPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(RingRailPainter old) =>
-      old.radius != radius || old.scale != scale;
+      old.radius != radius || old.rise != rise || old.scale != scale;
 }

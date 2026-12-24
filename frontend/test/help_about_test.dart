@@ -2,11 +2,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/config/help_topics.dart';
 import 'package:frontend/config/theme.dart';
 import 'package:frontend/models/developer_profile.dart';
 import 'package:frontend/screens/about_screen.dart';
+import 'package:frontend/screens/help_screen.dart';
 import 'package:frontend/widgets/developer_badge.dart';
-import 'package:frontend/widgets/help_action.dart';
 
 void main() {
   void reduceMotion(WidgetTester tester) {
@@ -34,31 +35,95 @@ void main() {
     }
   }
 
-  testWidgets('The ring turns until the pointer comes near', (tester) async {
+  testWidgets('The ring keeps turning and slows under the pointer', (
+    tester,
+  ) async {
     await openAbout(tester, const Size(1500, 900));
+    double x() => tester.getCenter(nameOf(4)).dx;
+    Future<double> travel(int frames) async {
+      final before = x();
+      await run(tester, frames);
+      return (x() - before).abs();
+    }
+
     expect(
       tester.getCenter(find.text('Hari Muthu Ganesh')).dx,
       closeTo(750, 12),
     );
-    final start = tester.getCenter(nameOf(0)).dx;
-    await run(tester, 240);
-    expect((tester.getCenter(nameOf(0)).dx - start).abs(), greaterThan(30));
+    await run(tester, 180);
 
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
-    await mouse.moveTo(const Offset(750, 300));
-    await mouse.moveTo(const Offset(752, 300));
-    await tester.pumpAndSettle();
-    final stopped = tester.getCenter(nameOf(0)).dx;
+
+    // Empty space beside the heading and below the badges does not stop it.
+    await mouse.moveTo(const Offset(750, 890));
+    await run(tester, 30);
+    final cruising = await travel(30);
+    expect(cruising, greaterThan(20));
+
+    await mouse.moveTo(tester.getCenter(nameOf(4)));
     await run(tester, 60);
-    expect(tester.getCenter(nameOf(0)).dx, stopped);
+    final hovering = await travel(30);
+    expect(hovering, greaterThan(1));
+    expect(hovering, lessThan(cruising / 2));
 
     await mouse.moveTo(const Offset(10, 10));
     await run(tester, 90);
-    expect((tester.getCenter(nameOf(0)).dx - stopped).abs(), greaterThan(30));
+    expect(await travel(30), greaterThan(20));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('All ten badges show, with the back row in the gaps', (
+    tester,
+  ) async {
+    reduceMotion(tester);
+    await openAbout(tester, const Size(1500, 900));
+    // Hit testing finds a photo only where no other badge covers it.
+    for (var i = 0; i < achupporiDevelopers.length; i++) {
+      expect(
+        find
+            .descendant(
+              of: find.byType(DeveloperBadge).at(i),
+              matching: find.byType(ClipOval),
+            )
+            .hitTestable(),
+        findsOneWidget,
+        reason: achupporiDevelopers[i].name,
+      );
+    }
+  });
+
+  for (final size in const [Size(320, 695), Size(390, 844), Size(844, 390)]) {
+    testWidgets('Phones at $size list the team in Help without motion', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.userTheme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.5)),
+            child: child!,
+          ),
+          home: const HelpScreen(),
+        ),
+      );
+      expect(find.text('About Achuppori'), findsNothing);
+      expect(find.byType(DeveloperBadge), findsNothing);
+      for (final developer in achupporiDevelopers) {
+        expect(find.text(developer.name), findsOneWidget);
+        expect(find.text(developer.role), findsWidgets);
+      }
+      await tester.ensureVisible(find.text(achupporiDevelopers.last.role));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('Opening a badge brings it to the front and holds the ring', (
     tester,
@@ -135,7 +200,7 @@ void main() {
 
   for (final (size, kind) in const [
     (Size(1500, 900), PointerDeviceKind.mouse),
-    (Size(390, 844), PointerDeviceKind.touch),
+    (Size(820, 1180), PointerDeviceKind.touch),
   ]) {
     testWidgets('A badge pulled by ${kind.name} springs back unflipped', (
       tester,
@@ -155,12 +220,12 @@ void main() {
     });
   }
 
-  testWidgets('Help opens About and returns to the FAQs', (tester) async {
+  testWidgets('Help opens About and returns to the questions', (tester) async {
     reduceMotion(tester);
     await tester.pumpWidget(
       MaterialApp(theme: AppTheme.userTheme, home: const HelpScreen()),
     );
-    await tester.scrollUntilVisible(find.text('About Achuppori'), 250);
+    await tester.ensureVisible(find.text('About Achuppori'));
     await tester.tap(find.text('About Achuppori'));
     await tester.pumpAndSettle();
     expect(find.byType(AboutScreen), findsOneWidget);
@@ -168,14 +233,68 @@ void main() {
     expect(find.byType(Image), findsNWidgets(achupporiDevelopers.length));
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Payment not confirmed'), -200);
-    await tester.tap(find.text('Payment not confirmed'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Use Check payment status on your order before paying again.'),
-      findsOneWidget,
-    );
+    expect(find.text('How can we help?'), findsOneWidget);
+    expect(find.text('Orders and refunds'), findsOneWidget);
   });
+
+  testWidgets('Help search filters, reports no results and clears', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.userTheme, home: const HelpScreen()),
+    );
+    // Words are matched in any order, including extra search words.
+    await tester.enterText(find.byType(TextField), 'OTP lost');
+    await tester.pump();
+    expect(find.text('1 result'), findsOneWidget);
+    expect(find.text('Where is my release code?'), findsOneWidget);
+    expect(find.text('Start here'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'zzz');
+    await tester.pump();
+    expect(find.text('No results'), findsOneWidget);
+    expect(find.text('Need assistance?'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pump();
+    expect(find.text('Start here'), findsOneWidget);
+    expect(find.byTooltip('Clear search'), findsNothing);
+  });
+
+  testWidgets('Each common question shows its answer', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.userTheme, home: const HelpScreen()),
+    );
+    for (final topic in commonHelpTopics) {
+      await tester.tap(find.widgetWithText(OutlinedButton, topic.question));
+      await tester.pump();
+      expect(find.text(topic.answer), findsOneWidget);
+    }
+  });
+
+  for (final width in [320.0, 390.0, 768.0, 1280.0]) {
+    testWidgets('Help fits width $width with enlarged text', (tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.userTheme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.5)),
+            child: child!,
+          ),
+          home: const HelpScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('Need assistance?'));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final width in [320.0, 390.0, 768.0, 1280.0]) {
     testWidgets('About fits width $width with enlarged text', (tester) async {

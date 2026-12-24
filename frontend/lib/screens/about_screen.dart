@@ -6,6 +6,7 @@ import '../config/theme.dart';
 import '../models/developer_profile.dart';
 import '../widgets/app_scaffold.dart';
 import '../widgets/developer_carousel.dart';
+import '../widgets/developer_team.dart';
 
 class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key});
@@ -43,17 +44,22 @@ class _AboutScreenState extends State<AboutScreen> {
         autofocus: true,
         skipTraversal: true,
         child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            padding: const EdgeInsets.only(top: 24, bottom: 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _Heading(onOpenLink: _openLink),
-                const SizedBox(height: 16),
-                _carousel(constraints),
-              ],
-            ),
-          ),
+          builder: (context, constraints) => usesPhoneLayout(context)
+              ? const SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(16, 24, 16, 40),
+                  child: DeveloperTeam(),
+                )
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.only(top: 24, bottom: 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _Heading(onOpenLink: _openLink),
+                      const SizedBox(height: 16),
+                      _carousel(constraints),
+                    ],
+                  ),
+                ),
         ),
       ),
     ),
@@ -69,7 +75,7 @@ class _AboutScreenState extends State<AboutScreen> {
         (developer) => developer.name == 'Hari Muthu Ganesh',
       ),
       open: _open,
-      scale: room.clamp(0.88, constraints.maxWidth < 600 ? 1.0 : 1.25),
+      scale: room.clamp(0.88, 1.25),
       // Pulling by touch would block scrolling when the page is taller.
       touchPull: room >= 0.88,
       onFlip: (i) => setState(() => _open = _open == i ? null : i),
